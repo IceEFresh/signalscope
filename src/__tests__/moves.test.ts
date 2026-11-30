@@ -386,13 +386,34 @@ describe("HTF amendment (Chris, 2026-11-29): moves from the weekly / monthly sta
     expect(at(93.69, 1.51e6, -1)).toBe(false);
   });
 
-  it("exhaustion above the 20 SMA is only a warning under the primary rules; the variant ends on it", () => {
+  it("exhaustion arms a bar stop (Chris 2026-11-30): a later bar trading through the exhaustion bar's low − fudge ends the move, above the 20 SMA too", () => {
+    const mk = (after: Row) => {
+      const rows = flat(40);
+      rows[30] = [100, 107, 100.5, 106.8, 3e6]; // exhaustion: close > sma20 + 3 ATR, volume > 1.5 ×; stop = 100.5 − 0.22
+      for (let k = 31; k < 40; k++) rows[k] = [107, 107.5, 106.5, 107];
+      rows[33] = after;
+      return detectMovesRaw(htfInp(rows, 25), 1, { ...H, endMx: "off", endStructure: false });
+    };
+    const hit = mk([107, 107.5, 100.2, 106.9]); // low 100.2 < 100.28, close far above the 20 SMA
+    expect(hit.activeAt[30]).not.toBeNull(); // the exhaustion bar itself doesn't end it
+    expect(hit.moves[0]).toMatchObject({ endType: "exhaustion", endBar: 33 });
+    expect(mk([107, 107.5, 100.3, 106.9]).activeAt[39]).not.toBeNull(); // 100.3 stays above the stop
+    // Variants: warning-only (the 22u rule) and end-on-the-bar
     const rows = flat(40);
-    rows[30] = [100, 107, 100, 106.8, 3e6];
-    const prim = detectMovesRaw(htfInp(rows, 25), 1, { ...H, endMx: "off", endStructure: false });
-    expect(prim.activeAt[30]).toMatchObject({ pauseWarnings: 1 });
+    rows[30] = [100, 107, 100.5, 106.8, 3e6];
+    const daily = detectMovesRaw(htfInp(rows, 25), 1, { ...MOVE_VARIANTS["exhaustion as a daily end rule (warning above the 20 SMA)"], endMx: "off", endStructure: false });
+    expect(daily.activeAt[30]).toMatchObject({ pauseWarnings: 1 });
     const v = detectMovesRaw(htfInp(rows, 25), 1, { ...MOVE_VARIANTS["exhaustion ends regardless of the 20 SMA"], endMx: "off", endStructure: false });
     expect(v.moves[0]).toMatchObject({ endType: "exhaustion", endBar: 30 });
+  });
+
+  it("exhaustion bar stop, short mirror: a bar trading above the exhaustion bar's high + fudge ends the short", () => {
+    const rows = flat(40);
+    rows[30] = [100, 99.5, 93, 93.2, 3e6]; // stop = 99.5 + 0.22
+    for (let k = 31; k < 40; k++) rows[k] = [93, 93.5, 92.5, 93];
+    rows[34] = [93, 99.8, 92.5, 93.1];
+    const det = detectMovesRaw(htfInp(rows, 25, 40, {}, -1), -1, { ...H, endMx: "off", endStructure: false });
+    expect(det.moves[0]).toMatchObject({ dir: -1, endType: "exhaustion", endBar: 34 });
   });
 
   it("short mirrors: an htf_short flip starts a short move; a weekly close without htf_short ends it", () => {

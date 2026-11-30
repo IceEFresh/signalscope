@@ -214,7 +214,7 @@ export interface FunnelTrade extends Trade {
   watchConvChop?: boolean;
   watchConvSize?: number;
   watchSizeLayer?: number;
-  rrBasis?: "usual" | "fallback";
+  rrBasis?: "usual" | "fallback" | "open_air";
   watchRr?: number | null;
   watchRr3?: boolean;
   watchP3k3?: boolean;

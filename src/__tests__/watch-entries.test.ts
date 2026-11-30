@@ -126,7 +126,13 @@ describe("R/R from usual moves", () => {
     const b = weekdayBars(flat(60).map((r, k) => (k === 20 ? [100, 110, 99.5, 100] : r)));
     const u = usualMoveRR({ bars: b, atr: atr2(60), wyckoff: wyk(60, {}) }, det([mv(10, 6), mv(20, 6)]), 50, 1, 101, 99);
     expect(u).toMatchObject({ basis: "fallback", rr: 4.5 });
-    expect(usualMoveRR(inp(), det([...done.slice(0, 2), mv(55, 6)]), 50, 1, 101, 99).basis).toBe("fallback"); // the third ends after D
+    expect(usualMoveRR(inp(), det([...done.slice(0, 2), mv(55, 6)]), 50, 1, 101, 99).basis).not.toBe("usual"); // the third ends after D
+  });
+  it("no profile and no 60-session high above the entry (a breakout to new highs): open air, 10 ATR ÷ risk (Chris 2026-11-30)", () => {
+    expect(usualMoveRR(inp(), det([]), 50, 1, 101, 99)).toMatchObject({ basis: "open_air", rr: 10 });
+    expect(usualMoveRR(inp(), det([]), 50, -1, 99, 101)).toMatchObject({ basis: "open_air", rr: 10 }); // shorts: no 60-session low below
+    const b = weekdayBars(flat(60).map((r, k) => (k === 20 ? [100, 101.5, 99.5, 100] : r)));
+    expect(usualMoveRR({ bars: b, atr: atr2(60), wyckoff: wyk(60, {}) }, det([]), 50, 1, 101, 99)).toMatchObject({ basis: "fallback", rr: 0.25 }); // a high above: measured, not open air
   });
   it("shorts mirrored", () => {
     const u = usualMoveRR(inp(), det(done, { 50: mv(null, 0, { anchor: 104 }) }), 50, -1, 99, 101);

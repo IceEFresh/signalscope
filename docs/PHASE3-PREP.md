@@ -911,6 +911,7 @@ Same KEEP rule.
   - exhaustion edges;
   - short mirrors.
 - **Pine:** the "STP Moves (P3-0k4)" indicator renders the same rules for visual checks.
+- **Amendment, exhaustion as a bar stop (Chris, 2026-11-30, answering the 22u PR question; before any P3-0k4 run).** As written, exhaustion couldn't end a move: it closes far above the 20 SMA, so it could only be a pause warning. Now an exhaustion bar arms a **bar stop** at its low − fudge (shorts: high + fudge). A later bar trading through it ends the move (`exhaustion`), whatever the close is vs the 20 SMA. A newer exhaustion bar replaces the level. The exhaustion bar itself doesn't end the move. Variants (descriptive): the old warning-only rule, and ending on the exhaustion bar. "Weekly close only" leaves exhaustion off. Exit D still exits at the next open after the end bar, not at the stop price.
 - **As built (22u PR):**
   - **HTF state:** `htfStateSeries` in `moves.ts` gives +1 / −1 / 0, or null before 23 completed weeks (19 for the SMA plus 4 for the rise).
     - The 20-week SMA is the last 19 completed weekly closes plus D's close.
@@ -1044,6 +1045,7 @@ Each row logs `watch_sources` (the list), `watch_first_seen`, and `watch_directi
 - **Size by conviction:** 0–1 → 0.25, 2–3 → 0.5, 4–5 → 1.0 of the $200 base, × 0.5 for an out-of-hours event, floored at 0.25, then the normal adds. Results are in R, so size only changes dollars. The fixed-0.25 version is reported beside it.
 - **Pre-registered (provisional):** `watch:conviction-hi-vs-lo`: watch entries with a score ≥ 3 vs ≤ 2, pooled over the insider, congress and volume-spike sources, in R per trade. KEEP needs the high group ahead held out and in each fold. Plus `watch:chopbreak-vs-other`: chop-breakout entries vs the four STP triggers within watch windows.
 - **Descriptive:** each conviction point alone (with vs without); entries by `rr_basis`; R/R computed from usual moves vs 3R (how many trades each admits).
+- **Amendment, open air in the fallback (Chris, 2026-11-30, answering the 22v PR question).** With no move profile and no 60-session high above the entry (a breakout to new highs), the fallback R/R is open air: 10 × ATR14(D) ÷ risk (`OPEN_AIR_ATR`, as the nearest-level check), logged as `rr_basis = open_air`. Before this, those entries got a negative R/R and were never ready. Shorts mirror it (no 60-session low below).
 - **Tests:** each conviction point; tier boundaries 1/2 and 3/4; the chop-breakout filters; usual-move R/R with an active move, with a range only, and the fallback; shorts mirrored.
 
 **Amendment, VCP and extension splits on chop breakouts (Chris, 2026-11-29). Descriptive only, no gate.** From the investorskills Minervini (VCP) and Livermore / Darvas / O'Neil ("extended from pivot") checklists. These apply to every chop-breakout entry: the P3-0l watch chop breakout, `p3k4_brk` and the `p3k4_wyk` sign of strength. Thresholds are the reviewer's defaults, fixed before any run.

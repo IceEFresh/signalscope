@@ -64,20 +64,26 @@ var float lHigh = na
 var int lStart = na
 var float lArmed = na
 var bool lLowerHigh = false
+var float lExh = na
 var int sState = 0
 var float sLow = na
 var int sStart = na
 var float sArmed = na
 var bool sHigherLow = false
+var float sExh = na
 
 // Long
 if lState == 1
     newHigh = high > lHigh
     lHigh := math.max(lHigh, high)
     lLowerHigh := lLowerHigh or lowerHigh
-    dailyEnd = brutn or (satLong and high >= lHigh - 0.5 * atr14) or (not na(lArmed) and close < lArmed) or (lLowerHigh and close < lastPL) or exhLong
+    dailyEnd = brutn or (satLong and high >= lHigh - 0.5 * atr14) or (not na(lArmed) and close < lArmed) or (lLowerHigh and close < lastPL)
+    exhHit = not na(lExh) and low < lExh // exhaustion bar stop (Chris 2026-11-30): any close vs the 20 SMA
     weekly = weekEndPrev and not htfLong[1]
-    if weekly
+    if exhHit
+        label.new(bar_index, high, "end X", color = color.green, style = label.style_label_down, textcolor = color.white, size = size.tiny)
+        lState := 0
+    else if weekly
         label.new(bar_index - 1, high[1], "end W", color = color.green, style = label.style_label_down, textcolor = color.white, size = size.tiny)
         lState := 0
     else if dailyEnd and close < sma20
@@ -90,6 +96,8 @@ if lState == 1
             lArmed := na
         if mxLong
             lArmed := low - math.max(0.11 * atr14, 0.02)
+        if exhLong
+            lExh := low - math.max(0.11 * atr14, 0.02)
 else
     flip = htfLong and not htfLong[1]
     if flip or (htfLong and (higherLow or butn or brkUp))
@@ -98,6 +106,7 @@ else
         lStart := bar_index
         lArmed := na
         lLowerHigh := false
+        lExh := na
         label.new(bar_index, low, flip ? "L htf" : "L", color = color.green, style = label.style_label_up, textcolor = color.white, size = size.tiny)
 
 // Short (mirror)
@@ -105,9 +114,13 @@ if sState == 1
     newLow = low < sLow
     sLow := math.min(sLow, low)
     sHigherLow := sHigherLow or higherLow
-    dailyEnd = butn or (satShort and low <= sLow + 0.5 * atr14) or (not na(sArmed) and close > sArmed) or (sHigherLow and close > lastPH) or exhShort
+    dailyEnd = butn or (satShort and low <= sLow + 0.5 * atr14) or (not na(sArmed) and close > sArmed) or (sHigherLow and close > lastPH)
+    exhHitS = not na(sExh) and high > sExh
     weekly = weekEndPrev and not htfShort[1]
-    if weekly
+    if exhHitS
+        label.new(bar_index, low, "end X", color = color.red, style = label.style_label_up, textcolor = color.white, size = size.tiny)
+        sState := 0
+    else if weekly
         label.new(bar_index - 1, low[1], "end W", color = color.red, style = label.style_label_up, textcolor = color.white, size = size.tiny)
         sState := 0
     else if dailyEnd and close > sma20
@@ -120,6 +133,8 @@ if sState == 1
             sArmed := na
         if mxShort
             sArmed := high + math.max(0.11 * atr14, 0.02)
+        if exhShort
+            sExh := high + math.max(0.11 * atr14, 0.02)
 else
     flipS = htfShort and not htfShort[1]
     if flipS or (htfShort and (lowerHigh or brutn or brkDn))
@@ -128,6 +143,7 @@ else
         sStart := bar_index
         sArmed := na
         sHigherLow := false
+        sExh := na
         label.new(bar_index, high, flipS ? "S htf" : "S", color = color.red, style = label.style_label_down, textcolor = color.white, size = size.tiny)
 
 plot(sma20, "sma20", color = color.new(color.gray, 30))
