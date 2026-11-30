@@ -382,5 +382,7 @@ Spec: `docs/PHASE3-PREP.md` §P3-0k4, §P3-0k5. Set by Chris on 2026-11-26 after
 
 - **HTF moves and v2055 triggers (Chris, 2026-11-29, before any P3-0k4 run), spec §P3-0k4:** moves come from the higher-timeframe state (close > a rising 20-week SMA and > the monthly or rolling-20 open; shorts mirrored); a daily end rule ends a move only below the daily 20 SMA; moves under 3 sessions or 1 ATR, and chop moves inside a ≤ 4 ATR trading range, are excluded from the profile; no `p3k4` candidate while the close is inside an active trading range. U-turns and inside days follow Chris's STP script v2055 (gaps count; volume vs the 20 prior bars). Gate cutoffs unchanged. Profile and gates use only moves whose end was known by D.
 
+- **Watch entries (Chris, 2026-11-29), spec §P3-0l:** `watch:insider:vs-control:long` (Form 4 open-market purchases, signal = the session after acceptance), `watch:congress:vs-control:long` (PTR purchases, signal = the session after filing) and `watch:volspike:vs-control:long/short`. Entry = one of the four STP triggers in the watch direction within 10 sessions, R/R ≥ 3, no earnings ≤ 5, no other gates, fixed 0.25 start, exit B. Provisional (defined after earlier backfill results); first run on the 5-year window.
+
 ## When to run
 Once there are about 6 weeks of post-1-0 scans with 7-day returns (`docs/PHASE3-PREP.md`). Earlier runs will mostly return INSUFFICIENT, but they're still logged.

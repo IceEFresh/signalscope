@@ -927,6 +927,31 @@ Each row logs `watch_sources` (the list), `watch_first_seen`, and `watch_directi
 - a source with no data is null, not false;
 - the zero-hit health warning.
 
+**Amendment, watch entries at ¼ size, and backfilled insider and congressional tests (Chris, 2026-11-29).** Chris: "An insider buy, congressional buy, social spike, options flow, or volume spike puts the ticker on a 10-session watchlist. We should be watching for entries, even at 1/4 size for these 10 sessions."
+- **`watch_entry_ready`:** any of the four STP triggers (inside, U-turn per v2055, mech1, mech2) in the watch direction within the 10 sessions, with R/R ≥ 3 and no earnings ≤ 5. **No alignment, opens, screen, move or chop gates.**
+- **Size:** starts at a fixed **0.25** of the $200 base (× 0.5 for an out-of-hours event, floored at 0.25), then builds through the normal +2 ATR adds. Reviewer's reading of "even at 1/4 size": the ¼ start applies whether or not the layers align. The layer-rule size is logged beside it (`watch_size_layer`) for a descriptive comparison.
+- **One entry per watch window per direction.** A stop-out inside the window allows one re-entry on a new trigger (MOD3: "getting stopped-out … and re-entering"), logged as `watch_reentry`.
+- **Backfill now, not after 6 months, for sources that have history.** The Form 4 backfill (P3-0n) and the House PTR backfill (P3-0p) give dated buys. Volume spikes come from bars.
+  - **Insider buy:** open-market purchase (transaction code P). Option exercises and grants are excluded. The signal session is the session after the Form 4 acceptance time. Clusters (≥ 2 insiders within 10 sessions) are logged as `ins_cluster`.
+  - **Congressional buy:** a PTR purchase. The signal session is the session after the **filing date**, never the transaction date.
+  - Social, options flow and Polymarket have no history and stay live-only (judged after 6 months).
+- **Pre-registered (provisional):** `watch:insider:vs-control:long`, `watch:congress:vs-control:long` and `watch:volspike:vs-control:long/short`. Watch entries vs after-trigger matched controls on the same stocks outside any watch window. Exit B primary, exit D descriptive. KEEP rule as P3-0k, plus the P3-0k5 survivorship check.
+- **Descriptive:**
+  - insider clusters vs single buys;
+  - buys by officer vs director vs 10% owner;
+  - congressional buys by days from transaction to filing;
+  - entries by session 1–3 vs 4–10 of the window;
+  - ¼ start vs layer-rule size;
+  - entries that also pass the P3-0k3 gates.
+- **Tests:**
+  - the 10-session window edge;
+  - Form 4 code S, M or A doesn't open a long window;
+  - a PTR transaction date before the filing date uses the filing date;
+  - size 0.25 regardless of layers;
+  - one entry plus one re-entry per window;
+  - an EGOP trigger never sets `watch_entry_ready`.
+
+
 ## P3-0k3: aligned trend v2, with looser stock criteria and more sizing inputs (Chris, 2026-11-25)
 
 **Entry triggers (Chris, 2026-11-25): "We just want inside day, U-turn and both mechanicals for entries."** That means rolling inside, rolling U-turn (butn/brutn), mech1 and mech2. EGOP and every other trigger type are excluded from P3-0k3, **and from live P3-0l `watch_entry_ready`.** That key currently takes any calendar trigger, EGOP included, and needs the same four-trigger set. Test: an EGOP-only or calendar-only inside trigger never sets `p3k3_candidate` or `watch_entry_ready`.
