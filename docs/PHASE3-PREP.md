@@ -1055,6 +1055,45 @@ Each row logs `watch_sources` (the list), `watch_first_seen`, and `watch_directi
 - **Report:** for each breakout population, R per trade, win rate and 3R-reached rate with vs without `vcp`, `vcp_tight` only, `vcp_dryup` only, and by extension band, held out and full. No KEEP verdicts. If a split looks useful, Chris decides and it is pre-registered as a gate for the live read, provisional.
 - **Live keys (log-only):** `vcp`, `vcp_contractions`, `brk_extension_atr`.
 - **Tests:** 2 contractions at 0.75× pass and 0.76× fail; 1 contraction never makes a VCP; the dry-up window edges; extension at exactly 1 ATR goes in the ≤ 1 band; shorts mirrored; no bar after D − 1 enters the VCP check.
+- **As built (22v PR, all three watch amendments above):**
+  - **Code:** `src/lib/eval/watch-entries.ts` (pure rules) and `watch-sim.ts` (sim glue, comparisons, report). They're wired into `simulate-aligned.ts`.
+    - Inputs: `scripts/output/backfill-form4/<SYMBOL>.json` (insider) and `backfill-house-ptr/events.json` (congress).
+    - If either is missing, the script warns and that population is empty.
+  - **Window:** the signal session is 0 and session 10 is the last, as the live watchlist (`WATCH_SESSIONS`), so 11 sessions in all. A trigger belongs to the latest window in its direction. The window id is source | direction | signal bar.
+    - The "sessions 1–3 vs 4–10" row is 0–3 vs 4–10, since session 0 is the signal session.
+    - Insider: `insiderEvents`' session for the acceptance time. Cluster = ≥ 2 distinct insiders (owner CIK) with code P in the 10 sessions up to the signal.
+    - Congress: `CongressEvent.session` (the session after the filing date). `filingLagDays` = filing date − transaction date in calendar days, bucketed ≤ 15 / 16–30 / > 30.
+  - **Triggers:**
+    - The four STP triggers are P3-0k3's set (`p3k3Candidates`: rolling inside / U-turn, calendar mech1 / mech2).
+    - The chop breakout is `chopBreakoutAt`: the trading range at D (ending D − 1) and the three confirmed-breakout filters against its edge. It's setup type `chop_brk`.
+    - A chop breakout wins a same-bar, same-direction tie.
+  - **R/R:** `usualMoveRR`. The profile is `moveProfile` (completed moves known by D, failed and chop excluded). The fallback is the max high of D − 59 … D (shorts: the min low). The 3R-to-the-nearest-level check is logged beside it (`watchRr3`) and counted in "admitted by R/R".
+  - **Entry cap:** `simulateFunnelSymbol` has a new `gate` hook, and refusals are counted (`capped`).
+    - A re-entry needs exactly one earlier entry in the window, a stop-out (`stop`, `stop_gap` or `be_stop`; not a trail) and an exit date on or before the window's last session.
+    - One position at a time per run still holds.
+  - **Controls:** the after-trigger and ±20 controls skip every bar inside any watch window of any source (new `controlExclude` hook).
+  - **Size:** the verdict runs use the fixed 0.25 start (PREREG). The conviction tier and the P3-0k layer rule are tags; their dollars are the 0.25 run's scaled by size ÷ 0.25, marked "≈". R per trade doesn't change.
+  - **Runs:**
+    - `watch_insider`, `watch_congress` and `watch_volspike`, each under exit B and exit D (`*_exitD`, descriptive);
+    - `watch_pooled`: windows from all three sources, one entry cap per window. This is the population for the two pooled comparisons, so a trigger inside two sources' windows is one trade.
+  - **Comparisons:** `WATCH_COMPARISONS` (6), evaluated on the watch populations only (their own held-out cut), with the P3-0k5 survivorship check. Experiment row "Watch entries (prereg, provisional)".
+    - The four vs-control comparisons use the standard KEEP rule.
+    - `watch:conviction-hi-vs-lo` is a bench comparison with `foldsRequired: 3` (every fold). It keeps the KEEP rule's > 0 requirement.
+    - `watch:chopbreak-vs-other` is a bench comparison with 2 of 3 folds.
+  - **Conviction (`convictionAt`):**
+    - Point 1 uses `htfStateSeries` on the sector ETF's bars.
+    - Point 2 is `sectorRsPoint` (RS20 vs SPY: dir × RS > 0 and dir × (RS − RS 5 sessions earlier) > 0).
+    - Point 3 is `stp_htf_opens` = ±1, falling back to the rolling 5 / 20 version when the calendar value is null.
+    - Point 4 is F28, or F25 / F22 (shorts F08 / F13), on any session from the window's signal session to D.
+    - Point 5 is the chop-breakout trigger.
+    - Missing data scores no point and shows as "n/a" in the with / without rows.
+  - **VCP (`vcpAt`):** pivots from `zigzag(bars, 1)`, both pivots inside the range and confirmed by D − 1. Depth = (swing high − next swing low) ÷ ATR14(D). Dry-up compares the mean of D − 10 … D − 1 with `avgVolumePrior` at D − 10 (D − 30 … D − 11), strictly below.
+  - **Extension:** the chop breakout and `p3k4_wyk` use their trading range's edge, `p3k4_brk` its 20-session range edge (`confirmBreakout`). Bands: < 0.25, 0.25–0.5, 0.5–1, 1–2, > 2, each upper bound inclusive. The split tables cover the watch chop breakouts (pooled), `p3k4_brk` and `p3k4_wyk`, held out (`timeSplit`, newest 30%) and full.
+  - **Live keys (log only):**
+    - `watch_entry_ready` follows the new rules, for directional and directionless watches alike;
+    - adds `watch_trigger`, `watch_rr`, `rr_basis`, `watch_conviction`, `watch_size` (now the conviction tier), `watch_size_layer` (the P3-0k layer rule), `vcp`, `vcp_contractions` and `brk_extension_atr` (on a chop-breakout bar);
+    - the live window for point 4 starts at the latest hit (`watch_last_hit`, new in `watchKeys`);
+    - the entry cap and re-entry are sim-only, since live doesn't track fills.
 
 
 

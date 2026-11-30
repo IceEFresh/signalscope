@@ -1,3 +1,4 @@
+import { convictionSize } from "@/lib/eval/watch-entries";
 import { describe, it, expect } from "vitest";
 import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import type { RawSignal } from "@/lib/harvester/types";
@@ -35,9 +36,9 @@ describe("the 10-session watch window", () => {
   it("a new hit extends the window; first_seen stays; an expired source drops out of watch_sources", () => {
     let s = updateWatchStore(null, [{ symbol: "ABC", source: "insider", direction: "bullish" }], "2026-01-05");
     s = updateWatchStore(s, [{ symbol: "ABC", source: "reddit", direction: null }], "2026-01-15");
-    expect(watchKeys(s.entries.ABC, "2026-01-19")).toEqual({ watch_sources: "reddit insider", watch_first_seen: "2026-01-05", watch_direction: "bullish", directional: true });
+    expect(watchKeys(s.entries.ABC, "2026-01-19")).toEqual({ watch_sources: "reddit insider", watch_first_seen: "2026-01-05", watch_direction: "bullish", directional: true, watch_last_hit: "2026-01-15" });
     s = updateWatchStore(s, [], "2026-01-20"); // insider (01-05) is 11 sessions old; reddit (01-15) isn't
-    expect(watchKeys(s.entries.ABC, "2026-01-20")).toEqual({ watch_sources: "reddit", watch_first_seen: "2026-01-05", watch_direction: null, directional: false });
+    expect(watchKeys(s.entries.ABC, "2026-01-20")).toEqual({ watch_sources: "reddit", watch_first_seen: "2026-01-05", watch_direction: null, directional: false, watch_last_hit: "2026-01-15" });
   });
   it("an unreadable store starts fresh", () => {
     expect(parseWatchStore({ version: 2 }).entries).toEqual({});
@@ -101,7 +102,7 @@ describe("watch_entry_ready", () => {
       t += 86_400;
       return b;
     });
-  })();
+  })().map((b, k, a) => (k === 190 ? { ...b, high: a[209].high + 20 } : b)); // a 60-session high 20 above: room for the fallback R/R
   const last = bars[bars.length - 1];
   const barDate = new Date(last.time! * 1000).toISOString().slice(0, 10);
   // A valid entry trigger is rolling inside / U-turn or mech1 / mech2; calendar inside and EGOP never count
@@ -116,11 +117,14 @@ describe("watch_entry_ready", () => {
     expect(keys(stp(1, last.high + 0.2, last.low - 0.2), watched("bearish")).watch_entry_ready).toBe(false);
     expect(keys(undefined, watched("bullish")).watch_entry_ready).toBe(false); // watched, no trigger today
   });
-  it("not watched → null, not false; a directionless watch takes the trigger's direction (P3-0l2); the size follows the P3-0k layer rule", () => {
+  it("not watched → null, not false; a directionless watch takes the trigger's direction (P3-0l2); size by conviction, the layer rule beside it", () => {
     const off = keys(stp(1, last.high + 0.2, last.low - 0.2));
     expect([off.watch_sources, off.watch_direction, off.watch_entry_ready, off.watch_size]).toEqual([null, null, null, null]);
     expect(keys(stp(1, last.high + 0.2, last.low - 0.2), watched(null))).toMatchObject({ watch_entry_ready: true, watch_direction: "bullish", watch_direction_source: "trigger" });
-    expect(keys(stp(1, last.high + 0.2, last.low - 0.2), watched("bullish")).watch_size).toBe(0.25); // three unknown layers
+    const k = keys(stp(1, last.high + 0.2, last.low - 0.2), watched("bullish"));
+    expect(k.watch_size_layer).toBe(0.25); // the P3-0k layer rule: three unknown layers
+    expect(k.watch_size).toBe(convictionSize(k.watch_conviction as number, false)); // the conviction tier
+    expect(k).toMatchObject({ watch_trigger: "mech1", rr_basis: "fallback" });
     for (const k of LIVE_WATCH_KEYS) expect(isLiveStpKey(k)).toBe(true);
   });
 });
@@ -135,7 +139,7 @@ describe("entry triggers: rolling inside / U-turn, mech1, mech2 only", () => {
       t += 86_400;
       return b;
     });
-  })();
+  })().map((b, k, a) => (k === 190 ? { ...b, high: a[209].high + 20 } : b)); // a 60-session high 20 above: room for the fallback R/R
   const last = bars[bars.length - 1];
   const barDate = new Date(last.time! * 1000).toISOString().slice(0, 10);
   const stp = (triggerType: string) =>
@@ -203,7 +207,7 @@ describe("P3-0l2: directionless sources take the trigger's direction", () => {
       t += 86_400;
       return b;
     });
-  })();
+  })().map((b, k, a) => (k === 190 ? { ...b, high: a[209].high + 20 } : b)); // a 60-session high 20 above: room for the fallback R/R
   const last = bars[bars.length - 1];
   const barDate = new Date(last.time! * 1000).toISOString().slice(0, 10);
   // A valid entry trigger is rolling inside / U-turn or mech1 / mech2; calendar inside and EGOP never count
