@@ -57,8 +57,12 @@ export interface MoveOptions {
   endWeekly: boolean;
   /** Daily end rules end a move only on a close beyond the daily 20 SMA (else a pause warning), always, or never. */
   dailyEnds: "below_sma20" | "any" | "off";
-  /** Exhaustion as a daily end rule; "any" ends regardless of the 20 SMA (descriptive). */
-  endExhaustion: "daily" | "any" | "off";
+  /**
+   * Exhaustion. "bar_stop" (primary, Chris 2026-11-30): the exhaustion bar arms a bar stop (its low − fudge;
+   * shorts high + fudge) and a later bar trading through it ends the move, regardless of the 20 SMA.
+   * "daily": a daily end rule (a pause warning above the 20 SMA); "any": ends on the bar; "off".
+   */
+  endExhaustion: "bar_stop" | "daily" | "any" | "off";
   /** Max 20-session range for a breakout, in ATR14. */
   rangeAtr: number;
   /** Require F25/F22 (shorts F08/F13) on the breakout bar. */
@@ -75,16 +79,17 @@ export interface MoveOptions {
   endDistribution: boolean;
 }
 
-export const MOVE_PRIMARY: MoveOptions = { htf: true, htfMonthly: true, endWeekly: true, dailyEnds: "below_sma20", endExhaustion: "daily", rangeAtr: RANGE_ATR, breakoutFilter: true, endUturn: true, endMx: "arm", endStructure: true, endFailedBreakout: true, endSaturation: true, endDistribution: true };
+export const MOVE_PRIMARY: MoveOptions = { htf: true, htfMonthly: true, endWeekly: true, dailyEnds: "below_sma20", endExhaustion: "bar_stop", rangeAtr: RANGE_ATR, breakoutFilter: true, endUturn: true, endMx: "arm", endStructure: true, endFailedBreakout: true, endSaturation: true, endDistribution: true };
 
 /** Descriptive variants (§P3-0k4 items 3 and 4). */
 export const MOVE_VARIANTS: Record<string, MoveOptions> = {
   primary: MOVE_PRIMARY,
   "daily-only (before the HTF amendment)": { ...MOVE_PRIMARY, htf: false, endWeekly: false, dailyEnds: "any", endExhaustion: "off" },
-  "weekly close only": { ...MOVE_PRIMARY, dailyEnds: "off" },
+  "weekly close only": { ...MOVE_PRIMARY, dailyEnds: "off", endExhaustion: "off" },
   "daily end rules regardless of the 20 SMA": { ...MOVE_PRIMARY, dailyEnds: "any" },
   "no monthly condition": { ...MOVE_PRIMARY, htfMonthly: false },
   "exhaustion ends regardless of the 20 SMA": { ...MOVE_PRIMARY, endExhaustion: "any" },
+  "exhaustion as a daily end rule (warning above the 20 SMA)": { ...MOVE_PRIMARY, endExhaustion: "daily" },
   "mX/pmX firing ends": { ...MOVE_PRIMARY, endMx: "fire" },
   "structure only": { ...MOVE_PRIMARY, endUturn: false, endMx: "off", endFailedBreakout: false, endSaturation: false, endDistribution: false },
   "range 2 ATR": { ...MOVE_PRIMARY, rangeAtr: 2 },
@@ -133,6 +138,8 @@ export interface Move {
   endType: MoveEndType | null;
   /** end_known_bar: the bar the end rule fired; null while open. Anything used at D needs endBar ≤ D. */
   endBar: number | null;
+  /** An exhaustion bar-stop end: the stop level that was traded through (exit D fills there); else null. */
+  endStop?: number | null;
   /** (extreme − anchor) ÷ ATR14 at the start. */
   size: number;
   /** Pushes: confirmed pauses inside the move + 1. */
@@ -277,6 +284,7 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
   let lastEndPivot: Pivot | null = null; // last confirmed swing high (long)
   let m: Move | null = null;
   let armed: number | null = null;
+  let exhStop: number | null = null; // exhaustion bar stop (long: the exhaustion bar's low − fudge)
   let distLevel: number | null = null; // Wyckoff: the low of a distribution range near the move high (long)
   let lowerEnd = false; // a lower confirmed swing high inside the move (long)
   let prevEndPivotInMove: Pivot | null = null;
@@ -285,6 +293,7 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
     const mv = m!;
     mv.endType = type;
     mv.endBar = t;
+    mv.endStop = type === "exhaustion" && opts.endExhaustion === "bar_stop" ? exhStop : null;
     mv.duration = opts.htf ? mv.extremeBar - mv.startBar : t - mv.startBar;
     // Pauses: a confirmed swing high, then the next confirmed swing low, both inside the move and known by t
     const inside = pivots.filter((p) => p.i >= mv.startBar && p.confirmedAt <= t).sort((a, b) => a.i - b.i);
@@ -311,6 +320,7 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
     m = null;
     armed = null;
     distLevel = null;
+    exhStop = null;
   };
 
   for (let t = 0; t < n; t++) {
@@ -329,6 +339,8 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
           prevEndPivotInMove = p;
         }
       let end: MoveEndType | null = null;
+      // Exhaustion bar stop: a bar trading through the armed level ends the move (a stop, not a close rule)
+      const exhHit = opts.endExhaustion === "bar_stop" && exhStop != null && dir * (lo(t) - exhStop) < 0;
       if (opts.endUturn && (triggersOn.get(t) ?? []).some((s) => s.type === endUturn && s.dir === -dir)) end = "uturn_volume";
       if (!end && opts.endSaturation && saturationAt(bars, atr, t, dir, prevExtreme)) end = "saturation";
       if (!end && opts.endMx === "arm" && armed != null && dir * (closes[t] - armed) < 0) end = "mx_break";
@@ -344,7 +356,7 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
         if (opp && a != null && Math.abs((dir === 1 ? opp.high : opp.low) - prevExtreme) <= DIST_NEAR_ATR * a + 1e-12) distLevel = dir === 1 ? opp.low : opp.high;
         if (!end && distLevel != null && dir * (closes[t] - distLevel) < 0) end = "distribution";
       }
-      if (!end && opts.endExhaustion !== "off" && exhaustionAt(bars, closes, atr, t, dir)) end = "exhaustion";
+      if (!end && (opts.endExhaustion === "daily" || opts.endExhaustion === "any") && exhaustionAt(bars, closes, atr, t, dir)) end = "exhaustion";
       if (end && opts.htf) {
         // HTF: a daily end rule ends the move only on a close beyond the daily 20 SMA; otherwise a pause warning
         const s20 = sma(closes, 20, t);
@@ -355,11 +367,16 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
           end = null;
         }
       }
+      if (!end && exhHit) end = "exhaustion";
       if (!end && opts.htf && opts.endWeekly && isWeekEnd(bars, t) && !htfOn(t)) end = "weekly";
       if (end) finish(t, end);
-      else if (opts.endMx === "arm") {
-        if (better(closes[t], prevExtreme)) armed = null; // a close at a new move high disarms
-        if (mxPmxFires(bars, closes, t, dir)) armed = lo(t) - dir * (barFudge(atr[t]) ?? 0.02); // applies from t + 1
+      else {
+        if (opts.endMx === "arm") {
+          if (better(closes[t], prevExtreme)) armed = null; // a close at a new move high disarms
+          if (mxPmxFires(bars, closes, t, dir)) armed = lo(t) - dir * (barFudge(atr[t]) ?? 0.02); // applies from t + 1
+        }
+        // A new exhaustion bar arms (or replaces) the bar stop, from t + 1
+        if (opts.endExhaustion === "bar_stop" && exhaustionAt(bars, closes, atr, t, dir)) exhStop = lo(t) - dir * (barFudge(atr[t]) ?? 0.02);
       }
     } else {
       // Starts, in priority order
@@ -406,6 +423,7 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
           m = { dir, startType: start.type, startBar: start.bar, knownAt: t, anchor, rangeEdge: start.rangeEdge, atrStart: a, extreme, extremeBar, endType: null, endBar: null, size: 0, legs: 1, pauses: [], duration: 0, failed: false, chop: false, pauseWarnings: 0 };
           armed = null;
           distLevel = null;
+          exhStop = null;
           lowerEnd = false;
           prevEndPivotInMove = null;
         }
@@ -466,6 +484,8 @@ export interface MovePosition {
    * it's still open at the end of the data. Known only after the fact.
    */
   endBar: number | null;
+  /** Exit D only: the exhaustion bar-stop level when the move ends on it (fill there, not at the next open). */
+  endStop: number | null;
 }
 
 /** D's close inside the trading range (20–60 sessions ≤ 4 ATR, ending D − 1) active at D. */
@@ -487,7 +507,7 @@ export function movePosition(
   const profile = moveProfile(detected.moves, d);
   const m = detected.activeAt[d];
   const inRange = closeInRange(inp, d);
-  if (!m) return { active: false, startType: null, pausesSoFar: null, moveUsed: null, inRange, profile, pass: false, endBar: null };
+  if (!m) return { active: false, startType: null, pausesSoFar: null, moveUsed: null, inRange, profile, pass: false, endBar: null, endStop: null };
   const endKind = dir === 1 ? "high" : "low";
   const confirmed = inp.pivots.filter((p) => p.kind === endKind && p.i >= m.startBar && p.confirmedAt < d).length;
   let belowHigh = false;
@@ -500,7 +520,7 @@ export function movePosition(
   const a = inp.atr[d];
   const moveUsed = profile && a != null && a > 0 && profile.medianSize > 0 ? (dir * (entry - m.anchor)) / a / profile.medianSize : null;
   const gate = (p: number) => profile != null && moveUsed != null && (GATE_PAUSES as readonly number[]).includes(p) && moveUsed <= GATE_MOVE_USED + 1e-12;
-  return { active: true, startType: m.startType, pausesSoFar: pauses, moveUsed, inRange, profile, pass: gate(pauses), endBar: m.endBar };
+  return { active: true, startType: m.startType, pausesSoFar: pauses, moveUsed, inRange, profile, pass: gate(pauses), endBar: m.endBar, endStop: m.endStop ?? null };
 }
 
 // ── Descriptive summaries ────────────────────────────────────────────────────────

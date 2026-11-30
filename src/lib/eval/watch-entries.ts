@@ -28,7 +28,7 @@ import { BRK_CLEARANCE_ATR, BRK_CLOSE_TOP, BRK_VOLUME } from "./livermore";
 import { barFudge, type Dir, type Setup } from "./stp-sim";
 import type { TradingRange } from "./wyckoff";
 import type { Spike } from "./watch-backfill";
-import { RR_MIN } from "./funnel";
+import { OPEN_AIR_ATR, RR_MIN } from "./funnel";
 
 export const WATCH_SIZE = 0.25;
 export const WATCH_TRIGGERS = new Set(["inside", "butn", "brutn", "mech1", "mech2", "chop_brk"]);
@@ -154,14 +154,17 @@ export function chopBreakoutSetups(symbol: string, inp: Pick<MoveInputs, "bars" 
 
 export interface UsualRR {
   rr: number | null;
-  basis: "usual" | "fallback";
+  /** usual: from the move profile; fallback: to the 60-session high; open_air: no 60-session high above the entry. */
+  basis: "usual" | "fallback" | "open_air";
   moveLow: number | null;
 }
 
 /**
  * reward = median completed-move size × ATR14(D) − (entry − move low); R/R = reward ÷ (entry − stop).
  * Move low: the active move's low, else the trading range low, else the 20-session low (shorts
- * mirrored). No profile (< 3 completed moves known by D) → fallback: (the 60-session high − entry) ÷ risk.
+ * mirrored). No profile (< 3 completed moves known by D) → fallback: (the 60-session high − entry) ÷ risk;
+ * with no 60-session high above the entry (a breakout to new highs), open air: 10 × ATR14(D) ÷ risk
+ * (Chris, 2026-11-30, the nearest-level check's open-air reading).
  */
 export function usualMoveRR(inp: Pick<MoveInputs, "bars" | "atr" | "wyckoff">, det: SymbolMoves, d: number, dir: Dir, entry: number, stop: number): UsualRR {
   const risk = dir * (entry - stop);
@@ -184,6 +187,7 @@ export function usualMoveRR(inp: Pick<MoveInputs, "bars" | "atr" | "wyckoff">, d
   }
   let ext = dir === 1 ? -Infinity : Infinity;
   for (let k = Math.max(0, d - RR_FALLBACK_SESSIONS + 1); k <= d; k++) ext = dir === 1 ? Math.max(ext, bars[k].high) : Math.min(ext, bars[k].low);
+  if (!(dir * (ext - entry) > 0)) return { rr: a != null && a > 0 ? (OPEN_AIR_ATR * a) / risk : null, basis: "open_air", moveLow: null };
   return { rr: (dir * (ext - entry)) / risk, basis: "fallback", moveLow: null };
 }
 

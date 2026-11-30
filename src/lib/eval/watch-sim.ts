@@ -305,6 +305,7 @@ export function watchEntryLines(trades: readonly FunnelTrade[], results: readonl
     row("pooled: also passes the P3-0k3 gates", pooled.filter((t) => t.watchP3k3 === true)),
     row("pooled: R/R basis usual move", pooled.filter((t) => t.rrBasis === "usual")),
     row("pooled: R/R basis fallback (< 3 completed moves)", pooled.filter((t) => t.rrBasis === "fallback")),
+    row("pooled: R/R basis open air (< 3 completed moves, no 60-session high above)", pooled.filter((t) => t.rrBasis === "open_air")),
     row("pooled: also ≥ 3R to the nearest level", pooled.filter((t) => t.watchRr3 === true)),
     ...[1, 0.5, 0.25].map((s) => row(`pooled: P3-0k layer-rule size ${s}`, pooled.filter((t) => t.watchSizeLayer === s))),
     ...[0, 1, 2, 3, 4, 5].map((s) => row(`pooled: conviction ${s}`, pooled.filter((t) => t.watchConviction === s))),

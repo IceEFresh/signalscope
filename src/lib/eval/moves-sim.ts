@@ -88,6 +88,8 @@ export interface P3k4Candidate extends P3k3Candidate {
   leaders: LeadersAt;
   /** Exit D with saturation off (descriptive): the move's end under that variant. */
   endBarNoSat: number | null;
+  /** The no-saturation detector's exhaustion bar-stop level, when that move ends on one. */
+  endStopNoSat?: number | null;
   /** p3k4_brk candidates: the confirmation filters. */
   brk?: BreakoutConfirm;
   /** p3k4_wyk candidates: the range broken and the sign-of-strength filters. */
@@ -165,6 +167,7 @@ export function withMoves(cands: readonly P3k3Candidate[], inp: MoveInputs, det:
       rs20: lv.rs20?.(i) ?? null,
       leaders: lv.leaders?.(c.date, c.dir) ?? NEUTRAL_LEADERS,
       endBarNoSat: alt?.endBar ?? null,
+      endStopNoSat: alt?.endStop ?? null,
       ...(c.setup.type === "breakout" ? { brk: confirmBreakout(inp.bars, inp.atr, i, c.dir) } : {}),
       ...(c.setup.type === "wyk_sos" ? (() => {
         const w = wykSignalAt(inp, i, c.dir);
@@ -196,7 +199,8 @@ const livermore = (c: P3k4Candidate) => rs20Ok(c.rs20, c.dir) && !c.leaders.bloc
 export const p3k4Member = (c: P3k4Candidate) => core(c) && !c.move.inRange && c.move.pass && livermore(c);
 
 /** Exit D for a trade: hold to the move end with no 3R trail; no active move → exit B (null). */
-export const exitDFor = (c: P3k4Candidate, noSaturation = false) => (c.move.active ? { moveEndAt: noSaturation ? c.endBarNoSat : c.move.endBar, noTrail: true } : null);
+export const exitDFor = (c: P3k4Candidate, noSaturation = false) =>
+  c.move.active ? { moveEndAt: noSaturation ? c.endBarNoSat : c.move.endBar, moveEndStop: (noSaturation ? c.endStopNoSat : c.move.endStop) ?? null, noTrail: true } : null;
 
 /** Confirmed breakout (p3k4_brk): MAs, opens, no earnings ≤ 5, R/R ≥ 3, RS20, leaders, the three filters, move used ≤ 0.5. */
 const brkBase = (c: P3k4Candidate) =>

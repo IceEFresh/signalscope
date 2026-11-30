@@ -251,6 +251,12 @@ export interface ExitExtras {
    * move the trade entered; the trade exits at the next bar's open (or on its stop first).
    */
   moveEndAt?: number | null;
+  /**
+   * Exit D, an exhaustion end (Chris 2026-11-30): the exhaustion bar stop that ended the move. The trade
+   * fills on the moveEndAt bar at this level (at the open if the bar opens through it), as the initial
+   * stop does, instead of at the next open. null for every other end type.
+   */
+  moveEndStop?: number | null;
   /** Exit D: no 3R trigger for the mX/pmX trail (the move-end exit replaces it). */
   noTrail?: boolean;
 }
@@ -404,7 +410,14 @@ export function simulateExitB(
   for (let j = f; j <= last; j++) {
     const b = bars[j];
     // Exit D: out at the open after the bar the move ended on
-    if (extra?.moveEndAt != null && j > f && j === extra.moveEndAt + 1) return done(j, b.open ?? bars[j - 1].close, "move_end");
+    if (extra?.moveEndAt != null && extra.moveEndStop == null && j > f && j === extra.moveEndAt + 1) return done(j, b.open ?? bars[j - 1].close, "move_end");
+    // Exit D, exhaustion: a stop on the end bar at the bar-stop level (the trade's own stop if that's tighter)
+    if (extra?.moveEndAt != null && extra.moveEndStop != null && j === extra.moveEndAt) {
+      const lvl = tighter(stop, extra.moveEndStop);
+      const own = lvl === stop;
+      if (j > f && b.open != null && (dir === 1 ? b.open <= lvl : b.open >= lvl)) return done(j, b.open, own ? "stop_gap" : "move_end");
+      if (dir === 1 ? b.low <= lvl : b.high >= lvl) return done(j, lvl, own ? stopReason() : "move_end");
+    }
     if (j > f && b.open != null && (dir === 1 ? b.open <= stop : b.open >= stop)) return done(j, b.open, "stop_gap");
     if (dir === 1 ? b.low <= stop : b.high >= stop) return done(j, stop, stopReason());
     // Adds: stop-limit orders at successive 2R levels; a level the bar opened through is skipped.

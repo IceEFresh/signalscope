@@ -214,7 +214,7 @@ export interface FunnelTrade extends Trade {
   watchConvChop?: boolean;
   watchConvSize?: number;
   watchSizeLayer?: number;
-  rrBasis?: "usual" | "fallback";
+  rrBasis?: "usual" | "fallback" | "open_air";
   watchRr?: number | null;
   watchRr3?: boolean;
   watchP3k3?: boolean;
@@ -307,7 +307,7 @@ export function simulateFunnelSymbol(
     /** P3-0k3: a per-trade add-quantity rule (the "build to layer size" variant), given the initial shares and the R unit. */
     addQty?: (c: Candidate, initialShares: number, risk: number) => ExitExtras["addQty"];
     /** P3-0k4 exit D: extra exit settings per trade (the move end and no 3R trail); null keeps exit B. */
-    exit?: (c: Candidate) => Pick<ExitExtras, "moveEndAt" | "noTrail"> | null;
+    exit?: (c: Candidate) => Pick<ExitExtras, "moveEndAt" | "moveEndStop" | "noTrail"> | null;
     /** P3-0l: a final admission check given the trades so far (the per-window entry cap). */
     gate?: (c: Candidate, prior: readonly FunnelTrade[]) => boolean;
     /** P3-0l: bars the matched controls may not use (inside any watch window). */
