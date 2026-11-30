@@ -1003,6 +1003,17 @@ Each row logs `watch_sources` (the list), `watch_first_seen`, and `watch_directi
 - **Descriptive:** each conviction point alone (with vs without); entries by `rr_basis`; R/R computed from usual moves vs 3R (how many trades each admits).
 - **Tests:** each conviction point; tier boundaries 1/2 and 3/4; the chop-breakout filters; usual-move R/R with an active move, with a range only, and the fallback; shorts mirrored.
 
+**Amendment, VCP and extension splits on chop breakouts (Chris, 2026-11-29). Descriptive only, no gate.** From the investorskills Minervini (VCP) and Livermore / Darvas / O'Neil ("extended from pivot") checklists. These apply to every chop-breakout entry: the P3-0l watch chop breakout, `p3k4_brk` and the `p3k4_wyk` sign of strength. Thresholds are the reviewer's defaults, fixed before any run.
+- **VCP (volatility contraction) at D,** over the trading range ending at D − 1:
+  - **contractions:** the pullbacks inside the range, each measured from a confirmed k = 1 ATR swing high to the next swing low as depth ÷ ATR14(D). A VCP has ≥ 2 pullbacks, each ≤ 0.75 × the depth of the one before.
+  - **volume dry-up:** the mean volume of the 10 sessions before D is below the prior-20 average at D − 10.
+  - **flags:** `vcp_contractions` (count), `vcp_tight` (the contraction rule holds), `vcp_dryup`, and `vcp = vcp_tight and vcp_dryup`.
+- **Extension:** `brk_extension_atr` = (close − range edge) ÷ ATR14(D) on the breakout bar (shorts mirrored). Split at ≤ 1 ATR vs > 1 ATR, plus bands 0.25–0.5, 0.5–1, 1–2 and > 2.
+- **Report:** for each breakout population, R per trade, win rate and 3R-reached rate with vs without `vcp`, `vcp_tight` only, `vcp_dryup` only, and by extension band, held out and full. No KEEP verdicts. If a split looks useful, Chris decides and it is pre-registered as a gate for the live read, provisional.
+- **Live keys (log-only):** `vcp`, `vcp_contractions`, `brk_extension_atr`.
+- **Tests:** 2 contractions at 0.75× pass and 0.76× fail; 1 contraction never makes a VCP; the dry-up window edges; extension at exactly 1 ATR goes in the ≤ 1 band; shorts mirrored; no bar after D − 1 enters the VCP check.
+
+
 
 ## P3-0k3: aligned trend v2, with looser stock criteria and more sizing inputs (Chris, 2026-11-25)
 
