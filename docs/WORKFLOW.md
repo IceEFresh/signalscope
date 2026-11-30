@@ -56,6 +56,8 @@ Chris is the decision-maker. Questions either session can't answer go to him.
 22q. **P3-0k4 volume amendment**: U-turns (start, pause, entry) need volume > the prior-20-session average; inside days need volume < it; P3-0k4 only. Merge before the 5-year run.
 22r. **P3-0k4 Livermore amendment**: exit D (hold to move end), RS20 vs sector gate, failing-leaders block (two-pass), saturation end rule, confirmed-breakout entry `p3k4_brk`; 4 provisional comparisons added. Merge before the 5-year run.
 22s. **P3-0k4 Wyckoff amendment**: accumulation / distribution ranges (20–60 sessions, ≤ 4 ATR, prior trend ≥ 4 ATR, up/down volume ≥ 1.2, A/D slope), sign-of-strength entry `p3k4_wyk` at fixed 0.25 size, distribution end rule, watchlist source `wyckoff`; 2 provisional comparisons. Can follow 22r.
+22t. **STP trigger defs v2055**: butn/brutn without the close > prior close / prior low conditions (gaps count), volume vs the 20 prior bars; inside needs volume below it; one definition in stp.ts, stp-rolling.ts, moves-sim.ts and live. Do before 22q–22s.
+22u. **P3-0k4 HTF moves**: moves from the weekly / monthly state (close vs rising 20-week SMA plus monthly or rolling-20 open), daily end rules only below the daily 20 SMA, exhaustion end, hindsight extreme vs end-known bar, 3-session minimum, chop filter, SPY move list. Replaces the daily-only detector; with 22q–22s, before the 5-year run.
 ## Builder loop, for each item
 
 1. Branch from the latest `main`: `plan/<item-id>-<slug>`.
