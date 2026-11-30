@@ -397,6 +397,7 @@ describe("HTF amendment (Chris, 2026-11-29): moves from the weekly / monthly sta
     const hit = mk([107, 107.5, 100.2, 106.9]); // low 100.2 < 100.28, close far above the 20 SMA
     expect(hit.activeAt[30]).not.toBeNull(); // the exhaustion bar itself doesn't end it
     expect(hit.moves[0]).toMatchObject({ endType: "exhaustion", endBar: 33 });
+    expect(hit.moves[0].endStop).toBeCloseTo(100.5 - 0.22, 10); // exit D fills at this level on bar 33
     expect(mk([107, 107.5, 100.3, 106.9]).activeAt[39]).not.toBeNull(); // 100.3 stays above the stop
     // Variants: warning-only (the 22u rule) and end-on-the-bar
     const rows = flat(40);

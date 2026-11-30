@@ -52,6 +52,27 @@ describe("exit D: hold to the move end", () => {
     expect(x.exitIndex).toBe(12);
   });
 
+  it("an exhaustion end (Chris 2026-11-30): an intraday breach fills on the end bar at the bar-stop level, not at the next open", () => {
+    const r = rows.map((x) => [...x] as Row);
+    r[20] = [110, 110.4, 108.5, 109.8]; // trades through 109 intraday
+    const b = weekdayBars(r);
+    const x = simulateExitB(b, b.map((y) => y.close), atr2(b), 1, 1, 100, 1, 99, 0.22, "inside", 200, 4, 3, { moveEndAt: 20, moveEndStop: 109, noTrail: true });
+    expect(x).toMatchObject({ reason: "move_end", exitIndex: 20, exit: 109 });
+  });
+
+  it("an exhaustion end: a bar that gaps through the level fills at its open", () => {
+    const r = rows.map((x) => [...x] as Row);
+    r[20] = [108, 108.5, 107.5, 108.2]; // opens below 109
+    const b = weekdayBars(r);
+    const x = simulateExitB(b, b.map((y) => y.close), atr2(b), 1, 1, 100, 1, 99, 0.22, "inside", 200, 4, 3, { moveEndAt: 20, moveEndStop: 109, noTrail: true });
+    expect(x).toMatchObject({ reason: "move_end", exitIndex: 20, exit: 108 });
+  });
+
+  it("other end types (no bar-stop level) keep the next-open exit", () => {
+    const x = simulateExitB(bars, closes, atr, 1, 1, 100, 1, 99, 0.22, "inside", 200, 4, 3, { moveEndAt: 20, moveEndStop: null, noTrail: true });
+    expect(x).toMatchObject({ reason: "move_end", exitIndex: 21, exit: bars[21].open });
+  });
+
   it("no move end known (still open at the end of data): holds to the 60-session cap or the stop", () => {
     const x = simulateExitB(bars, closes, atr, 1, 1, 100, 1, 99, 0.22, "inside", 200, 4, 3, { moveEndAt: null, noTrail: true });
     expect(["end_of_data", "time_cap"]).toContain(x.reason);

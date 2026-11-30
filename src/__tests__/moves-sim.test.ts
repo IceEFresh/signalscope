@@ -13,6 +13,7 @@ import {
   symbolMoves,
   uturnTriggers,
   spyMoveRows,
+  exitDFor,
   withMoves,
   type P3k4Candidate,
 } from "@/lib/eval/moves-sim";
@@ -158,5 +159,15 @@ describe("live keys", () => {
       expect(isLiveStpKey(k), k).toBe(true);
     }
     expect(typeof keys.move_active).toBe("boolean");
+  });
+});
+
+describe("exit D wiring", () => {
+  it("passes the exhaustion bar-stop level (and the no-saturation detector's) to the exit; other ends carry null", () => {
+    const c = (endStop: number | null) => ({ move: { active: true, endBar: 30, endStop }, endBarNoSat: 32, endStopNoSat: 101.5 }) as unknown as P3k4Candidate;
+    expect(exitDFor(c(100.28))).toEqual({ moveEndAt: 30, moveEndStop: 100.28, noTrail: true });
+    expect(exitDFor(c(null))).toEqual({ moveEndAt: 30, moveEndStop: null, noTrail: true });
+    expect(exitDFor(c(null), true)).toEqual({ moveEndAt: 32, moveEndStop: 101.5, noTrail: true });
+    expect(exitDFor({ move: { active: false } } as unknown as P3k4Candidate)).toBeNull();
   });
 });

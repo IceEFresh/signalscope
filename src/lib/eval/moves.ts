@@ -138,6 +138,8 @@ export interface Move {
   endType: MoveEndType | null;
   /** end_known_bar: the bar the end rule fired; null while open. Anything used at D needs endBar ≤ D. */
   endBar: number | null;
+  /** An exhaustion bar-stop end: the stop level that was traded through (exit D fills there); else null. */
+  endStop?: number | null;
   /** (extreme − anchor) ÷ ATR14 at the start. */
   size: number;
   /** Pushes: confirmed pauses inside the move + 1. */
@@ -291,6 +293,7 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
     const mv = m!;
     mv.endType = type;
     mv.endBar = t;
+    mv.endStop = type === "exhaustion" && opts.endExhaustion === "bar_stop" ? exhStop : null;
     mv.duration = opts.htf ? mv.extremeBar - mv.startBar : t - mv.startBar;
     // Pauses: a confirmed swing high, then the next confirmed swing low, both inside the move and known by t
     const inside = pivots.filter((p) => p.i >= mv.startBar && p.confirmedAt <= t).sort((a, b) => a.i - b.i);
@@ -481,6 +484,8 @@ export interface MovePosition {
    * it's still open at the end of the data. Known only after the fact.
    */
   endBar: number | null;
+  /** Exit D only: the exhaustion bar-stop level when the move ends on it (fill there, not at the next open). */
+  endStop: number | null;
 }
 
 /** D's close inside the trading range (20–60 sessions ≤ 4 ATR, ending D − 1) active at D. */
@@ -502,7 +507,7 @@ export function movePosition(
   const profile = moveProfile(detected.moves, d);
   const m = detected.activeAt[d];
   const inRange = closeInRange(inp, d);
-  if (!m) return { active: false, startType: null, pausesSoFar: null, moveUsed: null, inRange, profile, pass: false, endBar: null };
+  if (!m) return { active: false, startType: null, pausesSoFar: null, moveUsed: null, inRange, profile, pass: false, endBar: null, endStop: null };
   const endKind = dir === 1 ? "high" : "low";
   const confirmed = inp.pivots.filter((p) => p.kind === endKind && p.i >= m.startBar && p.confirmedAt < d).length;
   let belowHigh = false;
@@ -515,7 +520,7 @@ export function movePosition(
   const a = inp.atr[d];
   const moveUsed = profile && a != null && a > 0 && profile.medianSize > 0 ? (dir * (entry - m.anchor)) / a / profile.medianSize : null;
   const gate = (p: number) => profile != null && moveUsed != null && (GATE_PAUSES as readonly number[]).includes(p) && moveUsed <= GATE_MOVE_USED + 1e-12;
-  return { active: true, startType: m.startType, pausesSoFar: pauses, moveUsed, inRange, profile, pass: gate(pauses), endBar: m.endBar };
+  return { active: true, startType: m.startType, pausesSoFar: pauses, moveUsed, inRange, profile, pass: gate(pauses), endBar: m.endBar, endStop: m.endStop ?? null };
 }
 
 // ── Descriptive summaries ────────────────────────────────────────────────────────
