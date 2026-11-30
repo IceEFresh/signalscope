@@ -3,7 +3,8 @@ import { readFileSync } from "fs";
 import { join } from "path";
 import { parseChartBars, type DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { wilderAtr } from "@/lib/harvester/universe/bar-features";
-import { computeStp, isFirstBarAfterEarnings, maState, wellBidAt } from "@/lib/harvester/universe/stp";
+import { avgVolumePrior, computeStp, insideAt, isFirstBarAfterEarnings, maState, STP_TRIGGER_DEF, uturnShapeAt, wellBidAt } from "@/lib/harvester/universe/stp";
+import { computeStpRolling } from "@/lib/harvester/universe/stp-rolling";
 import { toUnixSeconds } from "@/lib/harvester/universe/build";
 
 const DAY = 86_400;
@@ -18,13 +19,13 @@ function weekdayTimes(count: number): number[] {
   }
   return out;
 }
-type Ohlc = { o: number; h: number; l: number; c: number };
+type Ohlc = { o: number; h: number; l: number; c: number; v?: number };
 function series(closes: number[], overrides: Record<number, Ohlc> = {}): DailyBar[] {
   const times = weekdayTimes(closes.length);
   return closes.map((c, i) => {
     const o = overrides[i];
     return o
-      ? { open: o.o, high: o.h, low: o.l, close: o.c, volume: 1000, time: times[i] }
+      ? { open: o.o, high: o.h, low: o.l, close: o.c, volume: o.v ?? 1000, time: times[i] }
       : { open: c, high: c + 1, low: c - 1, close: c, volume: 1000, time: times[i] };
   });
 }
@@ -59,7 +60,7 @@ describe("STP triggers", () => {
 
   it("inside candle with trendDirection +1 → bullish, full size, with trade parameters", () => {
     const closes = up(60);
-    const b = series(closes, { 59: { o: 157.5, h: 159, l: 157, c: 158.5 } }); // inside bar 58 (157..159)
+    const b = series(closes, { 59: { o: 157.5, h: 159, l: 157, c: 158.5, v: 500 } }); // inside bar 58 (157..159), volume below average
     const r = computeStp(b);
     expect(r.htfOpens).toBe(1);
     expect(r.maState).toBe(1);
@@ -82,7 +83,7 @@ describe("STP triggers", () => {
 
   it("inside candle with trendDirection -1 → bearish, parameters mirrored around the low", () => {
     const closes = Array.from({ length: 60 }, (_, i) => 200 - i);
-    const b = series(closes, { 59: { o: 142.5, h: 143, l: 141, c: 141.5 } });
+    const b = series(closes, { 59: { o: 142.5, h: 143, l: 141, c: 141.5, v: 500 } });
     b[58] = { ...b[58], high: 143.5, low: 140.5 }; // bar 59 (141..143) sits inside bar 58 (140.5..143.5)
     const r = computeStp(b);
     expect(r.htfOpens).toBe(-1);
@@ -107,7 +108,7 @@ describe("STP triggers", () => {
     const b = series(closes, {
       57: { o: 150, h: 152, l: 148, c: 151 },
       58: { o: 149, h: 150, l: 144, c: 145 }, // well bid -1
-      59: { o: 143.5, h: 147, l: 143, c: 146.5 }, // BUTN
+      59: { o: 143.5, h: 147, l: 143, c: 146.5, v: 2000 }, // BUTN, volume above average
     });
     expect(wellBidAt(b, 58)).toBe(-1);
     const r = computeStp(b);
@@ -132,7 +133,7 @@ describe("STP triggers", () => {
     // Make the last bar inside the prior one and push the week/month opens above the close.
     expect(b).toHaveLength(59); // last bar t = 58 is Fri 11-20
     b[57] = { ...b[57], high: 147, low: 138 };
-    b[58] = { ...b[58], open: 141, high: 146, low: 139, close: 145 };
+    b[58] = { ...b[58], open: 141, high: 146, low: 139, close: 145, volume: 500 };
     const weekStartIdx = 54; // Mon 11-16
     const monthStartIdx = 44; // Mon 11-02
     b[weekStartIdx] = { ...b[weekStartIdx], open: 150 };
@@ -151,6 +152,67 @@ describe("STP triggers", () => {
     expect(r.triggerType).toBeNull();
     expect(r.entry).toBeNull();
     expect(r.atr14).not.toBeNull();
+  });
+});
+
+describe("v2055 U-turn and inside definitions", () => {
+  const rising = Array.from({ length: 60 }, (_, i) => 140 + i * 0.2);
+  const gapButn = (v: number) =>
+    series(rising, {
+      57: { o: 150, h: 152, l: 148, c: 151 },
+      58: { o: 149, h: 150, l: 144, c: 145 }, // well bid −1
+      59: { o: 140, h: 143, l: 139, c: 142, v }, // gap down, green, closes below the prior close and the prior low
+    });
+
+  it("a gap-down green bar below the prior low is a butn (the old close > prior close / prior low conditions are gone)", () => {
+    expect(STP_TRIGGER_DEF).toBe("v2055");
+    const b = gapButn(2000);
+    expect(uturnShapeAt(b, 59)).toBe(1);
+    expect(computeStp(b).firedRules).toContain("butn+");
+    expect(computeStpRolling(b).firedRules).toContain("butn+");
+  });
+
+  it("volume equal to the prior-20 average is neither a U-turn nor an inside day; missing volume or < 20 prior sessions → no trigger", () => {
+    expect(uturnShapeAt(gapButn(1000), 59)).toBe(0);
+    expect(computeStp(gapButn(1000)).firedRules).not.toContain("butn+");
+    expect(uturnShapeAt(gapButn(999), 59)).toBe(0); // below average
+    const inside = (v: number | undefined) => {
+      const b = series(rising, { 59: { o: 151.5, h: 151.8, l: 151.0, c: 151.6 } }); // inside bar 58 (150.6..152.6)
+      b[59] = { ...b[59], volume: v as number };
+      return b;
+    };
+    expect(insideAt(inside(999), 59)).toBe(true);
+    expect(insideAt(inside(1000), 59)).toBe(false);
+    expect(insideAt(inside(1001), 59)).toBe(false);
+    expect(insideAt(inside(undefined), 59)).toBe(false);
+    const b = gapButn(2000);
+    b[45] = { ...b[45], volume: undefined as unknown as number }; // inside the 20-session window
+    expect(uturnShapeAt(b, 59)).toBe(0);
+    expect(insideAt(series([100, 100.5].concat(Array(18).fill(100)), { 19: { o: 100, h: 100.2, l: 99.8, c: 100, v: 1 } }), 19)).toBe(false); // 19 prior sessions
+  });
+
+  it("the 20-prior-bar average excludes the current bar and bars more than 20 back", () => {
+    const b = gapButn(2000);
+    expect(avgVolumePrior(b, 59)).toBe(1000);
+    b[38] = { ...b[38], volume: 1e9 }; // 21 bars back: outside the window
+    expect(avgVolumePrior(b, 59)).toBe(1000);
+    b[39] = { ...b[39], volume: 21_000 }; // 20 bars back: inside
+    expect(avgVolumePrior(b, 59)).toBe(2000);
+    expect(uturnShapeAt(b, 59)).toBe(0); // 2000 is no longer above the average
+  });
+
+  it("brutn mirrors: a gap-up red bar above the prior high after a well-bid bar", () => {
+    const falling = Array.from({ length: 60 }, (_, i) => 200 - i * 0.2);
+    const mk = (v: number) =>
+      series(falling, {
+        57: { o: 190, h: 191, l: 187, c: 188 },
+        58: { o: 188.5, h: 194, l: 188, c: 193.5 }, // well bid +1
+        59: { o: 198, h: 199, l: 196, c: 197, v }, // gap up, red, closes above the prior close and the prior high
+      });
+    expect(wellBidAt(mk(2000), 58)).toBe(1);
+    expect(uturnShapeAt(mk(2000), 59)).toBe(-1);
+    expect(computeStp(mk(2000)).firedRules).toContain("brutn-");
+    expect(uturnShapeAt(mk(1000), 59)).toBe(0);
   });
 });
 

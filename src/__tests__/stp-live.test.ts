@@ -56,7 +56,7 @@ describe("P3-0i2 live keys on a stock", () => {
     });
     u[57] = { ...u[57], open: 250, high: 260, low: 150, close: 255 };
     u[58] = { ...u[58], open: 240, high: 250, low: 140, close: 141 };
-    u[59] = { ...u[59], open: 142, high: 249, low: 139, close: 150 };
+    u[59] = { ...u[59], open: 142, high: 249, low: 139, close: 150, volume: 2 };
     expect(liveStpKeys(u, undefined, { assetClass: "stock" }).stp_trigger_type_rolling).toBe("butn");
     u[56] = { ...u[56], close: 50 }; // only t−3's rolling trend flips
     expect(liveStpKeys(u, undefined, { assetClass: "stock" }).stp_trigger_type_rolling).not.toBe("butn");

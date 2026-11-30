@@ -18,6 +18,7 @@ import {
 import { MOVE_VARIANTS, type Move } from "@/lib/eval/moves";
 import { LIVE_LIVERMORE_KEYS, LIVE_P3K4_KEYS, liveStpKeys } from "@/lib/harvester/universe/stp-live";
 import { isLiveStpKey } from "@/lib/health/harvest-health";
+import { volumeVsPrior } from "@/lib/harvester/universe/stp";
 
 /** A deterministic trending random walk with pullbacks (seeded LCG), weekday dates. */
 function walk(n: number, seed = 7): DailyBar[] {
@@ -55,6 +56,7 @@ describe("U-turn triggers over the whole history", () => {
       const p = bars[f.i - 1];
       expect(f.type === "butn" ? b.close > b.open! && p.close < p.open! : b.close < b.open! && p.close > p.open!).toBe(true);
       expect(f.dir).toBe(f.type === "butn" ? 1 : -1);
+      expect(volumeVsPrior(bars, f.i)).toBe("above"); // v2055: volume is part of the trigger
     }
   });
 
@@ -75,23 +77,21 @@ describe("U-turn triggers over the whole history", () => {
 describe("p3k4 membership and comparisons", () => {
   const v2 = { ma: true, opens: true, screens: true, base: true, earnings: true, rr: true, optimal: true, room: false, room75: false, slope: false };
   const cand = (move: Partial<P3k4Candidate["move"]>, gates = v2) =>
-    ({ v2: gates, rs20: null, leaders: { count: null, block: false, neutral: true }, endBarNoSat: null, dir: 1, move: { active: true, startType: "uturn", pausesSoFar: 1, moveUsed: 0.3, profile: null, pass: true, passNoVolume: true, volumeOk: true, ...move } }) as unknown as P3k4Candidate;
+    ({ v2: gates, rs20: null, leaders: { count: null, block: false, neutral: true }, endBarNoSat: null, dir: 1, move: { active: true, startType: "uturn", pausesSoFar: 1, moveUsed: 0.3, profile: null, pass: true, ...move } }) as unknown as P3k4Candidate;
 
   it("the P3-0k3 gates with the move gate in place of the room gate", () => {
     expect(p3k4Member(cand({}))).toBe(true); // room gate failed, move gate passed
     expect(p3k4Member(cand({ pass: false }))).toBe(false);
     expect(p3k4Member(cand({}, { ...v2, screens: false }))).toBe(false);
-    expect(p3k4Member(cand({ volumeOk: false }))).toBe(false); // volume amendment
     // Livermore: RS20 below 0 (long) or a failing-leaders block fails; no data is neutral
     expect(p3k4Member({ ...cand({}), rs20: -0.01 } as P3k4Candidate)).toBe(false);
     expect(p3k4Member({ ...cand({}), rs20: 0 } as P3k4Candidate)).toBe(true);
     expect(p3k4Member({ ...cand({}), leaders: { count: 3, block: true, neutral: false } } as P3k4Candidate)).toBe(false);
-    expect(P3K4_GATE_STEPS.map(([s]) => s).slice(-7, -2)).toEqual([
+    expect(P3K4_GATE_STEPS.map(([s]) => s).slice(-6, -2)).toEqual([
       "an active move at D",
       "a move profile (≥ 3 completed moves)",
       "pauses so far 1 or 2",
       "move used ≤ 0.5",
-      "trigger volume (U-turn above average, inside below; equal or missing fails)",
     ]);
   });
 

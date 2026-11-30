@@ -39,9 +39,11 @@ On daily bars `trendDirection = stp_htf_opens`, because the VWAP term is intrada
 
 ## Candle patterns
 
-- **Inside candle:** high ≤ high[t-1] and low ≥ low[t-1]. Direction is `+1` when close ≥ open, otherwise `-1`.
-- **BUTN (bullish U-turn), `+1`:** high < high[t-1], close[t-1] < open[t-1], close > close[t-1], low < low[t-1], close > low[t-1] and close > open.
-- **BRUTN (bearish U-turn), `-1`:** low > low[t-1], close[t-1] > open[t-1], close < close[t-1], high > high[t-1], close < high[t-1] and close < open.
+- **Average volume** (v2055): the mean volume of the 20 bars before bar t (`ta.sma(volume, 20)[1]`). A missing volume or fewer than 20 prior bars → no inside or U-turn trigger.
+- **Inside candle** (v2055): high ≤ high[t-1], low ≥ low[t-1] and volume < average. Direction is `+1` when close ≥ open, otherwise `-1`.
+- **BUTN (bullish U-turn), `+1`** (v2055): high < high[t-1], close[t-1] < open[t-1], low < low[t-1], close > open and volume > average. Gaps count: there's no close vs close[t-1] or low[t-1] condition.
+- **BRUTN (bearish U-turn), `-1`** (v2055): low > low[t-1], close[t-1] > open[t-1], high > high[t-1], close < open and volume > average.
+- Before v2055 (Chris, 2026-11-29), the U-turns also needed close > close[t-1] and close > low[t-1] (BRUTN: close < close[t-1], close < high[t-1]), and neither pattern had a volume rule.
 - **Mechanical I:** with sma20 ≥ sma50 and sma10 ≤ sma20, close crosses above sma20 → `+1`. With sma20 ≤ sma50 and sma10 ≥ sma20, close crosses below sma20 → `-1`.
 - **Mechanical II:** bullish when sma20 ≥ sma50, close > sma20 and sma10 crosses above sma20; bearish when sma20 ≤ sma50, close < sma20 and sma10 crosses below sma20. Note: in the original Pine indicator this block sat inside Mechanical I's `sma20 >= sma50 and sma10 <= sma20` condition, which made it unreachable (a crossover needs sma10 > sma20 on the same bar). A commented-out line checking `sma10[1] <= sma20[1]` shows the intent was the previous bar, which a crossover already implies.
 - **EGOP (earnings gap):** on the first bar after an earnings release, bullish when low > high[t-1] and close > open; bearish when high < low[t-1] and close < open. Use the `earningsDate` already fetched in `fundamentals.ts`.

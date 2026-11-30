@@ -398,7 +398,7 @@ describe("step 1c: rolling opens (5/20 stocks, 7/30 crypto)", () => {
     const b = mkBars(60);
     const t = 59;
     // inside candle on t, close above both rolling opens
-    b[t] = { open: 200, high: 204, low: 160, close: 201, volume: 1, time: b[t].time }; // inside bar t−1 (high 205, low 157)
+    b[t] = { open: 200, high: 204, low: 160, close: 201, volume: 0, time: b[t].time }; // inside bar t−1 (high 205, low 157), volume below average
     expect(computeStpRolling(b).triggerType).toBe("inside");
     expect(computeStpRolling(b).trigger).toBe(1);
     expect(computeStpRolling(b.slice(0, 50)).trigger).toBeNull(); // < 51 bars, as computeStp
@@ -406,7 +406,7 @@ describe("step 1c: rolling opens (5/20 stocks, 7/30 crypto)", () => {
     const u = mkBars(60);
     u[57] = { open: 250, high: 260, low: 150, close: 255, volume: 1, time: u[57].time };
     u[58] = { open: 240, high: 250, low: 140, close: 141, volume: 1, time: u[58].time }; // lower high, lower low, closes below prior low → well offered (−1)
-    u[59] = { open: 142, high: 249, low: 139, close: 150, volume: 1, time: u[59].time }; // BUTN shape
+    u[59] = { open: 142, high: 249, low: 139, close: 150, volume: 1e9, time: u[59].time }; // BUTN shape, volume above average
     const r = computeStpRolling(u);
     expect(r.firedRules).toContain("butn+");
     // flip the rolling trend at t−3 (bar 56) to below both opens: the U-turn no longer fires

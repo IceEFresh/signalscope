@@ -269,7 +269,9 @@ describe("rolling triggers: the monthly + rolling-20 size input (#88, Chris chos
     });
     const p = rows[56];
     rows[57] = [p[3] - 0.1, p[1] - 0.05, p[2] + 0.05, p[3]]; // an inside bar closing near the prior close
-    return weekdayBars(rows);
+    const bars = weekdayBars(rows);
+    bars[57] = { ...bars[57], volume: 1e6 }; // v2055: inside needs volume below the prior-20 average
+    return bars;
   };
   it("a rolling inside trigger already needs the rolling-20 open green, so its size input reduces to the monthly open", async () => {
     const { computeStpRolling } = await import("@/lib/harvester/universe/stp-rolling");

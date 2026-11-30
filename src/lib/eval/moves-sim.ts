@@ -5,7 +5,7 @@
  */
 import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { barDateOf, windowStart } from "@/lib/harvester/universe/backfill";
-import { computeStp } from "@/lib/harvester/universe/stp";
+import { computeStp, uturnShapeAt } from "@/lib/harvester/universe/stp";
 import { computeStpRolling, ROLLING_WINDOWS, type RollingWindows } from "@/lib/harvester/universe/stp-rolling";
 import { screensOn } from "@/lib/harvester/universe/finviz-screens";
 import type { Pivot } from "@/lib/harvester/universe/swings";
@@ -30,24 +30,17 @@ import { BRK_CLEARANCE_ATR, BRK_CLOSE_TOP, BRK_VOLUME, confirmBreakout, rs20Ok, 
 import { accumulationEpisodes, wyckoffSeries, type WyckoffRange } from "./wyckoff";
 import type { Candidate, Comparison, ComparisonResult, FunnelTrade } from "./funnel-sim";
 
-/** The candle shapes of a bullish / bearish U-turn (the STP pattern before its trend conditions). */
-function uturnShape(b: DailyBar, p: DailyBar): 1 | -1 | 0 {
-  if (b.open == null || p.open == null) return 0;
-  if (b.high < p.high && p.close < p.open && b.close > p.close && b.low < p.low && b.close > p.low && b.close > b.open) return 1;
-  if (b.low > p.low && p.close > p.open && b.close < p.close && b.high > p.high && b.close < p.high && b.close < b.open) return -1;
-  return 0;
-}
-
 /**
  * butn / brutn triggers, calendar or rolling, on every bar of the history (not only the scanned
- * window), each from STP on the bar's live-window slice. STP runs only on bars with the candle shape.
+ * window), each from STP on the bar's live-window slice. STP runs only on bars with the v2055 candle
+ * shape (volume above the prior-20 average included).
  */
 export function uturnTriggers(bars: readonly DailyBar[], windows: RollingWindows = ROLLING_WINDOWS.stock): MoveTrigger[] {
   const dates = bars.map((b) => barDateOf(b) ?? "");
   const out: MoveTrigger[] = [];
   let start = 0;
   for (let i = 1; i < bars.length; i++) {
-    const shape = uturnShape(bars[i], bars[i - 1]);
+    const shape = uturnShapeAt(bars, i);
     if (!shape || !dates[i]) continue;
     const ws = windowStart(dates[i]);
     while (start < i && dates[start] <= ws) start++;
@@ -190,8 +183,8 @@ export function breakoutSetups(symbol: string, bars: readonly DailyBar[], atr: R
 
 const core = (c: P3k3Candidate) => c.v2.ma && c.v2.opens && c.v2.earnings && c.v2.rr && c.v2.optimal && c.v2.screens;
 const livermore = (c: P3k4Candidate) => rs20Ok(c.rs20, c.dir) && !c.leaders.block;
-/** P3-0k3 gates, the move gate, the volume amendment on the entry trigger, and the Livermore RS20 and leaders gates. */
-export const p3k4Member = (c: P3k4Candidate) => core(c) && c.move.pass && c.move.volumeOk && livermore(c);
+/** P3-0k3 gates, the move gate and the Livermore RS20 and leaders gates (trigger volume is in the v2055 definition). */
+export const p3k4Member = (c: P3k4Candidate) => core(c) && c.move.pass && livermore(c);
 
 /** Exit D for a trade: hold to the move end with no 3R trail; no active move → exit B (null). */
 export const exitDFor = (c: P3k4Candidate, noSaturation = false) => (c.move.active ? { moveEndAt: noSaturation ? c.endBarNoSat : c.move.endBar, noTrail: true } : null);
@@ -245,8 +238,8 @@ export const P3K4_EXTRA_RUNS: Record<
 > = {
   p3k4_exitD: { member: p3k4Member, exit: (c) => exitDFor(c) },
   p3k4_exitD_nosat: { member: p3k4Member, exit: (c) => exitDFor(c, true) },
-  p3k4_rs20_fail: { member: (c) => core(c) && c.move.pass && c.move.volumeOk && !rs20Ok(c.rs20, c.dir) && !c.leaders.block },
-  p3k4_leaders_blocked: { member: (c) => core(c) && c.move.pass && c.move.volumeOk && rs20Ok(c.rs20, c.dir) && c.leaders.block },
+  p3k4_rs20_fail: { member: (c) => core(c) && c.move.pass && !rs20Ok(c.rs20, c.dir) && !c.leaders.block },
+  p3k4_leaders_blocked: { member: (c) => core(c) && c.move.pass && rs20Ok(c.rs20, c.dir) && c.leaders.block },
   p3k4_brk: { member: p3k4BrkMember },
   p3k4_brk_exitD: { member: p3k4BrkMember, exit: (c) => exitDFor(c) },
   p3k4_brk_novol: { member: (c) => brkBase(c) && !!c.brk?.clearance && !!c.brk?.closeTop },
@@ -258,18 +251,6 @@ export function p3k4ExtraSimOptions(p: keyof typeof P3K4_EXTRA_RUNS) {
   const base = p3k4SimOptions();
   const run = P3K4_EXTRA_RUNS[p];
   return { ...base, member: (c: Candidate) => run.member(c as P3k4Candidate), ...(run.exit ? { exit: (c: Candidate) => run.exit!(c as P3k4Candidate) } : {}) };
-}
-
-const isUturn = (c: P3k4Candidate) => c.setup.type === (c.dir === 1 ? "butn" : "brutn");
-/** Descriptive (volume amendment): entries failing the volume rule under otherwise the same gates. */
-export const p3k4VolumeMember: Record<"p3k4_vol_uturn_low" | "p3k4_vol_inside_high", (c: P3k4Candidate) => boolean> = {
-  p3k4_vol_uturn_low: (c) => core(c) && c.move.passNoVolume && isUturn(c) && !c.move.volumeOk,
-  p3k4_vol_inside_high: (c) => core(c) && c.move.passNoVolume && c.setup.type === "inside" && !c.move.volumeOk,
-};
-
-export function p3k4VolumeSimOptions(p: keyof typeof p3k4VolumeMember) {
-  const base = p3k4SimOptions();
-  return { ...base, member: (c: Candidate) => p3k4VolumeMember[p](c as P3k4Candidate) };
 }
 
 /** Move tags for any P3-0k3/0k4 trade whose candidate carries a move position. */
@@ -345,7 +326,6 @@ export const P3K4_GATE_STEPS: ReadonlyArray<[string, (c: P3k4Candidate) => boole
   ["a move profile (≥ 3 completed moves)", (c) => c.move.profile != null],
   ["pauses so far 1 or 2", (c) => c.move.pausesSoFar === 1 || c.move.pausesSoFar === 2],
   ["move used ≤ 0.5", (c) => c.move.pass],
-  ["trigger volume (U-turn above average, inside below; equal or missing fails)", (c) => c.move.volumeOk],
   ["RS20 vs sector ETF (longs ≥ 0, shorts ≤ 0; no data neutral)", (c) => rs20Ok(c.rs20, c.dir)],
   ["no failing-leaders block", (c) => !c.leaders.block],
 ];
@@ -509,12 +489,6 @@ export function p3k4Lines(
     row("P3-0k3 with the room gate (p3k3)", pick("p3k3")),
     row("P3-0k3 with the move gate (p3k4)", pick("p3k4")),
     row("P3-0k3 with neither (p3k3_noroom)", noroom),
-    "",
-    "**Volume amendment (descriptive): entries that fail the trigger volume rule, under otherwise the same gates:**",
-    "",
-    ...HEAD,
-    row("U-turn entries at or below average volume", pick("p3k4_vol_uturn_low")),
-    row("inside entries at or above average volume", pick("p3k4_vol_inside_high")),
     "",
     ...(livermore ? livermoreLines(trades, livermore.results, livermore.brkGates) : []),
     ...gateTable("P3-0k4 long", gates.long),
