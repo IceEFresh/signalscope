@@ -36,7 +36,7 @@ import { alignmentAt, marketAlignment, optimalEntry, p3kSize, type Alignment } f
 import { layerStates, P3K_TYPES, type LayerSeries } from "@/lib/eval/aligned-sim";
 import type { WatchKeys } from "../watchlist";
 import { maOrderAt, monthlyAndRolling20Green, opensV2, p3k3Size, passingNamedScreens, roomEarly } from "@/lib/eval/aligned-v2";
-import { GATE_MOVE_USED, moveProfile, movePosition } from "@/lib/eval/moves";
+import { closeInRange, GATE_MOVE_USED, htfStateSeries, moveProfile, movePosition } from "@/lib/eval/moves";
 import { sectorMoving } from "@/lib/eval/wyckoff";
 import { confirmBreakout, datedCloses, etfVsSma20, retN, LEADERS, LEADERS_FAILING_MIN, LEADERS_MIN_MEMBERS, LEADERS_WINDOW, RS_LONG, RS_SHORT, rs20Ok, rsVsEtf } from "@/lib/eval/livermore";
 import { barFudge } from "@/lib/eval/stp-sim";
@@ -75,7 +75,7 @@ export const LIVE_STP_KEY_PREFIXES = ["stp_htf_opens_rolling", "stp_trigger_roll
 /** P3-0k3 aligned trend v2 keys (stock rows; log only). */
 export const LIVE_P3K3_KEYS = ["p3k3_candidate", "p3k3_size_long", "p3k3_size_short", "p3k3_ma_order"] as const;
 /** P3-0k4 move keys (stock rows; log only, provisional). */
-export const LIVE_P3K4_KEYS = ["move_active", "move_start_type", "move_pauses", "move_used", "move_profile_median_atr", "p3k4_candidate"] as const;
+export const LIVE_P3K4_KEYS = ["move_active", "move_start_type", "move_pauses", "move_used", "move_profile_median_atr", "move_htf_state", "move_in_range", "move_pause_warnings", "p3k4_candidate"] as const;
 /**
  * P3-0k4 Livermore keys (stock rows; log only). sector_leaders_failing is set by applySectorLeaders
  * after every row is built (it needs the whole sector); rs60_sector and move_failed_recent_* feed it.
@@ -324,11 +324,14 @@ export function liveStpKeys(bars: readonly DailyBar[], stp: StpResult | undefine
         out.move_active = m != null;
         out.move_start_type = m?.startType ?? null;
         out.move_profile_median_atr = prof?.medianSize ?? null;
+        out.move_htf_state = inp4.htfState?.[st] ?? htfStateSeries(sb)[st] ?? null;
+        out.move_in_range = closeInRange(inp4, st);
+        out.move_pause_warnings = m?.pauseWarnings ?? null;
         if (p3) {
           const pos = movePosition(inp4, det[p3.d], st, p3.d, p3.entry, calMech ? (trig!.triggerType as string) : r?.triggerType ?? "");
           out.move_pauses = pos.pausesSoFar;
           out.move_used = pos.moveUsed;
-          moveGate = pos.pass && rs20Ok(rs20, p3.d); // trigger volume is in the v2055 definition; Livermore RS20 (leaders: applySectorLeaders)
+          moveGate = !pos.inRange && pos.pass && rs20Ok(rs20, p3.d); // HTF: no candidate inside an active range; trigger volume is in the v2055 definition; Livermore RS20 (leaders: applySectorLeaders)
         }
       }
       if (p3 && sb.length) {

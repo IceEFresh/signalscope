@@ -12,6 +12,7 @@ import {
   p3k4Member,
   symbolMoves,
   uturnTriggers,
+  spyMoveRows,
   withMoves,
   type P3k4Candidate,
 } from "@/lib/eval/moves-sim";
@@ -77,7 +78,7 @@ describe("U-turn triggers over the whole history", () => {
 describe("p3k4 membership and comparisons", () => {
   const v2 = { ma: true, opens: true, screens: true, base: true, earnings: true, rr: true, optimal: true, room: false, room75: false, slope: false };
   const cand = (move: Partial<P3k4Candidate["move"]>, gates = v2) =>
-    ({ v2: gates, rs20: null, leaders: { count: null, block: false, neutral: true }, endBarNoSat: null, dir: 1, move: { active: true, startType: "uturn", pausesSoFar: 1, moveUsed: 0.3, profile: null, pass: true, ...move } }) as unknown as P3k4Candidate;
+    ({ v2: gates, rs20: null, leaders: { count: null, block: false, neutral: true }, endBarNoSat: null, dir: 1, move: { active: true, startType: "uturn", pausesSoFar: 1, moveUsed: 0.3, profile: null, pass: true, inRange: false, ...move } }) as unknown as P3k4Candidate;
 
   it("the P3-0k3 gates with the move gate in place of the room gate", () => {
     expect(p3k4Member(cand({}))).toBe(true); // room gate failed, move gate passed
@@ -87,8 +88,10 @@ describe("p3k4 membership and comparisons", () => {
     expect(p3k4Member({ ...cand({}), rs20: -0.01 } as P3k4Candidate)).toBe(false);
     expect(p3k4Member({ ...cand({}), rs20: 0 } as P3k4Candidate)).toBe(true);
     expect(p3k4Member({ ...cand({}), leaders: { count: 3, block: true, neutral: false } } as P3k4Candidate)).toBe(false);
-    expect(P3K4_GATE_STEPS.map(([s]) => s).slice(-6, -2)).toEqual([
+    expect(p3k4Member(cand({ inRange: true }))).toBe(false); // HTF: close inside an active trading range
+    expect(P3K4_GATE_STEPS.map(([s]) => s).slice(-7, -2)).toEqual([
       "an active move at D",
+      "close outside an active trading range",
       "a move profile (≥ 3 completed moves)",
       "pauses so far 1 or 2",
       "move used ≤ 0.5",
@@ -114,7 +117,7 @@ describe("p3k4 membership and comparisons", () => {
 
 describe("report", () => {
   it("MoveStats accumulates without keeping moves; the section renders with no trades", () => {
-    const m = (size: number, end: number | null): Move => ({ dir: 1, startType: "breakout", startBar: 0, knownAt: 0, anchor: 0, rangeEdge: 0, atrStart: 1, extreme: size, endType: end == null ? null : "failed_breakout", endBar: end, size, legs: 2, pauses: [0.8], duration: 4, failed: size < 1 });
+    const m = (size: number, end: number | null): Move => ({ dir: 1, startType: "breakout", startBar: 0, knownAt: 0, anchor: 0, rangeEdge: 0, atrStart: 1, extreme: size, endType: end == null ? null : "failed_breakout", endBar: end, size, legs: 2, pauses: [0.8], duration: 4, failed: size < 1, extremeBar: 0, chop: false, pauseWarnings: 0 });
     const s = new MoveStats();
     s.add([m(5, 10), m(0.5, 12), m(7, null)]);
     expect(s.summary()).toMatchObject({ moves: 2, failed: 1, open: 1, medianSize: 5, medianLegs: 2, failedByStart: { breakout: { n: 2, failed: 1 } } });
@@ -122,9 +125,27 @@ describe("report", () => {
     t.primary.long.add([m(5, 10)]);
     const lines = p3k4Lines([], [], { long: [], short: [] }, t).join("\n");
     expect(lines).toContain("## P3-0k4: moves, not legs");
-    expect(lines).toContain("| long | 1 | 0 (0.0%) | 0 | 5.00 |");
+    expect(lines).toContain("| long | 1 | 0 (0.0%) | 0 | 0 | 0 | 5.00 |");
     expect(lines).toContain("pauses so far no active move");
     expect(lines).toContain("| range 2 ATR | long |");
+    expect(lines).toContain("| daily-only (before the HTF amendment) | long |");
+    expect(lines).toContain("SPY move list: no SPY bars in this run.");
+  });
+
+  it("the SPY move list: moves with an extreme from the cutoff, sorted by start, with start / extreme / end dates", () => {
+    const bars = walk(420);
+    const det = symbolMoves(moveInputs(bars, zigzag(bars, 2), atrSeries(bars)));
+    const all = spyMoveRows(bars, det, "1900-01-01");
+    const total = det[1].moves.length + det[-1].moves.length + (det[1].activeAt.at(-1) ? 1 : 0) + (det[-1].activeAt.at(-1) ? 1 : 0);
+    expect(all).toHaveLength(total);
+    expect(all.length).toBeGreaterThan(0);
+    for (let k = 1; k < all.length; k++) expect(all[k].start >= all[k - 1].start).toBe(true);
+    for (const r of all) expect(r.extreme >= r.start && (r.end == null || r.end >= r.extreme)).toBe(true);
+    const cut = all[Math.floor(all.length / 2)].extreme;
+    expect(spyMoveRows(bars, det, cut).every((r) => r.extreme >= cut)).toBe(true);
+    const lines = p3k4Lines([], [], { long: [], short: [] }, newMoveStatsTable(), undefined, all).join("\n");
+    expect(lines).toContain("**SPY moves (primary rules)");
+    expect(lines).toContain(`| ${all[0].dir === 1 ? "long" : "short"} | ${all[0].start} |`);
   });
 });
 

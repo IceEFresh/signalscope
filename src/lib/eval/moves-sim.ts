@@ -23,6 +23,14 @@ import {
   type MoveOptions,
   type MovePosition,
   type MoveSummary,
+  type MoveStartType,
+  type MoveEndType,
+  MOVE_START_TYPES,
+  MOVE_END_TYPES,
+  htfStateSeries,
+  emptyEndMix,
+  emptyFailedByStart,
+  emptyStartMix,
   type MoveTrigger,
 } from "./moves";
 import { gateTable, p3k3SimOptions, type P3k3Candidate, type gateCountsByVariant } from "./aligned-v2-sim";
@@ -61,6 +69,7 @@ export function moveInputs(bars: readonly DailyBar[], pivots: readonly Pivot[], 
     atr,
     triggers,
     wyckoff: wyckoffSeries(bars, atr, pivots),
+    htfState: htfStateSeries(bars),
     breakoutScreen: (i, dir) => {
       const s = screen(i).screens;
       return dir === 1 ? s.F25 === true || s.F22 === true : s.F08 === true || s.F13 === true;
@@ -184,7 +193,7 @@ export function breakoutSetups(symbol: string, bars: readonly DailyBar[], atr: R
 const core = (c: P3k3Candidate) => c.v2.ma && c.v2.opens && c.v2.earnings && c.v2.rr && c.v2.optimal && c.v2.screens;
 const livermore = (c: P3k4Candidate) => rs20Ok(c.rs20, c.dir) && !c.leaders.block;
 /** P3-0k3 gates, the move gate and the Livermore RS20 and leaders gates (trigger volume is in the v2055 definition). */
-export const p3k4Member = (c: P3k4Candidate) => core(c) && c.move.pass && livermore(c);
+export const p3k4Member = (c: P3k4Candidate) => core(c) && !c.move.inRange && c.move.pass && livermore(c);
 
 /** Exit D for a trade: hold to the move end with no 3R trail; no active move → exit B (null). */
 export const exitDFor = (c: P3k4Candidate, noSaturation = false) => (c.move.active ? { moveEndAt: noSaturation ? c.endBarNoSat : c.move.endBar, noTrail: true } : null);
@@ -238,8 +247,8 @@ export const P3K4_EXTRA_RUNS: Record<
 > = {
   p3k4_exitD: { member: p3k4Member, exit: (c) => exitDFor(c) },
   p3k4_exitD_nosat: { member: p3k4Member, exit: (c) => exitDFor(c, true) },
-  p3k4_rs20_fail: { member: (c) => core(c) && c.move.pass && !rs20Ok(c.rs20, c.dir) && !c.leaders.block },
-  p3k4_leaders_blocked: { member: (c) => core(c) && c.move.pass && rs20Ok(c.rs20, c.dir) && c.leaders.block },
+  p3k4_rs20_fail: { member: (c) => core(c) && !c.move.inRange && c.move.pass && !rs20Ok(c.rs20, c.dir) && !c.leaders.block },
+  p3k4_leaders_blocked: { member: (c) => core(c) && !c.move.inRange && c.move.pass && rs20Ok(c.rs20, c.dir) && c.leaders.block },
   p3k4_brk: { member: p3k4BrkMember },
   p3k4_brk_exitD: { member: p3k4BrkMember, exit: (c) => exitDFor(c) },
   p3k4_brk_novol: { member: (c) => brkBase(c) && !!c.brk?.clearance && !!c.brk?.closeTop },
@@ -323,6 +332,7 @@ export const P3K4_GATE_STEPS: ReadonlyArray<[string, (c: P3k4Candidate) => boole
   ["R/R ≥ 3", (c) => c.v2.rr],
   ["optimal entry", (c) => c.v2.optimal],
   ["an active move at D", (c) => c.move.active],
+  ["close outside an active trading range", (c) => !c.move.inRange],
   ["a move profile (≥ 3 completed moves)", (c) => c.move.profile != null],
   ["pauses so far 1 or 2", (c) => c.move.pausesSoFar === 1 || c.move.pausesSoFar === 2],
   ["move used ≤ 0.5", (c) => c.move.pass],
@@ -353,14 +363,20 @@ export class MoveStats {
   moves = 0;
   failed = 0;
   open = 0;
-  startMix: MoveSummary["startMix"] = { swing: 0, uturn: 0, breakout: 0 };
-  endMix: MoveSummary["endMix"] = { uturn_volume: 0, saturation: 0, mx_break: 0, structure: 0, failed_breakout: 0, distribution: 0 };
-  failedByStart: MoveSummary["failedByStart"] = { swing: { n: 0, failed: 0 }, uturn: { n: 0, failed: 0 }, breakout: { n: 0, failed: 0 } };
+  chop = 0;
+  pauseWarnings = 0;
+  /** Completed (not failed, not chop) moves per calendar year of the start bar. */
+  perYear = new Map<string, number>();
+  startMix: MoveSummary["startMix"] = emptyStartMix();
+  endMix: MoveSummary["endMix"] = emptyEndMix();
+  failedByStart: MoveSummary["failedByStart"] = emptyFailedByStart();
 
-  add(moves: readonly Move[]): void {
+  add(moves: readonly Move[], bars?: readonly DailyBar[]): void {
     const s = summarizeMoves(moves);
     this.moves += s.moves;
     this.failed += s.failed;
+    this.chop += s.chop;
+    this.pauseWarnings += s.pauseWarnings;
     this.open += s.open;
     for (const k of Object.keys(s.startMix) as Array<keyof MoveSummary["startMix"]>) {
       this.startMix[k] += s.startMix[k];
@@ -369,7 +385,11 @@ export class MoveStats {
     }
     for (const k of Object.keys(s.endMix) as Array<keyof MoveSummary["endMix"]>) this.endMix[k] += s.endMix[k];
     for (const m of moves)
-      if (m.endBar != null && !m.failed) {
+      if (m.endBar != null && !m.failed && !m.chop) {
+        if (bars) {
+          const y = (barDateOf(bars[m.startBar]) ?? "????").slice(0, 4);
+          this.perYear.set(y, (this.perYear.get(y) ?? 0) + 1);
+        }
         this.sizes.push(m.size);
         this.legs.push(m.legs);
         this.durations.push(m.duration);
@@ -390,6 +410,8 @@ export class MoveStats {
     return {
       moves: this.moves,
       failed: this.failed,
+      chop: this.chop,
+      pauseWarnings: this.pauseWarnings,
       open: this.open,
       medianSize: MoveStats.q(this.sizes, 0.5),
       p75Size: MoveStats.q(this.sizes, 0.75),
@@ -421,6 +443,64 @@ function row(label: string, ts: readonly FunnelTrade[]): string {
 }
 const HEAD = ["| group | trades | net exp R | win | reached 3R | stopped ≤ 3 sessions | controls | control exp R |", "|---|---|---|---|---|---|---|---|"];
 
+const START_LABEL: Record<MoveStartType, string> = { htf: "HTF flip", swing: "swing", uturn: "U-turn", breakout: "breakout" };
+const END_LABEL: Record<MoveEndType, string> = {
+  weekly: "weekly close",
+  uturn_volume: "U-turn",
+  saturation: "saturation",
+  mx_break: "mX/pmX break",
+  structure: "structure",
+  failed_breakout: "failed breakout",
+  distribution: "distribution",
+  exhaustion: "exhaustion",
+};
+
+export interface SpyMoveRow {
+  dir: Dir;
+  startType: MoveStartType;
+  start: string;
+  extreme: string;
+  end: string | null;
+  endType: MoveEndType | null;
+  size: number;
+  failed: boolean;
+  chop: boolean;
+  pauseWarnings: number;
+}
+
+export const SPY_LIST_FROM = "2025-11-01";
+
+/** SPY's moves (primary rules) with an extreme on or after `from`, for Chris's visual check. */
+export function spyMoveRows(bars: readonly DailyBar[], det: SymbolMoves, from = SPY_LIST_FROM): SpyMoveRow[] {
+  const date = (i: number | null) => (i == null ? null : barDateOf(bars[i]) ?? null);
+  const rows: SpyMoveRow[] = [];
+  for (const dir of [1, -1] as const) {
+    const all = [...det[dir].moves, ...(det[dir].activeAt.at(-1) ? [det[dir].activeAt.at(-1)!] : [])];
+    for (const m of all) {
+      const ex = date(m.extremeBar);
+      if (!ex || ex < from) continue;
+      const size = m.endBar != null ? m.size : (dir * (m.extreme - m.anchor)) / m.atrStart;
+      rows.push({ dir, startType: m.startType, start: date(m.startBar)!, extreme: ex, end: date(m.endBar), endType: m.endType, size, failed: m.failed, chop: m.chop, pauseWarnings: m.pauseWarnings });
+    }
+  }
+  return rows.sort((a, b) => a.start.localeCompare(b.start));
+}
+
+function spyMoveLines(rows: readonly SpyMoveRow[] | undefined): string[] {
+  if (!rows) return ["SPY move list: no SPY bars in this run.", ""];
+  return [
+    `**SPY moves (primary rules) with an extreme from ${SPY_LIST_FROM}: start, extreme and end dates for a visual check (the April 2026 move).**`,
+    "",
+    "| dir | start | start type | extreme | end known | end type | size ATR | pause warnings | note |",
+    "|---|---|---|---|---|---|---|---|---|",
+    ...rows.map(
+      (r) =>
+        `| ${r.dir === 1 ? "long" : "short"} | ${r.start} | ${START_LABEL[r.startType]} | ${r.extreme} | ${r.end ?? "open"} | ${r.endType ? END_LABEL[r.endType] : "–"} | ${r2(r.size)} | ${r.pauseWarnings} | ${r.failed ? "failed start" : r.chop ? "chop" : ""} |`,
+    ),
+    "",
+  ];
+}
+
 /** The P3-0k4 report section: descriptive first (as the spec orders it), then the pre-registered verdicts. */
 export function p3k4Lines(
   results: readonly ComparisonResult[],
@@ -428,6 +508,7 @@ export function p3k4Lines(
   gates: { long: ReturnType<typeof gateCountsByVariant>; short: ReturnType<typeof gateCountsByVariant> },
   stats: MoveStatsTable,
   livermore?: { results: readonly ComparisonResult[]; brkGates: { long: ReturnType<typeof gateCountsByVariant>; short: ReturnType<typeof gateCountsByVariant> } },
+  spyMoves?: readonly SpyMoveRow[],
 ): string[] {
   const pick = (p: string) => trades.filter((t) => t.population === p && t.arm === "stop");
   const noroom = pick("p3k3_noroom");
@@ -435,39 +516,52 @@ export function p3k4Lines(
   const prim = stats.primary;
   const profileRows = (["long", "short"] as const).map((d) => {
     const s = prim[d].summary();
-    return `| ${d} | ${s.moves} | ${s.failed} (${pct(s.moves ? s.failed / s.moves : null)}) | ${s.open} | ${r2(s.medianSize)} | ${r2(s.p75Size)} | ${r2(s.medianLegs)} | ${r2(s.meanLegs)} | ${r2(s.medianDuration)} | ${r2(s.medianPauseDepth)} |`;
+    return `| ${d} | ${s.moves} | ${s.failed} (${pct(s.moves ? s.failed / s.moves : null)}) | ${s.chop} | ${s.pauseWarnings} | ${s.open} | ${r2(s.medianSize)} | ${r2(s.p75Size)} | ${r2(s.medianLegs)} | ${r2(s.meanLegs)} | ${r2(s.medianDuration)} | ${r2(s.medianPauseDepth)} |`;
   });
   const mixRows = (["long", "short"] as const).flatMap((d) => {
     const s = prim[d].summary();
     const fr = (k: keyof typeof s.failedByStart) => pct(s.failedByStart[k].n ? s.failedByStart[k].failed / s.failedByStart[k].n : null);
     return [
-      `| ${d} | swing ${s.startMix.swing}, U-turn ${s.startMix.uturn}, breakout ${s.startMix.breakout} | U-turn on volume ${s.endMix.uturn_volume}, saturation ${s.endMix.saturation}, mX/pmX break ${s.endMix.mx_break}, structure ${s.endMix.structure}, failed breakout ${s.endMix.failed_breakout}, distribution ${s.endMix.distribution} | swing ${fr("swing")}, U-turn ${fr("uturn")}, breakout ${fr("breakout")} |`,
+      `| ${d} | ${MOVE_START_TYPES.map((k) => `${START_LABEL[k]} ${s.startMix[k]}`).join(", ")} | ${MOVE_END_TYPES.map((k) => `${END_LABEL[k]} ${s.endMix[k]}`).join(", ")} | ${MOVE_START_TYPES.map((k) => `${START_LABEL[k]} ${fr(k)}`).join(", ")} |`,
     ];
   });
   const variantRows = Object.entries(stats).flatMap(([name, byDir]) =>
     (["long", "short"] as const).map((d) => {
       const s = byDir[d].summary();
-      return `| ${name} | ${d} | ${s.moves} | ${pct(s.moves ? s.failed / s.moves : null)} | ${r2(s.medianSize)} | ${r2(s.medianLegs)} | ${r2(s.meanLegs)} | swing ${s.startMix.swing} / U-turn ${s.startMix.uturn} / breakout ${s.startMix.breakout} |`;
+      return `| ${name} | ${d} | ${s.moves} | ${pct(s.moves ? s.failed / s.moves : null)} | ${s.chop} | ${s.pauseWarnings} | ${r2(s.medianSize)} | ${r2(s.medianDuration)} | ${r2(s.medianLegs)} | ${r2(s.meanLegs)} | ${MOVE_START_TYPES.map((k) => `${START_LABEL[k]} ${s.startMix[k]}`).join(" / ")} |`;
     }),
   );
+  const daily = stats["daily-only (before the HTF amendment)"];
+  const years = [...new Set([...(["long", "short"] as const).flatMap((d) => [...prim[d].perYear.keys(), ...(daily ? [...daily[d].perYear.keys()] : [])])])].sort();
+  const yearRows = years.map((y) => `| ${y} | ${prim.long.perYear.get(y) ?? 0} | ${prim.short.perYear.get(y) ?? 0} | ${daily?.long.perYear.get(y) ?? 0} | ${daily?.short.perYear.get(y) ?? 0} |`);
   const bucket = (t: FunnelTrade) => (!t.moveActive ? "no active move" : t.movePauses == null ? "n/a" : t.movePauses >= 4 ? "4+" : String(t.movePauses));
   const withUsed = noroom.filter((t) => t.moveUsed != null).sort((a, b) => a.moveUsed! - b.moveUsed!);
   return [
     "## P3-0k4: moves, not legs (provisional; replaces the P3-0k3 room gate)",
     "",
-    "A move starts on a higher confirmed k = 2 swing low, a butn trigger, or a close above a ≤ 3 ATR 20-session range passing F25/F22 (shorts mirrored); it ends on a brutn with volume above its 20-session average, a close below an armed mX/pmX level, a lower swing high then a close below the last swing low, or a failed breakout. " +
-      "Profile: the stock's completed moves ending by D in the last 750 sessions (≥ 3; moves under 1 ATR are failed starts). Gate: an active move, pauses so far 1 or 2, move used ≤ 0.5 of the median move. Everything else as P3-0k3.",
+    "HTF moves (Chris, 2026-11-29): htf_long = close > a 20-week SMA (19 completed weekly closes plus today's) that is higher than 4 weeks earlier, and close > the monthly or the rolling-20 open (shorts mirrored; otherwise indecisive). " +
+      "A move starts when htf_long turns true, or on a daily start (higher confirmed k = 2 swing low, butn, a close above a ≤ 3 ATR 20-session range passing F25/F22) on a session where htf_long holds; the move low is the lowest low of the 20 sessions up to the start. " +
+      "It ends on a weekly close with htf_long false, or on a daily end rule (brutn, saturation, armed mX/pmX broken, structure, failed breakout, distribution, exhaustion) on a close below the daily 20 SMA; above it the rule is a pause warning. " +
+      "Profile: completed moves whose end was known by D, in the last 750 sessions (≥ 3), excluding failed starts (< 3 sessions start → extreme or < 1 ATR) and chop (high and low inside the trading range active at the start). " +
+      "Gate: an active move, the close outside an active trading range, pauses so far 1 or 2, move used ≤ 0.5 of the median move. Everything else as P3-0k3.",
     "",
     "**1. Universe move profile (primary rules; completed moves, failed starts excluded from the sizes):**",
     "",
-    "| dir | completed moves | failed starts (< 1 ATR) | open at the end | median size ATR | 75th size ATR | median legs | mean legs | median duration (sessions) | median pause depth ATR |",
-    "|---|---|---|---|---|---|---|---|---|---|",
+    "| dir | completed moves | failed starts (< 3 sessions or < 1 ATR) | chop | pause warnings | open at the end | median size ATR | 75th size ATR | median legs | mean legs | median duration to the extreme (sessions) | median pause depth ATR |",
+    "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ...profileRows,
     "",
     "| dir | start types | end types | failed-start rate by start |",
     "|---|---|---|---|",
     ...mixRows,
     "",
+    "Moves per year (completed, not failed or chop, by start year), HTF against the daily-only detector:",
+    "",
+    "| year | HTF long | HTF short | daily-only long | daily-only short |",
+    "|---|---|---|---|---|",
+    ...yearRows,
+    "",
+    ...spyMoveLines(spyMoves),
     "**2. P3-0k3 trades with the room gate off, by position in the move:**",
     "",
     ...HEAD,
@@ -479,8 +573,8 @@ export function p3k4Lines(
     "",
     "**3–4. Rule variants (legs per move near 1 means the end rule is too tight):**",
     "",
-    "| variant | dir | completed moves | failed-start rate | median size ATR | median legs | mean legs | start mix |",
-    "|---|---|---|---|---|---|---|---|",
+    "| variant | dir | completed moves | failed-start rate | chop | pause warnings | median size ATR | median duration | median legs | mean legs | start mix |",
+    "|---|---|---|---|---|---|---|---|---|---|---|",
     ...variantRows,
     "",
     "**5. Old room gate side by side (stop entry):**",

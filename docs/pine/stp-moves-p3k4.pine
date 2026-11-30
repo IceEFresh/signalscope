@@ -1,0 +1,134 @@
+//@version=5
+// STP Moves (P3-0k4): the HTF move rules from docs/PHASE3-PREP.md §P3-0k4 ("Amendment,
+// higher-timeframe moves", Chris 2026-11-29), for visual checks on a daily chart.
+// src/lib/eval/moves.ts is the reference. This script is an approximation for eyeballing moves:
+// - the F25/F22 filter on range breakouts and the Wyckoff distribution end rule are omitted;
+// - swing pivots use ta.pivothigh / ta.pivotlow (k = 2), drawn at their confirmation bar;
+// - pmX drops its trend[t−1] ≥ 1 condition (close × sma10 counts on its own), and U-turns drop the
+//   trend-3-bars-back and well-bid conditions;
+// - the chop filter and the profile are not drawn (the report has them).
+indicator("STP Moves (P3-0k4)", overlay = true, max_labels_count = 500)
+
+atr14 = ta.atr(14)
+sma10 = ta.sma(close, 10)
+sma20 = ta.sma(close, 20)
+avgVol = ta.sma(volume, 20)[1] // the 20 bars before this one (v2055)
+
+// HTF state: close vs the 20-week SMA (the developing week counts as the current week),
+// that SMA vs 4 weeks earlier, and the monthly or rolling-20 open.
+wSma = request.security(syminfo.tickerid, "W", ta.sma(close, 20), lookahead = barmerge.lookahead_off)
+wSma4 = request.security(syminfo.tickerid, "W", ta.sma(close, 20)[4], lookahead = barmerge.lookahead_off)
+mOpen = request.security(syminfo.tickerid, "M", open, lookahead = barmerge.lookahead_off)
+r20Open = open[19]
+htfLong = close > wSma and wSma > wSma4 and (close > mOpen or close > r20Open)
+htfShort = close < wSma and wSma < wSma4 and (close < mOpen or close < r20Open)
+bgcolor(htfLong ? color.new(color.green, 92) : htfShort ? color.new(color.red, 92) : na)
+
+// v2055 U-turns (trend and well-bid conditions omitted here) and range breakouts
+butn = high < high[1] and close[1] < open[1] and low < low[1] and close > open and volume > avgVol
+brutn = low > low[1] and close[1] > open[1] and high > high[1] and close < open and volume > avgVol
+rHi = ta.highest(high, 20)[1]
+rLo = ta.lowest(low, 20)[1]
+brkUp = close > rHi and rHi - rLo <= 3 * atr14
+brkDn = close < rLo and rHi - rLo <= 3 * atr14
+pl = ta.pivotlow(low, 2, 2)
+ph = ta.pivothigh(high, 2, 2)
+var float lastPL = na
+var float prevPL = na
+var float lastPH = na
+var float prevPH = na
+if not na(pl)
+    prevPL := lastPL
+    lastPL := pl
+if not na(ph)
+    prevPH := lastPH
+    lastPH := ph
+higherLow = not na(pl) and not na(prevPL) and pl > prevPL
+lowerHigh = not na(ph) and not na(prevPH) and ph < prevPH
+
+// Saturation and exhaustion
+satLong = volume > 2 * avgVol and close < (high + low) / 2
+satShort = volume > 2 * avgVol and close > (high + low) / 2
+exhLong = close > sma20 + 3 * atr14 and volume > 1.5 * avgVol
+exhShort = close < sma20 - 3 * atr14 and volume > 1.5 * avgVol
+
+// mX / pmX against a long (mirrored for shorts)
+mxLong = ta.crossunder(close, sma20) or ta.crossunder(sma10, sma20) or ta.crossunder(close, sma10)
+mxShort = ta.crossover(close, sma20) or ta.crossover(sma10, sma20) or ta.crossover(close, sma10)
+
+weekEndPrev = ta.change(weekofyear) != 0 // bar[1] was the last session of its week
+
+// One move per direction
+var int lState = 0 // 0 none, 1 active
+var float lHigh = na
+var int lStart = na
+var float lArmed = na
+var bool lLowerHigh = false
+var int sState = 0
+var float sLow = na
+var int sStart = na
+var float sArmed = na
+var bool sHigherLow = false
+
+// Long
+if lState == 1
+    newHigh = high > lHigh
+    lHigh := math.max(lHigh, high)
+    lLowerHigh := lLowerHigh or lowerHigh
+    dailyEnd = brutn or (satLong and high >= lHigh - 0.5 * atr14) or (not na(lArmed) and close < lArmed) or (lLowerHigh and close < lastPL) or exhLong
+    weekly = weekEndPrev and not htfLong[1]
+    if weekly
+        label.new(bar_index - 1, high[1], "end W", color = color.green, style = label.style_label_down, textcolor = color.white, size = size.tiny)
+        lState := 0
+    else if dailyEnd and close < sma20
+        label.new(bar_index, high, "end", color = color.green, style = label.style_label_down, textcolor = color.white, size = size.tiny)
+        lState := 0
+    else
+        if dailyEnd
+            label.new(bar_index, high, "w", color = color.new(color.orange, 0), style = label.style_label_down, textcolor = color.black, size = size.tiny)
+        if newHigh and close > lHigh[1]
+            lArmed := na
+        if mxLong
+            lArmed := low - math.max(0.11 * atr14, 0.02)
+else
+    flip = htfLong and not htfLong[1]
+    if flip or (htfLong and (higherLow or butn or brkUp))
+        lState := 1
+        lHigh := high
+        lStart := bar_index
+        lArmed := na
+        lLowerHigh := false
+        label.new(bar_index, low, flip ? "L htf" : "L", color = color.green, style = label.style_label_up, textcolor = color.white, size = size.tiny)
+
+// Short (mirror)
+if sState == 1
+    newLow = low < sLow
+    sLow := math.min(sLow, low)
+    sHigherLow := sHigherLow or higherLow
+    dailyEnd = butn or (satShort and low <= sLow + 0.5 * atr14) or (not na(sArmed) and close > sArmed) or (sHigherLow and close > lastPH) or exhShort
+    weekly = weekEndPrev and not htfShort[1]
+    if weekly
+        label.new(bar_index - 1, low[1], "end W", color = color.red, style = label.style_label_up, textcolor = color.white, size = size.tiny)
+        sState := 0
+    else if dailyEnd and close > sma20
+        label.new(bar_index, low, "end", color = color.red, style = label.style_label_up, textcolor = color.white, size = size.tiny)
+        sState := 0
+    else
+        if dailyEnd
+            label.new(bar_index, low, "w", color = color.new(color.orange, 0), style = label.style_label_up, textcolor = color.black, size = size.tiny)
+        if newLow and close < sLow[1]
+            sArmed := na
+        if mxShort
+            sArmed := high + math.max(0.11 * atr14, 0.02)
+else
+    flipS = htfShort and not htfShort[1]
+    if flipS or (htfShort and (lowerHigh or brutn or brkDn))
+        sState := 1
+        sLow := low
+        sStart := bar_index
+        sArmed := na
+        sHigherLow := false
+        label.new(bar_index, high, flipS ? "S htf" : "S", color = color.red, style = label.style_label_down, textcolor = color.white, size = size.tiny)
+
+plot(sma20, "sma20", color = color.new(color.gray, 30))
+plot(wSma, "20-week SMA", color = color.new(color.blue, 0), linewidth = 2)
