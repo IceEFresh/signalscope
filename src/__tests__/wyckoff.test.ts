@@ -175,7 +175,7 @@ describe("distribution as a move end", () => {
     const atr = atr2(bars.length);
     const pivots = [piv("low", 2, 25.5, 4)];
     const inp: MoveInputs = { bars, pivots, atr, triggers: [{ i: 25, dir: 1, type: "butn" }], breakoutScreen: () => false, wyckoff: wyckoffSeries(bars, atr, pivots) };
-    const opts = { ...MOVE_PRIMARY, endMx: "off" as const, endStructure: false };
+    const opts = { ...MOVE_PRIMARY, htf: false, endWeekly: false, dailyEnds: "any" as const, endExhaustion: "off" as const, endMx: "off" as const, endStructure: false }; // the daily-only detector: no HTF state on this series
     return { det: detectMoves(inp, 1, opts), off: detectMoves(inp, 1, { ...opts, endDistribution: false }), dist: inp.wyckoff![66].dist };
   }
 

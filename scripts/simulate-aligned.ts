@@ -44,7 +44,7 @@ import { P3K4_WYK_COMPARISONS, P3K4_WYK_GATE_STEPS, p3k4WykSimOptions, wyckoffLi
 import { sectorMoving } from "@/lib/eval/wyckoff";
 import { breakoutSetups, P3K4_BRK_GATE_STEPS, P3K4_EXTRA_RUNS, P3K4_LIVERMORE_COMPARISONS, p3k4ExtraSimOptions } from "@/lib/eval/moves-sim";
 import { datedCloses, leaderSummary, retN, rsVsEtf, RS_SHORT, SectorLeaders, type DatedCloses, type LeaderMember } from "@/lib/eval/livermore";
-import { moveInputs, newMoveStatsTable, P3K4_COMPARISONS, P3K4_GATE_STEPS, p3k3SimOptionsWithMoves, p3k4ExperimentRow, p3k4Lines, p3k4SimOptions, symbolMoves, withMoves } from "@/lib/eval/moves-sim";
+import { moveInputs, newMoveStatsTable, P3K4_COMPARISONS, P3K4_GATE_STEPS, p3k3SimOptionsWithMoves, p3k4ExperimentRow, p3k4Lines, p3k4SimOptions, spyMoveRows, symbolMoves, withMoves } from "@/lib/eval/moves-sim";
 import { atrSeries } from "@/lib/eval/stp-sim";
 import { calendarInsideUturn, p3k3Trigger, P3K3_CAL_RUN, gateCountsByVariant, gateTable, p3k3ExperimentRow, P3K3_COMPARISONS, P3K3_GATE_STEPS, P3K3_RUNS, P3K_GATE_STEPS, p3k3Candidates, p3k3Lines, p3k3Member, p3k3SimOptions } from "@/lib/eval/aligned-v2-sim";
 import { FUDGE_VARIANTS, heldOutFrom, sweepRow, sweepSymbol, sweepTable, type SweepOutcome } from "@/lib/eval/fudge-sweep";
@@ -140,6 +140,9 @@ async function main() {
   } catch (err) {
     console.warn(`[aligned] no sector/industry profiles (${err instanceof Error ? err.message : err}); those layers count as not aligned (halving the size)`);
   }
+
+  // HTF amendment: SPY's moves for Chris's visual check (the April 2026 move)
+  const spyMoves = spy.length ? spyMoveRows(spy, symbolMoves(moveInputs(spy, zigzag(spy, LEVEL_SWING_K), atrSeries(spy)))) : undefined;
 
   const ctx: FunnelContext = { sessions: allSessions, events, regime: spyRegimeByDate(spy) };
   const symbols = readdirSync(BARS_DIR).filter((f) => f.endsWith(".json") && f !== `${BENCHMARK_SYMBOL}.json`).map((f) => f.replace(/\.json$/, "")).sort();
@@ -248,8 +251,8 @@ async function main() {
     for (const [name, opts] of Object.entries(MOVE_VARIANTS)) {
       const dv = name === "primary" ? det : symbolMoves(inp4, opts);
       if (name === "saturation off") detNoSat = dv;
-      moveStats[name].long.add(dv[1].moves);
-      moveStats[name].short.add(dv[-1].moves);
+      moveStats[name].long.add(dv[1].moves, bars);
+      moveStats[name].short.add(dv[-1].moves, bars);
     }
     const etfC = sectorEtfCloses(prof?.sector);
     const lv = { rs20: (i: number) => rsVsEtf(bars, i, etfC, RS_SHORT), leaders: (d: string, dir: 1 | -1) => sectorLeaders.at(prof?.sector, d, dir), detNoSat, sectorMoving: sectorMovingFor(prof?.sector) };
@@ -360,7 +363,7 @@ async function main() {
       "\n\n" + historyCoverageLines(sessionList[0], events).join("\n") +
       "\n\n" + p3k3Lines(results3, trades, { long: g3.long ?? [], short: g3.short ?? [] }, { fudge23: fudgeLines, roomNoProfile }).join("\n") +
       "\n\n" + survivorshipLines("P3-0k3", surv3.checks, sessionList[0], sessionList.at(-1)!).join("\n") +
-      "\n\n" + p3k4Lines(results4, trades, { long: g4.long ?? [], short: g4.short ?? [] }, moveStats, { results: resultsLv, brkGates: { long: gBrk.long ?? [], short: gBrk.short ?? [] } }).join("\n") +
+      "\n\n" + p3k4Lines(results4, trades, { long: g4.long ?? [], short: g4.short ?? [] }, moveStats, { results: resultsLv, brkGates: { long: gBrk.long ?? [], short: gBrk.short ?? [] } }, spyMoves).join("\n") +
       "\n\n" + wyckoffLines(trades, resultsWyk, { long: gWyk.long ?? [], short: gWyk.short ?? [] }, wykStats).join("\n") +
       "\n\n" + survivorshipLines("P3-0k4", [...surv4.checks, ...survLv.checks, ...survWyk.checks], sessionList[0], sessionList.at(-1)!).join("\n") +
       "\n\n" + watchVolumeLines(trades, spikeCount, groupMetrics).join("\n"),

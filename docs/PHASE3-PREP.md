@@ -911,6 +911,36 @@ Same KEEP rule.
   - exhaustion edges;
   - short mirrors.
 - **Pine:** the "STP Moves (P3-0k4)" indicator renders the same rules for visual checks.
+- **As built (22u PR):**
+  - **HTF state:** `htfStateSeries` in `moves.ts` gives +1 / −1 / 0, or null before 23 completed weeks (19 for the SMA plus 4 for the rise).
+    - The 20-week SMA is the last 19 completed weekly closes plus D's close.
+    - "4 weeks earlier" is the 20-week SMA at the weekly close 4 completed weeks back.
+    - The monthly open comes from `periodOpenAt`. The rolling-20 open is bar D − 19's open.
+    - `moveInputs` computes it once per symbol (`htfState`).
+  - **Weekly close:** `isWeekEnd` is true when the next bar starts a new calendar week. On the last bar of the data, only a Friday counts.
+  - **Move start:** a new start type, `htf`. An HTF flip is checked before the daily starts. The move low is the lowest low of bars start − 19 … start, for every start type. A breakout keeps its range low for the failed-breakout rule.
+  - **Daily end rules:** these end a move only on a close below the daily 20 SMA, which includes D (shorts: above it). Otherwise the move's `pauseWarnings` count goes up by one and nothing is disarmed. The weekly end is checked after the daily rules, so on the same bar the daily type is recorded.
+  - **Exhaustion:** `exhaustionAt`. The 20 SMA in it includes D, and the volume average is the 20 bars before D. *As written, exhaustion always closes beyond the 20 SMA, so under the primary rules it can only be a pause warning.* The descriptive variant "exhaustion ends regardless of the 20 SMA" shows the alternative. Question to Chris in the PR.
+  - **Hindsight:** `Move.extremeBar` is extreme_bar and `Move.endBar` is end_known_bar.
+    - `duration` = extremeBar − startBar.
+    - A failed start is a move under 1 ATR or one where extremeBar − startBar + 1 < 3 (both bars counted, so a 2-session move fails).
+    - `moveProfile` counts a move only when its endBar ≤ D, and leaves out failed starts and chop.
+  - **Chop:** the trading range is Wyckoff's `tradingRangeAt` at the start bar (it ends at start − 1). A move is chop when the max high and min low over start … end-known bar both lie inside that range. Chop moves are counted but left out of the sizes and the profile.
+  - **`inRange`:** `MovePosition.inRange` (`closeInRange`) means D's close is within the range at D. It's a new gate step, "close outside an active trading range", in `p3k4`, `p3k4_exitD`, `p3k4_rs20_fail` and `p3k4_leaders_blocked`. `p3k4_brk` and `p3k4_wyk` are exempt: a breakout close is outside the range by definition.
+  - **Variants (descriptive):**
+    - "daily-only (before the HTF amendment)" is the old detector, unchanged, with its old anchor;
+    - "weekly close only";
+    - "daily end rules regardless of the 20 SMA";
+    - "no monthly condition";
+    - "exhaustion ends regardless of the 20 SMA".
+    - The earlier variants stay, on the HTF detector.
+  - **Report:**
+    - the profile table adds chop and pause-warning counts;
+    - the start and end mixes include `htf`, `weekly` and `exhaustion`;
+    - a new table of moves per year, HTF against daily-only;
+    - an SPY move list of moves with an extreme on or after 2025-11-01 (`spyMoveRows`, SPY's own bars, primary rules). Each row has start, extreme and end-known dates, end type, size and warnings, and the open move is included.
+  - **Live keys (log only):** adds `move_htf_state`, `move_in_range` and `move_pause_warnings`. `p3k4_candidate` needs `move_in_range` false.
+  - **Pine:** `docs/pine/stp-moves-p3k4.pine` is a visual aid only. It omits the F25/F22 breakout filter, the distribution end rule, pmX's trend condition and the U-turn trend / well-bid conditions. `moves.ts` is the reference.
 
 ## P3-0k5: 5-year backfill window (Chris, 2026-11-26)
 

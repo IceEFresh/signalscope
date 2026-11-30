@@ -4,16 +4,28 @@ import type { Pivot } from "@/lib/harvester/universe/swings";
 import {
   avgVolume,
   volumeVsAverage,
-  detectMoves,
+  detectMoves as detectMovesRaw,
   moveProfile,
   movePosition,
   MOVE_PRIMARY,
   MOVE_VARIANTS,
   summarizeMoves,
+  htfStateSeries,
+  isWeekEnd,
+  exhaustionAt,
+  closeInRange,
   type Move,
   type MoveInputs,
+  type MoveOptions,
   type MoveTrigger,
 } from "@/lib/eval/moves";
+
+/**
+ * The daily rules (starts and ends) are tested on the daily-only detector: these short flat series
+ * have no HTF state. The HTF amendment has its own tests below (detectMovesRaw, primary options).
+ */
+const daily = (o: MoveOptions): MoveOptions => ({ ...o, htf: false, endWeekly: false, dailyEnds: "any", endExhaustion: "off" });
+const detectMoves = (inp: MoveInputs, dir: 1 | -1, opts: MoveOptions = MOVE_PRIMARY) => detectMovesRaw(inp, dir, daily(opts));
 
 type Row = [number, number, number, number] | [number, number, number, number, number];
 function weekdayBars(rows: Row[], start = Date.UTC(2025, 0, 6, 14, 30) / 1000): DailyBar[] {
@@ -132,7 +144,7 @@ describe("ends", () => {
 });
 
 const mv = (endBar: number | null, size: number, extra: Partial<Move> = {}): Move => ({
-  dir: 1, startType: "uturn", startBar: 0, knownAt: 0, anchor: 0, rangeEdge: null, atrStart: 1, extreme: size, endType: endBar == null ? null : "structure", endBar, size, legs: 2, pauses: [1], duration: 5, failed: size < 1, ...extra,
+  dir: 1, startType: "uturn", startBar: 0, knownAt: 0, anchor: 0, rangeEdge: null, atrStart: 1, extreme: size, endType: endBar == null ? null : "structure", endBar, size, legs: 2, pauses: [1], duration: 5, failed: size < 1, extremeBar: 0, chop: false, pauseWarnings: 0, ...extra,
 });
 
 describe("profile", () => {
@@ -246,5 +258,158 @@ describe("v2055: the detector takes the trigger list as given", () => {
     };
     expect(mk(0.5e6)).toMatchObject({ pausesSoFar: 2, pass: true });
     expect(mk(1.5e6)).toMatchObject({ pausesSoFar: 2, pass: true });
+  });
+});
+
+describe("HTF amendment (Chris, 2026-11-29): moves from the weekly / monthly state", () => {
+  const H = MOVE_PRIMARY;
+  /** Flat bars at 100 (range 99.5–100.5, ATR 2) with an injected HTF state: +1 on [from, to), else 0. */
+  const htfInp = (rows: Row[], from: number, to = rows.length, extra: Partial<MoveInputs> = {}, state: 1 | -1 = 1) =>
+    inputs(rows, { breakoutScreen: () => false, htfState: rows.map((_, i) => (i >= from && i < to ? state : 0)), ...extra });
+
+  it("htfStateSeries: a rising 20-week SMA with the close above it and above the monthly / rolling-20 open is +1; mirrored −1; null without 23 completed weeks", () => {
+    const up = weekdayBars(Array.from({ length: 160 }, (_, i): Row => [100 + i * 0.5, 100.6 + i * 0.5, 99.8 + i * 0.5, 100.4 + i * 0.5]));
+    const st = htfStateSeries(up);
+    expect(st[50]).toBeNull();
+    expect(st[159]).toBe(1);
+    const down = weekdayBars(Array.from({ length: 160 }, (_, i): Row => [200 - i * 0.5, 200.2 - i * 0.5, 199.4 - i * 0.5, 199.6 - i * 0.5]));
+    expect(htfStateSeries(down)[159]).toBe(-1);
+    expect(htfStateSeries(weekdayBars(flat(160)))[159]).toBe(0); // the SMA isn't rising: indecisive
+    // Above the rising SMA but below both the monthly and the rolling-20 open: none; without the monthly condition: long
+    const b = up.map((x) => ({ ...x }));
+    b[159 - 19] = { ...b[159 - 19], open: 1e6 };
+    for (let k = 159; k >= 0; k--) {
+      b[k] = { ...b[k], open: 1e6 };
+      const d = new Date(b[k].time! * 1000);
+      if (d.getUTCDate() === 1 || (k > 0 && new Date(b[k - 1].time! * 1000).getUTCMonth() !== d.getUTCMonth())) break;
+    }
+    expect(htfStateSeries(b)[159]).toBe(0);
+    expect(htfStateSeries(b, false)[159]).toBe(1);
+  });
+
+  it("an htf_long flip starts a move; the move low is the lowest low of the 20 sessions up to the start", () => {
+    const rows = flat(40);
+    rows[8] = [100, 100.5, 97, 100]; // 18 sessions before the start: inside the 20
+    rows[4] = [100, 100.5, 95, 100]; // 22 before: outside
+    const m = detectMovesRaw(htfInp(rows, 26), 1, H).activeAt[26];
+    expect(m).toMatchObject({ startType: "htf", startBar: 26, anchor: 97 });
+    expect(detectMovesRaw(htfInp(rows, 26), 1, H).activeAt[25]).toBeNull();
+  });
+
+  it("a daily start during htf_none is ignored; the same start while htf_long holds (after a move ended) counts", () => {
+    const rows = flat(40);
+    expect(detectMovesRaw(htfInp(rows, 99, 99, { triggers: [trig(25, "butn")] }), 1, H).activeAt[25]).toBeNull();
+    expect(detectMoves(htfInp(rows, 99, 99, { triggers: [trig(25, "butn")] }), 1).activeAt[25]).not.toBeNull(); // daily-only takes it
+    // htf_long from 10; that move ends on a brutn below the 20 SMA at 20; a butn at 30 restarts it
+    const r2 = flat(40);
+    r2[20] = [100, 100.5, 98, 98.5];
+    const det = detectMovesRaw(htfInp(r2, 10, 40, { triggers: [trig(20, "brutn", -1), trig(30, "butn")] }), 1, { ...H, endMx: "off", endStructure: false });
+    expect(det.moves[0]).toMatchObject({ startType: "htf", endBar: 20, endType: "uturn_volume" });
+    expect(det.activeAt[30]).toMatchObject({ startType: "uturn", startBar: 30 });
+  });
+
+  it("a daily end rule above the 20 SMA is a pause warning; below it an end", () => {
+    const rows = flat(40);
+    rows[30] = [100, 101, 99.8, 100.8]; // brutn closing above sma20
+    rows[34] = [100, 100.5, 98, 98.5]; // brutn closing below sma20
+    const det = detectMovesRaw(htfInp(rows, 25, 40, { triggers: [trig(30, "brutn", -1), trig(34, "brutn", -1)] }), 1, { ...H, endMx: "off", endStructure: false });
+    expect(det.activeAt[30]).not.toBeNull();
+    expect(det.moves[0]).toMatchObject({ endType: "uturn_volume", endBar: 34, pauseWarnings: 1 });
+    const any = detectMovesRaw(htfInp(rows, 25, 40, { triggers: [trig(30, "brutn", -1), trig(34, "brutn", -1)] }), 1, { ...MOVE_VARIANTS["daily end rules regardless of the 20 SMA"], endMx: "off", endStructure: false });
+    expect(any.moves[0]).toMatchObject({ endBar: 30 });
+  });
+
+  it("a weekly close with htf_long false ends the move (end known on that bar, after the extreme)", () => {
+    const rows = flat(50);
+    rows[28] = [100, 104, 99.8, 103.5]; // the extreme
+    const inp = htfInp(rows, 25, 32);
+    const wk = [...Array(50).keys()].find((t) => t >= 32 && isWeekEnd(inp.bars, t))!;
+    const det = detectMovesRaw(inp, 1, MOVE_VARIANTS["weekly close only"]);
+    expect(det.moves[0]).toMatchObject({ endType: "weekly", endBar: wk, extremeBar: 28, duration: 3 });
+    expect(det.moves[0].extremeBar).toBeLessThan(det.moves[0].endBar!);
+    expect(det.activeAt[wk - 1]).not.toBeNull(); // htf_long false mid-week doesn't end it
+    // The profile at D uses end_known_bar: excluded one bar before it, counted from it
+    const done = [det.moves[0], { ...det.moves[0], endBar: 10 }, { ...det.moves[0], endBar: 11 }];
+    expect(moveProfile(done, wk - 1)).toBeNull();
+    expect(moveProfile(done, wk)?.n).toBe(3);
+  });
+
+  it("minimum length: start → extreme in 2 sessions is a failed start; 3 sessions counts", () => {
+    const mk = (extremeAt: number) => {
+      const rows = flat(50);
+      rows[extremeAt] = [100, 104, 99.8, 103.5];
+      return detectMovesRaw(htfInp(rows, 25, 27), 1, MOVE_VARIANTS["weekly close only"]).moves[0];
+    };
+    expect(mk(26)).toMatchObject({ extremeBar: 26, failed: true }); // sessions 25, 26
+    expect(mk(27)).toMatchObject({ extremeBar: 27, failed: false }); // 25, 26, 27
+    expect(moveProfile([mk(26), mk(26), mk(26)], 49)).toBeNull();
+  });
+
+  it("chop: a move whose high and low stay inside the trading range active at its start is excluded from the profile", () => {
+    const mk = (high: number) => {
+      const rows = flat(50);
+      rows[3] = [100, 104, 96, 100]; // the range 0–24 spans 96–104 (≤ 4 ATR)
+      rows[10] = [100, 100.5, 97, 100];
+      rows[27] = [100, high, 99.8, 100.2];
+      return detectMovesRaw(htfInp(rows, 25, 28), 1, MOVE_VARIANTS["weekly close only"]).moves[0];
+    };
+    expect(mk(103)).toMatchObject({ chop: true, failed: false });
+    expect(mk(105)).toMatchObject({ chop: false });
+    expect(summarizeMoves([mk(103)])).toMatchObject({ chop: 1, medianSize: null });
+    expect(moveProfile([mk(103), mk(103), mk(103)], 49)).toBeNull();
+    expect(moveProfile([mk(105), mk(105), mk(105)], 49)?.n).toBe(3);
+  });
+
+  it("a close inside an active trading range at D gives no p3k4 candidate (inRange); outside it does", () => {
+    const rows = flat(40);
+    const inp = htfInp(rows, 25);
+    expect(closeInRange(inp, 35)).toBe(true);
+    const out = rows.map((x) => [...x] as Row);
+    out[35] = [100, 103, 100, 102.9];
+    expect(closeInRange(htfInp(out, 25), 35)).toBe(false);
+    const det = detectMovesRaw(inp, 1, H);
+    expect(movePosition(inp, det, 35, 1, 101, "inside").inRange).toBe(true);
+  });
+
+  it("exhaustion edges: close beyond sma20 + 3 ATR (sma20 includes the bar) with volume > 1.5 × the prior-20 average; short mirror", () => {
+    // sma20 = (19 × 100 + c) / 20, so c > 0.95 × 100 + c / 20 + 6 ⇔ c > 106.3158
+    const at = (c: number, v: number, dir: 1 | -1 = 1) => {
+      const rows = flat(30);
+      rows[25] = [100, Math.max(c, 100) + 0.5, Math.min(c, 100) - 0.5, c, v];
+      const bars = weekdayBars(rows);
+      return exhaustionAt(bars, bars.map((b) => b.close), bars.map(() => 2), 25, dir);
+    };
+    expect(at(106.32, 1.51e6)).toBe(true);
+    expect(at(106.31, 1.51e6)).toBe(false);
+    expect(at(106.32, 1.5e6)).toBe(false);
+    expect(at(93.68, 1.51e6, -1)).toBe(true);
+    expect(at(93.69, 1.51e6, -1)).toBe(false);
+  });
+
+  it("exhaustion above the 20 SMA is only a warning under the primary rules; the variant ends on it", () => {
+    const rows = flat(40);
+    rows[30] = [100, 107, 100, 106.8, 3e6];
+    const prim = detectMovesRaw(htfInp(rows, 25), 1, { ...H, endMx: "off", endStructure: false });
+    expect(prim.activeAt[30]).toMatchObject({ pauseWarnings: 1 });
+    const v = detectMovesRaw(htfInp(rows, 25), 1, { ...MOVE_VARIANTS["exhaustion ends regardless of the 20 SMA"], endMx: "off", endStructure: false });
+    expect(v.moves[0]).toMatchObject({ endType: "exhaustion", endBar: 30 });
+  });
+
+  it("short mirrors: an htf_short flip starts a short move; a weekly close without htf_short ends it", () => {
+    const rows = flat(50);
+    rows[28] = [100, 100.2, 96, 96.5];
+    const inp = htfInp(rows, 25, 32, {}, -1);
+    const det = detectMovesRaw(inp, -1, MOVE_VARIANTS["weekly close only"]);
+    expect(det.moves[0]).toMatchObject({ dir: -1, startType: "htf", startBar: 25, extremeBar: 28, endType: "weekly" });
+    expect(detectMovesRaw(inp, 1, H).moves).toHaveLength(0);
+  });
+
+  it("isWeekEnd: the last session before a new calendar week; the last bar only on a Friday", () => {
+    const bars = weekdayBars(flat(10)); // starts Mon 2025-01-06
+    expect([0, 1, 2, 3, 4].map((t) => isWeekEnd(bars, t))).toEqual([false, false, false, false, true]);
+    const holiday = bars.filter((_, i) => i !== 4); // no Friday: Thursday closes the week
+    expect(isWeekEnd(holiday, 3)).toBe(true);
+    expect(isWeekEnd(bars, 9)).toBe(true); // last bar, a Friday
+    expect(isWeekEnd(bars.slice(0, 9), 8)).toBe(false); // last bar, a Thursday
   });
 });
