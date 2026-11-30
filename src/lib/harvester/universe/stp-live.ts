@@ -328,7 +328,7 @@ export function liveStpKeys(bars: readonly DailyBar[], stp: StpResult | undefine
           const pos = movePosition(inp4, det[p3.d], st, p3.d, p3.entry, calMech ? (trig!.triggerType as string) : r?.triggerType ?? "");
           out.move_pauses = pos.pausesSoFar;
           out.move_used = pos.moveUsed;
-          moveGate = pos.pass && pos.volumeOk && rs20Ok(rs20, p3.d); // volume amendment; Livermore RS20 (leaders: applySectorLeaders)
+          moveGate = pos.pass && rs20Ok(rs20, p3.d); // trigger volume is in the v2055 definition; Livermore RS20 (leaders: applySectorLeaders)
         }
       }
       if (p3 && sb.length) {

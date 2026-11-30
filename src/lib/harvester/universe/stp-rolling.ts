@@ -12,7 +12,7 @@
  */
 import type { DailyBar } from "./bar-metrics";
 import { stpHtfOpens, wilderAtr } from "./bar-features";
-import { wellBidAt } from "./stp";
+import { insideAt, uturnAt } from "./stp";
 
 export interface RollingWindows {
   week: number;
@@ -61,20 +61,14 @@ export function computeStpRolling(bars: readonly DailyBar[], w: RollingWindows =
   const htfR = rollingHtfOpensAt(bars, t, w);
   if (n < MIN_BARS) return { htfOpensRolling: htfR, trigger: null, triggerType: null, firedRules: [], fudge: null, entry: null, stop: null };
   const b = bars[t];
-  const p = bars[t - 1];
   const bull: Array<"inside" | "butn"> = [];
   const bear: Array<"inside" | "brutn"> = [];
-  const inside = b.high <= p.high && b.low >= p.low;
+  const inside = insideAt(bars, t);
   if (inside && htfR != null && htfR >= 1) bull.push("inside");
   if (inside && htfR != null && htfR <= -1) bear.push("inside");
-  if (b.open != null && p.open != null) {
-    const trend3 = rollingHtfOpensAt(bars, t - 3, w);
-    const wellBidPrev = wellBidAt(bars, t - 1);
-    const butn = b.high < p.high && p.close < p.open && b.close > p.close && b.low < p.low && b.close > p.low && b.close > b.open;
-    const brutn = b.low > p.low && p.close > p.open && b.close < p.close && b.high > p.high && b.close < p.high && b.close < b.open;
-    if (butn && trend3 != null && trend3 >= 1 && wellBidPrev != null && wellBidPrev <= -1) bull.push("butn");
-    if (brutn && trend3 != null && trend3 <= -1 && wellBidPrev != null && wellBidPrev >= 1) bear.push("brutn");
-  }
+  const uturn = uturnAt(bars, t, rollingHtfOpensAt(bars, t - 3, w));
+  if (uturn === 1) bull.push("butn");
+  if (uturn === -1) bear.push("brutn");
   const firedRules = [...bull.map((r) => `${r}+`), ...bear.map((r) => `${r}-`)];
   const atrSeries = wilderAtr(bars);
   const atr = atrSeries.length ? atrSeries[atrSeries.length - 1] : null;

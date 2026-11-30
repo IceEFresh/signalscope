@@ -2,6 +2,7 @@
  * P3-0i report output (pure): markdown report, trades CSV and one experiment-log row
  * per exit rule.
  */
+import { STP_TRIGGER_DEF } from "@/lib/harvester/universe/stp";
 import { SURVIVORSHIP_NOTE } from "./report";
 import {
   BASE_RISK_DOLLARS, COST_ROUND_TRIP, CONTROL_SEED, EXIT_RULES, MAX_ADDS,
@@ -131,6 +132,8 @@ export function simMarkdownReport(
   const n = (v: string) => prim.filter((r) => r.verdict === v).length;
   const out = [
     `# P3-0i STP trigger trades: backfill dataset, exit ${meta.exit}, ${meta.date} (${meta.commit})`,
+    "",
+    `trigger-def: ${STP_TRIGGER_DEF} (U-turn and inside per Chris's STP script; results logged before it are pre-v2055).`,
     "",
     SURVIVORSHIP_NOTE,
     "",

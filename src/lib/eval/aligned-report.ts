@@ -1,6 +1,7 @@
 /**
  * P3-0k report output (pure): markdown, trades CSV and one experiment-log row.
  */
+import { STP_TRIGGER_DEF } from "@/lib/harvester/universe/stp";
 import { SURVIVORSHIP_NOTE } from "./report";
 import { BASE_RISK_DOLLARS, CONTROL_SEED, groupMetrics, stoppedEarly, STOPPED_EARLY_SESSIONS, type GroupMetrics } from "./stp-sim";
 import { controlSplitLines, outlierLines } from "./stp-sim-report";
@@ -34,6 +35,8 @@ export function alignedMarkdownReport(results: readonly ComparisonResult[], trad
   const g = meta.gates;
   const out: string[] = [
     `# P3-0k aligned-trend setups: backfill, exit B management, ${meta.date} (${meta.commit})`,
+    "",
+    `trigger-def: ${STP_TRIGGER_DEF} (U-turn and inside per Chris's STP script; results logged before it are pre-v2055).`,
     "",
     SURVIVORSHIP_NOTE,
     "",

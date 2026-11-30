@@ -3,7 +3,6 @@ import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import type { Pivot } from "@/lib/harvester/universe/swings";
 import {
   avgVolume,
-  triggerVolumeOk,
   volumeVsAverage,
   detectMoves,
   moveProfile,
@@ -87,11 +86,9 @@ describe("ends", () => {
     return detectMoves(inputs(rows, { triggers: [trig(25, "butn"), trig(32, "brutn", -1)], breakoutScreen: () => false }), 1, opts);
   };
 
-  it("a brutn on volume above its 20-session average ends the move; at or below average it doesn't", () => {
+  it("a brutn trigger ends the move (v2055: its volume rule is in the trigger definition); endUturn off ignores it", () => {
     expect(base(2e6).moves[0]).toMatchObject({ endType: "uturn_volume", endBar: 32 });
-    expect(base(1e6).moves).toHaveLength(0);
-    expect(base(1e6).activeAt[32]).not.toBeNull();
-    expect(base(1e6, MOVE_VARIANTS["U-turn without volume"]).moves[0]?.endType).toBe("uturn_volume");
+    expect(base(2e6, { ...MOVE_PRIMARY, endUturn: false }).activeAt[32]).not.toBeNull();
   });
 
   // Flat at 100 (sma20 = 100), a U-turn start on bar 30 closing 101, bar 31 closes 99.5: mX (close × sma20) arms low[31] − fudge = 98.78
@@ -224,52 +221,16 @@ describe("short mirror", () => {
   });
 });
 
-describe("volume amendment (U-turns above average, inside days below)", () => {
-  // 25 flat bars at volume 1e6 (average 1e6), then bar 25 with the given volume
-  const withVol = (v: number | undefined, type = "butn", dir: 1 | -1 = 1) => {
-    const rows: Row[] = flat(30);
-    rows[25] = v === undefined ? [100, 100.5, 99.5, 100] : [100, 100.5, 99.5, 100, v];
-    const bars = weekdayBars(rows);
-    if (v === undefined) (bars as DailyBar[])[25] = { ...bars[25], volume: undefined as unknown as number };
-    return { bars, ok: triggerVolumeOk(bars, 25, type, dir) };
-  };
-
-  it("butn entry: above average counts; at or below doesn't; missing volume or < 20 prior sessions doesn't", () => {
-    expect(withVol(1.5e6).ok).toBe(true);
-    expect(withVol(1e6).ok).toBe(false); // equal
-    expect(withVol(0.5e6).ok).toBe(false);
-    expect(withVol(undefined).ok).toBe(false);
-    const short = weekdayBars(flat(10));
-    expect(avgVolume(short, 9)).toBeNull();
-    expect(triggerVolumeOk(short, 9, "butn", 1)).toBe(false);
-  });
-
-  it("inside entry: below average counts; at or above doesn't; mech triggers have no rule; short mirror (brutn above)", () => {
-    expect(withVol(0.5e6, "inside").ok).toBe(true);
-    expect(withVol(1e6, "inside").ok).toBe(false);
-    expect(withVol(1.5e6, "inside").ok).toBe(false);
-    expect(withVol(0.1e6, "mech1").ok).toBe(true);
-    expect(withVol(1.5e6, "brutn", -1).ok).toBe(true);
-    expect(withVol(0.5e6, "brutn", -1).ok).toBe(false);
-    expect(withVol(1.5e6, "butn", -1).ok).toBe(true); // butn isn't the short's U-turn: no rule
-    expect(volumeVsAverage(withVol(1e6).bars, 25)).toBe("equal");
-  });
-
-  it("move start: a butn at or below average volume doesn't start a move; above does; the variant ignores it", () => {
-    const start = (v: number) => {
-      const rows = flat(40);
-      rows[25] = [100, 100.5, 99.5, 100, v];
-      return detectMoves(inputs(rows, { triggers: [trig(25, "butn")], breakoutScreen: () => false }), 1).activeAt[25];
-    };
-    expect(start(2e6)).toMatchObject({ startType: "uturn" });
-    expect(start(1e6)).toBeNull();
-    expect(start(0.5e6)).toBeNull();
+describe("v2055: the detector takes the trigger list as given", () => {
+  it("a butn trigger starts a move whatever the bar's volume (uturnTriggers already applied the volume rule)", () => {
     const rows = flat(40);
-    rows[25] = [100, 100.5, 99.5, 100, 1e6];
-    expect(detectMoves(inputs(rows, { triggers: [trig(25, "butn")], breakoutScreen: () => false }), 1, MOVE_VARIANTS["U-turn start without volume"]).activeAt[25]).not.toBeNull();
+    rows[25] = [100, 100.5, 99.5, 100, 0.5e6];
+    expect(detectMoves(inputs(rows, { triggers: [trig(25, "butn")], breakoutScreen: () => false }), 1).activeAt[25]).toMatchObject({ startType: "uturn" });
+    expect(avgVolume(weekdayBars(flat(10)), 9)).toBeNull();
+    expect(volumeVsAverage(weekdayBars(flat(30)), 25)).toBe("equal");
   });
 
-  it("pause trigger: a below-high inside day adds a pause only below average volume; the entry carries volumeOk", () => {
+  it("pause trigger: a below-high inside day adds a pause (its volume rule is in the v2055 trigger)", () => {
     const rows: Row[] = flat(130);
     for (const [s, e] of [[25, 35], [45, 55], [65, 75]]) {
       rows[s + 3] = [110, 120, 109, 119];
@@ -283,8 +244,7 @@ describe("volume amendment (U-turns above average, inside days below)", () => {
       const inp = inputs(r, { triggers, pivots: [piv("high", 92, 104, 94)], breakoutScreen: () => false });
       return movePosition(inp, detectMoves(inp, 1, { ...MOVE_PRIMARY, endMx: "off", endStructure: false }), 95, 1, 101, "inside");
     };
-    expect(mk(0.5e6)).toMatchObject({ pausesSoFar: 2, volumeOk: true, pass: true });
-    const hi = mk(1.5e6);
-    expect(hi).toMatchObject({ pausesSoFar: 1, volumeOk: false, passNoVolume: true });
+    expect(mk(0.5e6)).toMatchObject({ pausesSoFar: 2, pass: true });
+    expect(mk(1.5e6)).toMatchObject({ pausesSoFar: 2, pass: true });
   });
 });

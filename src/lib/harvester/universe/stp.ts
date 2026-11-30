@@ -80,6 +80,69 @@ export function maState(close: number, sma20: number | null, sma50: number | nul
   return 0;
 }
 
+/**
+ * U-turn and inside definitions per Chris's TradingView STP script v2055 (docs/PHASE3-PREP.md, Chris
+ * 2026-11-29). One definition for stp.ts, stp-rolling.ts, moves-sim.ts, the live keys and P3-0k4.
+ */
+export const STP_TRIGGER_DEF = "v2055";
+export const STP_VOLUME_SESSIONS = 20;
+
+/** Mean volume of the n sessions before bar i (bar i excluded); null with fewer sessions or a missing volume. */
+export function avgVolumePrior(bars: readonly DailyBar[], i: number, n = STP_VOLUME_SESSIONS): number | null {
+  if (i < n || i >= bars.length) return null;
+  let s = 0;
+  for (let k = i - n; k < i; k++) {
+    const v = bars[k].volume;
+    if (v == null || !Number.isFinite(v)) return null;
+    s += v;
+  }
+  return s / n;
+}
+
+/** Bar i's volume against the prior-20 average; null when either is missing. Equal is neither. */
+export function volumeVsPrior(bars: readonly DailyBar[], i: number): "above" | "below" | "equal" | null {
+  const v = bars[i]?.volume;
+  const a = avgVolumePrior(bars, i);
+  if (v == null || !Number.isFinite(v) || a == null) return null;
+  return v > a ? "above" : v < a ? "below" : "equal";
+}
+
+/** Inside bar (v2055): high ≤ prior high, low ≥ prior low, volume below the prior-20 average. */
+export function insideAt(bars: readonly DailyBar[], i: number): boolean {
+  if (i < 1 || i >= bars.length) return false;
+  const b = bars[i];
+  const p = bars[i - 1];
+  return b.high <= p.high && b.low >= p.low && volumeVsPrior(bars, i) === "below";
+}
+
+/**
+ * U-turn candle shape (v2055), before the trend and well-bid conditions: +1 butn, −1 brutn, 0 none.
+ * butn: high < prior high, prior close < prior open, low < prior low, close > open, volume above the
+ * prior-20 average. Gaps count (no close vs prior close / prior low condition). brutn mirrors.
+ */
+export function uturnShapeAt(bars: readonly DailyBar[], i: number): 1 | -1 | 0 {
+  if (i < 1 || i >= bars.length) return 0;
+  const b = bars[i];
+  const p = bars[i - 1];
+  if (b.open == null || p.open == null) return 0;
+  const bull = b.high < p.high && p.close < p.open && b.low < p.low && b.close > b.open;
+  const bear = b.low > p.low && p.close > p.open && b.high > p.high && b.close < b.open;
+  if (!bull && !bear) return 0;
+  if (volumeVsPrior(bars, i) !== "above") return 0;
+  return bull ? 1 : -1;
+}
+
+/** butn / brutn on bar i given the trend 3 bars back (calendar or rolling opens). */
+export function uturnAt(bars: readonly DailyBar[], i: number, trend3: number | null): 1 | -1 | 0 {
+  const shape = uturnShapeAt(bars, i);
+  if (!shape || trend3 == null) return 0;
+  const wellBidPrev = wellBidAt(bars, i - 1);
+  if (wellBidPrev == null) return 0;
+  if (shape === 1 && trend3 >= 1 && wellBidPrev <= -1) return 1;
+  if (shape === -1 && trend3 <= -1 && wellBidPrev >= 1) return -1;
+  return 0;
+}
+
 const crossesAbove = (prev: number, prevLevel: number, cur: number, curLevel: number) => prev <= prevLevel && cur > curLevel;
 const crossesBelow = (prev: number, prevLevel: number, cur: number, curLevel: number) => prev >= prevLevel && cur < curLevel;
 
@@ -140,19 +203,14 @@ export function computeStp(bars: readonly DailyBar[], earningsTs: number | null 
   const bear: StpTriggerType[] = [];
 
   // Inside candle: flagged against trendDirection only (not its own body), as the Pine code does.
-  const inside = b.high <= p.high && b.low >= p.low;
+  const inside = insideAt(bars, t);
   if (inside && htf != null && htf >= 1) bull.push("inside");
   if (inside && htf != null && htf <= -1) bear.push("inside");
 
-  // U-turns need opens on t and t−1.
-  if (b.open != null && p.open != null) {
-    const trend3 = htfOpensAt(bars, t - 3);
-    const wellBidPrev = wellBidAt(bars, t - 1);
-    const butn = b.high < p.high && p.close < p.open && b.close > p.close && b.low < p.low && b.close > p.low && b.close > b.open;
-    const brutn = b.low > p.low && p.close > p.open && b.close < p.close && b.high > p.high && b.close < p.high && b.close < b.open;
-    if (butn && trend3 != null && trend3 >= 1 && wellBidPrev != null && wellBidPrev <= -1) bull.push("butn");
-    if (brutn && trend3 != null && trend3 <= -1 && wellBidPrev != null && wellBidPrev >= 1) bear.push("brutn");
-  }
+  // U-turns (v2055) need opens on t and t−1.
+  const uturn = uturnAt(bars, t, htfOpensAt(bars, t - 3));
+  if (uturn === 1) bull.push("butn");
+  if (uturn === -1) bear.push("brutn");
 
   if (s10 != null && s20 != null && s50 != null && s10p != null && s20p != null) {
     // Mechanical I

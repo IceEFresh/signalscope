@@ -867,6 +867,19 @@ Same KEEP rule.
 - **One definition everywhere:** `stp.ts`, `stp-rolling.ts`, `moves-sim.ts` (`uturnShape`), the live keys and the P3-0k4 move starts, pauses and entries. This replaces the volume amendment's separate volume checks.
 - **This changes P3-0k3's trigger set too.** P3-0k3 results logged before this are marked `trigger-def: pre-v2055` in the report header; reruns use the new definition.
 - Tests: a gap-down green bar below the prior low is a butn; a bar with volume = average is neither a U-turn nor an inside day; the brutn mirror; the 20-prior-bar average excludes the current bar.
+- **As built (22t PR):**
+  - `stp.ts` holds the one definition. `avgVolumePrior` gives the average and `volumeVsPrior` compares against it. `insideAt` is the inside rule, and `uturnShapeAt` is the U-turn candle plus its volume. `uturnAt` adds the existing trend-3-bars-back and well-bid conditions (unchanged). `computeStp`, `computeStpRolling`, `uturnTriggers` (moves-sim) and the live keys all call these. `STP_TRIGGER_DEF = "v2055"`.
+  - `moves.ts` takes `avgVolume` and `volumeVsAverage` from `stp.ts`.
+  - **Removed, since v2055 replaces the volume amendment's separate checks:**
+    - `triggerVolumeOk`, `MovePosition.volumeOk` and `passNoVolume`;
+    - the gate-table step "trigger volume";
+    - the `startUturnVolume` option;
+    - the variants "U-turn without volume" and "U-turn start without volume";
+    - the two descriptive populations `p3k4_vol_uturn_low` and `p3k4_vol_inside_high`.
+    - A trigger without the volume rule is no longer a trigger, so these were either empty or identical to the primary. `endUturn` is now on/off.
+  - The P3-0i, P3-0j and P3-0k (incl. P3-0k3/0k4) report headers print `trigger-def: v2055`. Reports from before this PR have no such line, so they count as pre-v2055.
+  - `docs/STP-SIGNALS.md` §Candle patterns has the v2055 rules.
+  - The live `stp_trigger*` keys (calendar and rolling) use v2055 from the first run after merge. `p3k4_candidate` and `watch_entry_ready` change with them.
 
 **Amendment, higher-timeframe moves (Chris, 2026-11-29, before any P3-0k4 run).** Chris: "pmX and mX are the potential ends of a trade. The move we're tracking probably ended a couple candles back. Use the benefit of our hindsight. A move needs to be at least 3 days. If our look back shows the market in a range or a box, we probably don't need to consider those moves. That's just chop. Some of the biggest moves (April 2026 move in SPY) were not caught. Use the higher time frames to spot actual trends and avoid indecisive markets." The Order Flow Masterclass (MOD2) says the same: monthly = order flow, weekly = trend, and out of sync means "do nothing". Thresholds are the reviewer's defaults, fixed here. Replaces the daily-only move detector above.
 
