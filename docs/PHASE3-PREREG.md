@@ -386,5 +386,7 @@ Spec: `docs/PHASE3-PREP.md` §P3-0k4, §P3-0k5. Set by Chris on 2026-11-26 after
   - Chris, 2026-11-30 (answers on the 22u / 22v PRs, before any P3-0k4 or watch run): an exhaustion bar arms a bar stop at its low − fudge (shorts high + fudge) that ends the move when traded through, regardless of the 20 SMA; the usual-move R/R fallback reads open air (10 ATR ÷ risk) when no 60-session high is above the entry. Comparisons unchanged.
   - Conviction amendment (Chris, 2026-11-29): watch entries also fire on a confirmed chop breakout; R/R ≥ 3 uses the median completed move (fallback 3R to the 60-session high). `watch:conviction-hi-vs-lo` (score ≥ 3 vs ≤ 2 of: sector ETF HTF agrees, sector RS20 vs SPY > 0 and rising, weekly + monthly opens agree, F28 or 20-day high in the window, chop-breakout trigger) and `watch:chopbreak-vs-other`, both in R, both provisional.
 
+- **U-turn trend on rolling opens only (Chris, 2026-11-30, before any P3-0k4 / 5-year run):** butn/brutn require the rolling 5/20-open trend 3 bars back (≥ 1 / ≤ −1); the calendar week/month alternative is dropped. Applies to every population using U-turns.
+
 ## When to run
 Once there are about 6 weeks of post-1-0 scans with 7-day returns (`docs/PHASE3-PREP.md`). Earlier runs will mostly return INSUFFICIENT, but they're still logged.
