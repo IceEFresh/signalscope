@@ -822,6 +822,45 @@ Same KEEP rule.
 - **Live keys (log-only):** `wyk_range` (`acc` / `dist` / null), `wyk_range_sessions`, `wyk_spring`, `wyk_upthrust`, `wyk_breakout` (on the sign-of-strength bar), `sector_moving`. `wyk_range = acc` joins the P3-0l watchlist sources as `wyckoff`.
 - **Tests:** range N selection (longest qualifying, 4 ATR edge); each accumulation condition alone fails; the A/D slope sign; spring and upthrust windows; the entry filters; size fixed at 0.25; distribution end near vs not near the move high; short mirrors; look-ahead.
 
+**Amendment, U-turn and inside definitions match Chris's STP script v2055 (Chris, 2026-11-29, before any P3-0k4 run).** Chris changed his TradingView STP indicator (USER;f32cb76e…, v2055) and confirmed: "Keep the existing U-turn with gaps. We want to capture those." and the average is the 20 bars **before** the trigger bar ("`ta.sma(volume, 20)[1]` would be more correct").
+- **butn** (long): previous bar well-offered, volume > average, high < prior high, prior close < prior open, low < prior low, close > open. **The old `close > prior close` and `close > prior low` conditions are dropped**, so a gap-down bar that closes green below yesterday's low counts. **brutn** mirrors: previous bar well-bid, volume > average, low > prior low, prior close > prior open, high > prior high, close < open.
+- **Inside:** high ≤ prior high, low ≥ prior low, volume < average.
+- Average = mean volume of the 20 sessions before the bar. Missing volume or fewer than 20 prior sessions → no trigger.
+- **One definition everywhere:** `stp.ts`, `stp-rolling.ts`, `moves-sim.ts` (`uturnShape`), the live keys and the P3-0k4 move starts, pauses and entries. This replaces the volume amendment's separate volume checks.
+- **This changes P3-0k3's trigger set too.** P3-0k3 results logged before this are marked `trigger-def: pre-v2055` in the report header; reruns use the new definition.
+- Tests: a gap-down green bar below the prior low is a butn; a bar with volume = average is neither a U-turn nor an inside day; the brutn mirror; the 20-prior-bar average excludes the current bar.
+
+**Amendment, higher-timeframe moves (Chris, 2026-11-29, before any P3-0k4 run).** Chris: "pmX and mX are the potential ends of a trade. The move we're tracking probably ended a couple candles back. Use the benefit of our hindsight. A move needs to be at least 3 days. If our look back shows the market in a range or a box, we probably don't need to consider those moves. That's just chop. Some of the biggest moves (April 2026 move in SPY) were not caught. Use the higher time frames to spot actual trends and avoid indecisive markets." The Order Flow Masterclass (MOD2) says the same: monthly = order flow, weekly = trend, and out of sync means "do nothing". Thresholds are the reviewer's defaults, fixed here. Replaces the daily-only move detector above.
+
+- **HTF state at D (long; shorts mirrored):** `htf_long` = close > the 20-week SMA (completed weekly closes plus D's close as the current week), the 20-week SMA higher than 4 weeks earlier, **and** close > the monthly open or the rolling-20 open. Both opposite → `htf_short`. Otherwise `htf_none` (indecisive).
+- **Move start:** the first session where `htf_long` turns true after not being true. The daily start rules (higher swing low, butn, range breakout) also start a move, but only on a session where `htf_long` is true. Move low = the lowest low of the 20 sessions up to the start.
+- **Move end:** the first of:
+  1. a weekly close (the last session of a calendar week) with `htf_long` false;
+  2. a daily end rule (armed mX/pmX broken, brutn, saturation, structure, failed breakout, distribution, exhaustion) on a session whose close is **below the daily 20 SMA**. A daily end rule while price holds above the 20 SMA is recorded as a `pause_warning`, not an end (MOD2: be slow to call a trend change).
+  - **Exhaustion** (new, MOD2 volume rule 7): close > sma20 + 3 × ATR14 with volume > 1.5 × average.
+- **Hindsight, with no look-ahead:** each completed move records `extreme_bar` (the bar of the move high before the end) and `end_known_bar` (the bar the end rule fired). Size, duration and drawing use `extreme_bar`. **Anything used at D (the profile, `move_active`, gates) uses `end_known_bar` ≤ D only.**
+- **Minimum length:** start → `extreme_bar` ≥ 3 sessions and size ≥ 1 ATR, else a failed start (counted, excluded from the profile).
+- **Chop filter:** a completed move whose high and low both stay inside the trading range (P3-0k4 Wyckoff definition, 20–60 sessions ≤ 4 ATR) active at its start is `chop`, excluded from the profile. At D, a close inside an active trading range → no `p3k4` candidate (counted). The Wyckoff sign-of-strength entry is exempt, because it fires on the range exit.
+- **Gate unchanged:** `pauses_so_far` ∈ {1, 2} (daily k = 2 pivots inside the move) and `move_used` ≤ 0.5 of the median completed-move size. With HTF moves, both counts should rise.
+- **Descriptive:**
+  - moves per year, median size, duration and legs, against the daily-only detector;
+  - end-type mix and `pause_warning` counts;
+  - chop count;
+  - **an SPY move list for 2025-11 → 2026-11 with start, extreme and end dates**, so Chris can check the April 2026 move by eye;
+  - variants: end on a weekly close only; end on a daily end rule regardless of the 20 SMA; no monthly condition.
+- **Tests:**
+  - an `htf_long` flip starts a move;
+  - a daily start during `htf_none` is ignored;
+  - a daily end rule above the 20 SMA is a warning, below it an end;
+  - a weekly close with `htf_long` false ends the move;
+  - `extreme_bar` < `end_known_bar`, and the profile at D excludes moves with `end_known_bar` > D;
+  - a 2-session move is a failed start;
+  - a chop move is excluded;
+  - a close inside an active range gives no candidate;
+  - exhaustion edges;
+  - short mirrors.
+- **Pine:** the "STP Moves (P3-0k4)" indicator renders the same rules for visual checks.
+
 ## P3-0k5: 5-year backfill window (Chris, 2026-11-26)
 
 **Why:** P3-0k3 without the room gate gives 149 trades in 2 years, about 45 held out against the 100 KEEP needs. 5 years gives roughly 375 / 110 at the same rate, and enough completed moves per stock for the P3-0k4 profile.
@@ -887,6 +926,31 @@ Each row logs `watch_sources` (the list), `watch_first_seen`, and `watch_directi
 - `watch_entry_ready` needs R/R ≥ 3 and the matching direction;
 - a source with no data is null, not false;
 - the zero-hit health warning.
+
+**Amendment, watch entries at ¼ size, and backfilled insider and congressional tests (Chris, 2026-11-29).** Chris: "An insider buy, congressional buy, social spike, options flow, or volume spike puts the ticker on a 10-session watchlist. We should be watching for entries, even at 1/4 size for these 10 sessions."
+- **`watch_entry_ready`:** any of the four STP triggers (inside, U-turn per v2055, mech1, mech2) in the watch direction within the 10 sessions, with R/R ≥ 3 and no earnings ≤ 5. **No alignment, opens, screen, move or chop gates.**
+- **Size:** starts at a fixed **0.25** of the $200 base (× 0.5 for an out-of-hours event, floored at 0.25), then builds through the normal +2 ATR adds. Reviewer's reading of "even at 1/4 size": the ¼ start applies whether or not the layers align. The layer-rule size is logged beside it (`watch_size_layer`) for a descriptive comparison.
+- **One entry per watch window per direction.** A stop-out inside the window allows one re-entry on a new trigger (MOD3: "getting stopped-out … and re-entering"), logged as `watch_reentry`.
+- **Backfill now, not after 6 months, for sources that have history.** The Form 4 backfill (P3-0n) and the House PTR backfill (P3-0p) give dated buys. Volume spikes come from bars.
+  - **Insider buy:** open-market purchase (transaction code P). Option exercises and grants are excluded. The signal session is the session after the Form 4 acceptance time. Clusters (≥ 2 insiders within 10 sessions) are logged as `ins_cluster`.
+  - **Congressional buy:** a PTR purchase. The signal session is the session after the **filing date**, never the transaction date.
+  - Social, options flow and Polymarket have no history and stay live-only (judged after 6 months).
+- **Pre-registered (provisional):** `watch:insider:vs-control:long`, `watch:congress:vs-control:long` and `watch:volspike:vs-control:long/short`. Watch entries vs after-trigger matched controls on the same stocks outside any watch window. Exit B primary, exit D descriptive. KEEP rule as P3-0k, plus the P3-0k5 survivorship check.
+- **Descriptive:**
+  - insider clusters vs single buys;
+  - buys by officer vs director vs 10% owner;
+  - congressional buys by days from transaction to filing;
+  - entries by session 1–3 vs 4–10 of the window;
+  - ¼ start vs layer-rule size;
+  - entries that also pass the P3-0k3 gates.
+- **Tests:**
+  - the 10-session window edge;
+  - Form 4 code S, M or A doesn't open a long window;
+  - a PTR transaction date before the filing date uses the filing date;
+  - size 0.25 regardless of layers;
+  - one entry plus one re-entry per window;
+  - an EGOP trigger never sets `watch_entry_ready`.
+
 
 ## P3-0k3: aligned trend v2, with looser stock criteria and more sizing inputs (Chris, 2026-11-25)
 
