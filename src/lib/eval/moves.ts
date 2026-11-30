@@ -21,9 +21,10 @@ import { sma } from "@/lib/harvester/universe/bar-features";
 import { htfOpensAt } from "@/lib/harvester/universe/stp";
 import type { Pivot } from "@/lib/harvester/universe/swings";
 import { barFudge, type Dir } from "./stp-sim";
+import type { WyckoffBar } from "./wyckoff";
 
 export type MoveStartType = "swing" | "uturn" | "breakout";
-export type MoveEndType = "uturn_volume" | "mx_break" | "structure" | "failed_breakout";
+export type MoveEndType = "uturn_volume" | "saturation" | "mx_break" | "structure" | "failed_breakout" | "distribution";
 
 export const RANGE_SESSIONS = 20;
 export const RANGE_ATR = 3;
@@ -46,19 +47,28 @@ export interface MoveOptions {
   endMx: "arm" | "fire" | "off";
   endStructure: boolean;
   endFailedBreakout: boolean;
+  /** Volume amendment: a U-turn start needs volume above its prior-20-session average. */
+  startUturnVolume: boolean;
+  /** Livermore saturation: volume > 2 × average, a high within 0.5 ATR of the move high, a close in the lower half. */
+  endSaturation: boolean;
+  /** Wyckoff: a distribution range within 1 ATR of the move high, then a close below its low (shorts: accumulation). */
+  endDistribution: boolean;
 }
 
-export const MOVE_PRIMARY: MoveOptions = { rangeAtr: RANGE_ATR, breakoutFilter: true, endUturn: "volume", endMx: "arm", endStructure: true, endFailedBreakout: true };
+export const MOVE_PRIMARY: MoveOptions = { rangeAtr: RANGE_ATR, breakoutFilter: true, endUturn: "volume", endMx: "arm", endStructure: true, endFailedBreakout: true, startUturnVolume: true, endSaturation: true, endDistribution: true };
 
 /** Descriptive variants (§P3-0k4 items 3 and 4). */
 export const MOVE_VARIANTS: Record<string, MoveOptions> = {
   primary: MOVE_PRIMARY,
   "mX/pmX firing ends": { ...MOVE_PRIMARY, endMx: "fire" },
   "U-turn without volume": { ...MOVE_PRIMARY, endUturn: "any" },
-  "structure only": { ...MOVE_PRIMARY, endUturn: "off", endMx: "off", endFailedBreakout: false },
+  "structure only": { ...MOVE_PRIMARY, endUturn: "off", endMx: "off", endFailedBreakout: false, endSaturation: false, endDistribution: false },
   "range 2 ATR": { ...MOVE_PRIMARY, rangeAtr: 2 },
   "range 4 ATR": { ...MOVE_PRIMARY, rangeAtr: 4 },
   "breakout without Finviz": { ...MOVE_PRIMARY, breakoutFilter: false },
+  "U-turn start without volume": { ...MOVE_PRIMARY, startUturnVolume: false },
+  "saturation off": { ...MOVE_PRIMARY, endSaturation: false },
+  "distribution off": { ...MOVE_PRIMARY, endDistribution: false },
 };
 
 export interface MoveTrigger {
@@ -76,6 +86,8 @@ export interface MoveInputs {
   triggers: readonly MoveTrigger[];
   /** F25 or F22 (long) / F08 or F13 (short) passing on bar i. */
   breakoutScreen: (i: number, dir: Dir) => boolean;
+  /** Wyckoff: the range / accumulation / distribution at each bar (the distribution end rule); absent → rule off. */
+  wyckoff?: ReadonlyArray<WyckoffBar>;
 }
 
 export interface Move {
@@ -120,12 +132,59 @@ export function mxPmxFires(bars: readonly DailyBar[], closes: readonly number[],
   return td != null && dir * td >= 1 && below(closes[t - 1], s10p, closes[t], s10);
 }
 
-const avgVolume = (bars: readonly DailyBar[], t: number, n = VOLUME_SESSIONS): number | null => {
+/** Mean volume of the n sessions before t; null with fewer sessions or a missing volume among them. */
+export const avgVolume = (bars: readonly DailyBar[], t: number, n = VOLUME_SESSIONS): number | null => {
   if (t < n) return null;
   let s = 0;
-  for (let k = t - n; k < t; k++) s += bars[k].volume ?? 0;
+  for (let k = t - n; k < t; k++) {
+    const v = bars[k].volume;
+    if (v == null || !Number.isFinite(v)) return null;
+    s += v;
+  }
   return s / n;
 };
+
+/** Bar t's volume against its prior-20-session average; null when either is missing. Equal is neither. */
+export function volumeVsAverage(bars: readonly DailyBar[], t: number): "above" | "below" | "equal" | null {
+  const v = bars[t]?.volume;
+  const a = avgVolume(bars, t);
+  if (v == null || !Number.isFinite(v) || a == null) return null;
+  return v > a ? "above" : v < a ? "below" : "equal";
+}
+
+export const SATURATION_VOLUME = 2;
+/** Wyckoff distribution end: the range's high within this many ATR of the move high. */
+export const DIST_NEAR_ATR = 1;
+export const SATURATION_NEAR_ATR = 0.5;
+
+/**
+ * Livermore saturation on bar t against a move whose extreme before t is `prevExtreme` (long:
+ * the move high): volume > 2 × the prior-20 average, a high within 0.5 × ATR14 of the move high
+ * (or a new high), and a close in the lower half of the bar's range (strictly below the midpoint).
+ * Shorts mirrored. Missing volume or ATR → no.
+ */
+export function saturationAt(bars: readonly DailyBar[], atr: ReadonlyArray<number | null>, t: number, dir: Dir, prevExtreme: number): boolean {
+  const b = bars[t];
+  const a = atr[t];
+  const av = avgVolume(bars, t);
+  if (b.volume == null || av == null || a == null) return false;
+  if (!(b.volume > SATURATION_VOLUME * av)) return false;
+  const near = dir === 1 ? b.high >= prevExtreme - SATURATION_NEAR_ATR * a : b.low <= prevExtreme + SATURATION_NEAR_ATR * a;
+  const mid = (b.high + b.low) / 2;
+  return near && (dir === 1 ? b.close < mid : b.close > mid);
+}
+
+/**
+ * Volume amendment (Chris, 2026-11-26, before any P3-0k4 run): a U-turn in the trade direction
+ * (butn long, brutn short) counts only with volume above average; an inside day only below it.
+ * mech1/mech2 (and any other type) have no volume rule. Equal or missing volume → doesn't count.
+ */
+export function triggerVolumeOk(bars: readonly DailyBar[], i: number, type: string, dir: Dir): boolean {
+  const uturn = type === (dir === 1 ? "butn" : "brutn");
+  if (!uturn && type !== "inside") return true;
+  const v = volumeVsAverage(bars, i);
+  return uturn ? v === "above" : v === "below";
+}
 
 /** Every move in one direction, plus the move active after each bar (null = none). */
 export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_PRIMARY): { moves: Move[]; activeAt: Array<Move | null> } {
@@ -150,6 +209,7 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
   let lastEndPivot: Pivot | null = null; // last confirmed swing high (long)
   let m: Move | null = null;
   let armed: number | null = null;
+  let distLevel: number | null = null; // Wyckoff: the low of a distribution range near the move high (long)
   let lowerEnd = false; // a lower confirmed swing high inside the move (long)
   let prevEndPivotInMove: Pivot | null = null;
 
@@ -169,6 +229,7 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
     moves.push(mv);
     m = null;
     armed = null;
+    distLevel = null;
   };
 
   for (let t = 0; t < n; t++) {
@@ -188,11 +249,20 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
         const av = avgVolume(bars, t);
         if (opts.endUturn === "any" || (av != null && (bars[t].volume ?? 0) > av)) end = "uturn_volume";
       }
+      if (!end && opts.endSaturation && saturationAt(bars, atr, t, dir, prevExtreme)) end = "saturation";
       if (!end && opts.endMx === "arm" && armed != null && dir * (closes[t] - armed) < 0) end = "mx_break";
       if (!end && opts.endMx === "fire" && mxPmxFires(bars, closes, t, dir)) end = "mx_break";
       const lastStart = newPivots.filter((p) => p.kind === startKind).at(-1) ?? lastStartPivot;
       if (!end && opts.endStructure && lowerEnd && lastStart && dir * (closes[t] - lastStart.price) < 0) end = "structure";
       if (!end && opts.endFailedBreakout && mv.startType === "breakout" && mv.rangeEdge != null && dir * (closes[t] - mv.rangeEdge) < 0) end = "failed_breakout";
+      if (opts.endDistribution && inp.wyckoff) {
+        // A distribution range (shorts: accumulation) ending at t−1 whose high sits within 1 ATR of the move high arms its low
+        const w = inp.wyckoff[t];
+        const opp = dir === 1 ? w?.dist : w?.acc;
+        const a = atr[t];
+        if (opp && a != null && Math.abs((dir === 1 ? opp.high : opp.low) - prevExtreme) <= DIST_NEAR_ATR * a + 1e-12) distLevel = dir === 1 ? opp.low : opp.high;
+        if (!end && distLevel != null && dir * (closes[t] - distLevel) < 0) end = "distribution";
+      }
       if (end) finish(t, end);
       else if (opts.endMx === "arm") {
         if (better(closes[t], prevExtreme)) armed = null; // a close at a new move high disarms
@@ -203,7 +273,8 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
       let start: { type: MoveStartType; bar: number; rangeEdge: number | null } | null = null;
       for (const p of newPivots)
         if (p.kind === startKind && lastStartPivot && better(p.price, lastStartPivot.price)) start = { type: "swing", bar: p.i, rangeEdge: null };
-      if (!start && (triggersOn.get(t) ?? []).some((s) => s.type === startUturn && s.dir === dir)) start = { type: "uturn", bar: t, rangeEdge: null };
+      if (!start && (triggersOn.get(t) ?? []).some((s) => s.type === startUturn && s.dir === dir) && (!opts.startUturnVolume || volumeVsAverage(bars, t) === "above"))
+        start = { type: "uturn", bar: t, rangeEdge: null };
       if (!start && t >= RANGE_SESSIONS && atr[t] != null) {
         let rHi = -Infinity;
         let rLo = Infinity;
@@ -229,6 +300,7 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
         if (a != null && a > 0) {
           m = { dir, startType: start.type, startBar: start.bar, knownAt: t, anchor, rangeEdge: start.rangeEdge, atrStart: a, extreme, endType: null, endBar: null, size: 0, legs: 1, pauses: [], duration: 0, failed: false };
           armed = null;
+          distLevel = null;
           lowerEnd = false;
           prevEndPivotInMove = null;
         }
@@ -280,8 +352,17 @@ export interface MovePosition {
   pausesSoFar: number | null;
   /** (entry − move low) ÷ ATR14(D) ÷ median move size. */
   moveUsed: number | null;
+  /** Volume amendment: the entry trigger's volume rule (U-turn above average, inside below; mech no rule). */
+  volumeOk: boolean;
   profile: MoveProfile | null;
   pass: boolean;
+  /** Descriptive: the move gate with the trigger volume rule ignored (the pause trigger always counts). */
+  passNoVolume: boolean;
+  /**
+   * Exit D only (never a gate input): the bar on which the detector ends this move, or null while
+   * it's still open at the end of the data. Known only after the fact.
+   */
+  endBar: number | null;
 }
 
 /** The move active at D and where the entry sits in it, with the P3-0k4 gate. */
@@ -295,18 +376,22 @@ export function movePosition(
 ): MovePosition {
   const profile = moveProfile(detected.moves, d);
   const m = detected.activeAt[d];
-  if (!m) return { active: false, startType: null, pausesSoFar: null, moveUsed: null, profile, pass: false };
+  const volumeOk = triggerVolumeOk(inp.bars, d, triggerType, dir);
+  if (!m) return { active: false, startType: null, pausesSoFar: null, moveUsed: null, volumeOk, profile, pass: false, passNoVolume: false, endBar: null };
   const endKind = dir === 1 ? "high" : "low";
-  let pauses = inp.pivots.filter((p) => p.kind === endKind && p.i >= m.startBar && p.confirmedAt < d).length;
+  const confirmed = inp.pivots.filter((p) => p.kind === endKind && p.i >= m.startBar && p.confirmedAt < d).length;
+  let belowHigh = false;
   if (pauseTrigger(triggerType, dir) && d > m.startBar) {
     let before = dir === 1 ? -Infinity : Infinity;
     for (let k = m.startBar; k < d; k++) before = dir === 1 ? Math.max(before, inp.bars[k].high) : Math.min(before, inp.bars[k].low);
-    if (dir === 1 ? inp.bars[d].high < before : inp.bars[d].low > before) pauses++;
+    belowHigh = dir === 1 ? inp.bars[d].high < before : inp.bars[d].low > before;
   }
+  const pauses = confirmed + (belowHigh && volumeOk ? 1 : 0);
+  const pausesNoVol = confirmed + (belowHigh ? 1 : 0);
   const a = inp.atr[d];
   const moveUsed = profile && a != null && a > 0 && profile.medianSize > 0 ? (dir * (entry - m.anchor)) / a / profile.medianSize : null;
-  const pass = profile != null && moveUsed != null && (GATE_PAUSES as readonly number[]).includes(pauses) && moveUsed <= GATE_MOVE_USED + 1e-12;
-  return { active: true, startType: m.startType, pausesSoFar: pauses, moveUsed, profile, pass };
+  const gate = (p: number) => profile != null && moveUsed != null && (GATE_PAUSES as readonly number[]).includes(p) && moveUsed <= GATE_MOVE_USED + 1e-12;
+  return { active: true, startType: m.startType, pausesSoFar: pauses, moveUsed, volumeOk, profile, pass: gate(pauses), passNoVolume: gate(pausesNoVol), endBar: m.endBar };
 }
 
 // ── Descriptive summaries ────────────────────────────────────────────────────────
@@ -330,7 +415,7 @@ export function summarizeMoves(moves: readonly Move[]): MoveSummary {
   const done = moves.filter((m) => m.endBar != null);
   const ok = done.filter((m) => !m.failed);
   const startMix: Record<MoveStartType, number> = { swing: 0, uturn: 0, breakout: 0 };
-  const endMix: Record<MoveEndType, number> = { uturn_volume: 0, mx_break: 0, structure: 0, failed_breakout: 0 };
+  const endMix: Record<MoveEndType, number> = { uturn_volume: 0, saturation: 0, mx_break: 0, structure: 0, failed_breakout: 0, distribution: 0 };
   const failedByStart: MoveSummary["failedByStart"] = { swing: { n: 0, failed: 0 }, uturn: { n: 0, failed: 0 }, breakout: { n: 0, failed: 0 } };
   for (const m of done) {
     startMix[m.startType]++;

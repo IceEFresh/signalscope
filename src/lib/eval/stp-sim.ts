@@ -227,7 +227,7 @@ export function trailCandidate(
   return null;
 }
 
-export type ExitReason = "stop" | "stop_gap" | "trail_stop" | "be_stop" | "target" | "time" | "time_cap" | "end_of_data" | "event_stop" | "earnings_stop" | "earnings";
+export type ExitReason = "stop" | "stop_gap" | "trail_stop" | "be_stop" | "target" | "time" | "time_cap" | "end_of_data" | "event_stop" | "earnings_stop" | "earnings" | "move_end";
 
 /** P3-0j event stop tiers, set at the close of the session before a macro event. */
 export type EventTier = "event_bar" | "event_be" | "event_hold";
@@ -246,6 +246,13 @@ export interface ExitExtras {
   earningsAt?: number | null;
   /** P3-0k3 descriptive "build to layer size": the add's quantity on bar j given the current shares (default floor(50%)). */
   addQty?: (j: number, currentShares: number) => number;
+  /**
+   * P3-0k4 exit D (Livermore, hold to the move end): the bar on which the move detector ends the
+   * move the trade entered; the trade exits at the next bar's open (or on its stop first).
+   */
+  moveEndAt?: number | null;
+  /** Exit D: no 3R trigger for the mX/pmX trail (the move-end exit replaces it). */
+  noTrail?: boolean;
 }
 
 export interface TradeExit {
@@ -396,6 +403,8 @@ export function simulateExitB(
 
   for (let j = f; j <= last; j++) {
     const b = bars[j];
+    // Exit D: out at the open after the bar the move ended on
+    if (extra?.moveEndAt != null && j > f && j === extra.moveEndAt + 1) return done(j, b.open ?? bars[j - 1].close, "move_end");
     if (j > f && b.open != null && (dir === 1 ? b.open <= stop : b.open >= stop)) return done(j, b.open, "stop_gap");
     if (dir === 1 ? b.low <= stop : b.high >= stop) return done(j, stop, stopReason());
     // Adds: stop-limit orders at successive 2R levels; a level the bar opened through is skipped.
@@ -426,7 +435,7 @@ export function simulateExitB(
       movedToBE = true;
       setBy = null;
     }
-    if (reached3R) {
+    if (reached3R && !extra?.noTrail) {
       const c = trailCandidate(bars, closes, atr, j, dir, fudge, mech);
       if (c != null && tighter(stop, c) === c && c !== stop) {
         stop = c;

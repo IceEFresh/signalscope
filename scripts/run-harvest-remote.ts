@@ -24,12 +24,13 @@ import { chunk, computeSnapshotRows, type SnapshotRow } from "../src/lib/harvest
 import { computeCryptoSnapshotRows } from "../src/lib/harvester/crypto/universe.js";
 import { fetchDailyChart, peekDailyChart } from "../src/lib/harvester/yahoo-chart.js";
 import { parseChartBars } from "../src/lib/harvester/universe/bar-metrics.js";
-import { applyFunnelRanks, liveStpKeys } from "../src/lib/harvester/universe/stp-live.js";
+import { SECTOR_ETFS } from "../src/lib/harvester/universe/sector-rotation.js";
+import { applyFunnelRanks, applySectorLeaders, liveStpKeys } from "../src/lib/harvester/universe/stp-live.js";
 import { calendarExpiry, macroCalendar } from "../src/lib/harvester/macro-calendar.js";
 import { barStoreLine, swingHistory, updateBarStore } from "../src/lib/harvester/universe/bar-store.js";
 import { barDateOf } from "../src/lib/harvester/universe/backfill.js";
 import { etParts } from "../src/lib/harvester/universe/bar-metrics.js";
-import { optionsFeatureHits, parseWatchStore, updateWatchStore, watchHits, watchKeys, watchOnlySymbols, watchRunLine, WATCH_ONLY_CAP, type WatchStore } from "../src/lib/harvester/watchlist.js";
+import { optionsFeatureHits, parseWatchStore, updateWatchStore, wyckoffHits, watchHits, watchKeys, watchOnlySymbols, watchRunLine, WATCH_ONLY_CAP, type WatchStore } from "../src/lib/harvester/watchlist.js";
 import { BENCHMARK_SYMBOL } from "../src/lib/harvester/universe/snapshot.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { alignmentSeries, type Alignment } from "../src/lib/eval/aligned.js";
@@ -188,12 +189,17 @@ async function main() {
   }
   // P3-0k: layer ETF alignment from the store plus this run's chart
   const liveAlign = new Map<string, Map<string, Alignment>>();
+  // P3-0k4 Livermore: the layer ETFs' bar histories too (RS20/RS60 vs the sector ETF, its sma20)
+  const etfHist = new Map<string, ReturnType<typeof swingHistory>>();
   for (const etf of LAYER_ETFS) {
     const p = peekDailyChart(etf);
     const res = p ? await p.catch(() => null) : null;
     if (!res?.ok) continue;
-    liveAlign.set(etf, alignmentSeries(swingHistory(storeHistories.get(etf), parseChartBars(res.json)), barDateOf));
+    const hist = swingHistory(storeHistories.get(etf), parseChartBars(res.json));
+    etfHist.set(etf, hist);
+    liveAlign.set(etf, alignmentSeries(hist, barDateOf));
   }
+  const sectorBarsFor = (sector: string | null | undefined) => (sector ? etfHist.get(SECTOR_ETFS[sector] ?? "") ?? null : null);
   // P3-0l: smart-money watchlist (log only): today's hits from the harvested signals, kept for 10 sessions
   const today = etParts(new Date()).date;
   // Session list from the bar store plus this run's SPY chart (P3-0n / P3-0p timing)
@@ -285,6 +291,8 @@ async function main() {
       ...liveContextFor(s, prep.profiles, liveEtfStates),
       history: storeHistories.get(s),
       alignLayers: alignLayersFor(s, prep.profiles, liveAlign),
+      sectorBars: sectorBarsFor(prep.profiles[s]?.sector) ?? undefined,
+      marketBars: etfHist.get(BENCHMARK_SYMBOL) ?? undefined,
       watch: watchKeys(watch.entries[s.toUpperCase()], today),
     });
   const snapshot = await computeSnapshotRows(prep.scanSymbols, stp, undefined, { profiles: prep.profiles, rotation: sectorRotation }, liveKeys);
@@ -305,6 +313,20 @@ async function main() {
   console.log(`[stp-live] layer ETFs cached: ${liveEtfStates.size}; live keys on ${liveTickers} signal tickers`);
   // P3-0j: rank today's funnel candidates across the universe; warn when the macro calendar runs short
   const funnelCandidates = applyFunnelRanks(snapshot.rows);
+  // P3-0k4 Livermore: the failing-leaders rule across today's rows (blocks p3k4 / p3k4_brk candidates)
+  const leaderBlocked = applySectorLeaders(snapshot.rows, (sym) => prep.profiles[sym]?.sector, (sec) => sectorBarsFor(sec));
+  console.log(`[livermore] failing-leaders rule: ${leaderBlocked} p3k4 / breakout candidates blocked today`);
+  // P3-0k4 Wyckoff: accumulation-range rows join the watchlist (source wyckoff; shows in watch keys from the next run)
+  try {
+    const wh = wyckoffHits(snapshot.rows);
+    if (wh.length) {
+      watch = updateWatchStore(watch, wh, today);
+      writeFileSync(WATCH_FILE, JSON.stringify(watch));
+    }
+    console.log(`[watch] wyckoff: ${wh.length} accumulation-range hits`);
+  } catch (err) {
+    console.warn(`[watch] wyckoff hits failed: ${err instanceof Error ? err.message : err}`);
+  }
   const cal = calendarExpiry(macroCalendar(), new Date().toISOString().slice(0, 10));
   console.log(`[funnel] ${funnelCandidates} candidates passed the gates today`);
   (cal.warn ? console.warn : console.log)(cal.line);
