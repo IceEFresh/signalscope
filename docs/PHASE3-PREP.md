@@ -845,6 +845,20 @@ Same KEEP rule.
 - **Descriptive:** range counts per year; accumulation ranges that broke up vs down (how often accumulation was real); with and without a spring / upthrust; the sector-moving split; legs per move with the distribution end rule off; results with size 1.0 instead of 0.25 (R is the same per trade; this is for dollars only).
 - **Live keys (log-only):** `wyk_range` (`acc` / `dist` / null), `wyk_range_sessions`, `wyk_spring`, `wyk_upthrust`, `wyk_breakout` (on the sign-of-strength bar), `sector_moving`. `wyk_range = acc` joins the P3-0l watchlist sources as `wyckoff`.
 - **Tests:** range N selection (longest qualifying, 4 ATR edge); each accumulation condition alone fails; the A/D slope sign; spring and upthrust windows; the entry filters; size fixed at 0.25; distribution end near vs not near the move high; short mirrors; look-ahead.
+- **As built (22s PR):** readings where the spec left a choice. No threshold moved.
+  - **The series is computed once per symbol** (`wyckoffSeries`). The range at D ends at D−1 and is measured against ATR14(D). The detector, the entry and the live keys all read the same series.
+  - **Prior trend:** the most recent confirmed swing high (for distribution, swing low) whose bar is before the range start and that was confirmed by D−1.
+  - **Up/down volume:** each bar's close vs the previous close, counted only inside the range (the first range bar isn't compared with the bar before the range).
+  - **Spring:** a low below the range-so-far low, with a close back above that earlier low on the same bar or within the next 3 sessions, still inside the range. The upthrust mirrors it.
+  - **Sign of strength:** any bar whose close is beyond the D range edge. The confirmation filters (volume ≥ 1.5 × average, ≥ 0.25 ATR clearance, top-25% close) are measured against that edge. The setups are STP-style (entry high + fudge, stop low − fudge) and have type `wyk_sos`.
+  - **Distribution end:**
+    - a distribution range at t (ending t−1) whose high is within 1 ATR of the move high before t arms that range's low;
+    - the first close below the armed low ends the move;
+    - it's checked after the failed-breakout rule;
+    - shorts mirror it with an accumulation range.
+  - **"Sector starting to move":** the sector ETF's 20-session return minus SPY's, on D and 5 ETF sessions earlier.
+  - **The "size 1.0" row** is the trades' dollar net × 4 (R per trade is unchanged).
+  - **The watchlist `wyckoff` source** is added after the day's snapshot rows are built, so it shows in the watch keys from the next run.
 
 ## P3-0k5: 5-year backfill window (Chris, 2026-11-26)
 

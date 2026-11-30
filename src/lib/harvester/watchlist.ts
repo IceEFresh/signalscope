@@ -18,11 +18,13 @@
  *   P3-0q: Reddit hits come from ApeWisdom's aw_spike (all-stocks); the Reddit scraper's are the
  *   fallback when ApeWisdom fails;
  * - polymarket: no direction → null.
+ * - wyckoff (P3-0k4): a stock row whose wyk_range is "acc" (an accumulation range) → bullish. It's
+ *   added after the day's snapshot rows are built, so it shows in the watch keys from the next run.
  */
 import type { RawSignal, Source } from "./types";
 
 export const WATCH_SESSIONS = 10;
-export const WATCH_SOURCES = ["reddit", "stocktwits", "x", "insider", "congress", "volume", "options", "polymarket"] as const;
+export const WATCH_SOURCES = ["reddit", "stocktwits", "x", "insider", "congress", "volume", "options", "polymarket", "wyckoff"] as const;
 export type WatchSource = (typeof WATCH_SOURCES)[number];
 export type WatchDirection = "bullish" | "bearish";
 
@@ -215,4 +217,9 @@ export function watchSourceHealth(scans: ReadonlyArray<{ scanId: string; bySourc
 export function watchRunLine(hits: readonly WatchHit[], store: WatchStore): string {
   const c = hitCounts(hits);
   return `[watch] hits: ${WATCH_SOURCES.map((s) => `${s} ${c[s]}`).join(", ")}; ${Object.keys(store.entries).length} tickers on the watchlist`;
+}
+
+/** P3-0k4 Wyckoff: today's accumulation-range rows as watchlist hits (bullish). */
+export function wyckoffHits(rows: ReadonlyArray<{ symbol: string; features: Record<string, unknown> }>): WatchHit[] {
+  return rows.filter((r) => r.features.wyk_range === "acc").map((r) => ({ symbol: r.symbol.toUpperCase(), source: "wyckoff" as const, direction: "bullish" as const }));
 }

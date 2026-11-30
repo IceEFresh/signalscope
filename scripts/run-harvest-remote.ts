@@ -30,7 +30,7 @@ import { calendarExpiry, macroCalendar } from "../src/lib/harvester/macro-calend
 import { barStoreLine, swingHistory, updateBarStore } from "../src/lib/harvester/universe/bar-store.js";
 import { barDateOf } from "../src/lib/harvester/universe/backfill.js";
 import { etParts } from "../src/lib/harvester/universe/bar-metrics.js";
-import { optionsFeatureHits, parseWatchStore, updateWatchStore, watchHits, watchKeys, watchOnlySymbols, watchRunLine, WATCH_ONLY_CAP, type WatchStore } from "../src/lib/harvester/watchlist.js";
+import { optionsFeatureHits, parseWatchStore, updateWatchStore, wyckoffHits, watchHits, watchKeys, watchOnlySymbols, watchRunLine, WATCH_ONLY_CAP, type WatchStore } from "../src/lib/harvester/watchlist.js";
 import { BENCHMARK_SYMBOL } from "../src/lib/harvester/universe/snapshot.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "fs";
 import { alignmentSeries, type Alignment } from "../src/lib/eval/aligned.js";
@@ -292,6 +292,7 @@ async function main() {
       history: storeHistories.get(s),
       alignLayers: alignLayersFor(s, prep.profiles, liveAlign),
       sectorBars: sectorBarsFor(prep.profiles[s]?.sector) ?? undefined,
+      marketBars: etfHist.get(BENCHMARK_SYMBOL) ?? undefined,
       watch: watchKeys(watch.entries[s.toUpperCase()], today),
     });
   const snapshot = await computeSnapshotRows(prep.scanSymbols, stp, undefined, { profiles: prep.profiles, rotation: sectorRotation }, liveKeys);
@@ -315,6 +316,17 @@ async function main() {
   // P3-0k4 Livermore: the failing-leaders rule across today's rows (blocks p3k4 / p3k4_brk candidates)
   const leaderBlocked = applySectorLeaders(snapshot.rows, (sym) => prep.profiles[sym]?.sector, (sec) => sectorBarsFor(sec));
   console.log(`[livermore] failing-leaders rule: ${leaderBlocked} p3k4 / breakout candidates blocked today`);
+  // P3-0k4 Wyckoff: accumulation-range rows join the watchlist (source wyckoff; shows in watch keys from the next run)
+  try {
+    const wh = wyckoffHits(snapshot.rows);
+    if (wh.length) {
+      watch = updateWatchStore(watch, wh, today);
+      writeFileSync(WATCH_FILE, JSON.stringify(watch));
+    }
+    console.log(`[watch] wyckoff: ${wh.length} accumulation-range hits`);
+  } catch (err) {
+    console.warn(`[watch] wyckoff hits failed: ${err instanceof Error ? err.message : err}`);
+  }
   const cal = calendarExpiry(macroCalendar(), new Date().toISOString().slice(0, 10));
   console.log(`[funnel] ${funnelCandidates} candidates passed the gates today`);
   (cal.warn ? console.warn : console.log)(cal.line);

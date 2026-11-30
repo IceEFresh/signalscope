@@ -21,9 +21,10 @@ import { sma } from "@/lib/harvester/universe/bar-features";
 import { htfOpensAt } from "@/lib/harvester/universe/stp";
 import type { Pivot } from "@/lib/harvester/universe/swings";
 import { barFudge, type Dir } from "./stp-sim";
+import type { WyckoffBar } from "./wyckoff";
 
 export type MoveStartType = "swing" | "uturn" | "breakout";
-export type MoveEndType = "uturn_volume" | "saturation" | "mx_break" | "structure" | "failed_breakout";
+export type MoveEndType = "uturn_volume" | "saturation" | "mx_break" | "structure" | "failed_breakout" | "distribution";
 
 export const RANGE_SESSIONS = 20;
 export const RANGE_ATR = 3;
@@ -50,21 +51,24 @@ export interface MoveOptions {
   startUturnVolume: boolean;
   /** Livermore saturation: volume > 2 × average, a high within 0.5 ATR of the move high, a close in the lower half. */
   endSaturation: boolean;
+  /** Wyckoff: a distribution range within 1 ATR of the move high, then a close below its low (shorts: accumulation). */
+  endDistribution: boolean;
 }
 
-export const MOVE_PRIMARY: MoveOptions = { rangeAtr: RANGE_ATR, breakoutFilter: true, endUturn: "volume", endMx: "arm", endStructure: true, endFailedBreakout: true, startUturnVolume: true, endSaturation: true };
+export const MOVE_PRIMARY: MoveOptions = { rangeAtr: RANGE_ATR, breakoutFilter: true, endUturn: "volume", endMx: "arm", endStructure: true, endFailedBreakout: true, startUturnVolume: true, endSaturation: true, endDistribution: true };
 
 /** Descriptive variants (§P3-0k4 items 3 and 4). */
 export const MOVE_VARIANTS: Record<string, MoveOptions> = {
   primary: MOVE_PRIMARY,
   "mX/pmX firing ends": { ...MOVE_PRIMARY, endMx: "fire" },
   "U-turn without volume": { ...MOVE_PRIMARY, endUturn: "any" },
-  "structure only": { ...MOVE_PRIMARY, endUturn: "off", endMx: "off", endFailedBreakout: false, endSaturation: false },
+  "structure only": { ...MOVE_PRIMARY, endUturn: "off", endMx: "off", endFailedBreakout: false, endSaturation: false, endDistribution: false },
   "range 2 ATR": { ...MOVE_PRIMARY, rangeAtr: 2 },
   "range 4 ATR": { ...MOVE_PRIMARY, rangeAtr: 4 },
   "breakout without Finviz": { ...MOVE_PRIMARY, breakoutFilter: false },
   "U-turn start without volume": { ...MOVE_PRIMARY, startUturnVolume: false },
   "saturation off": { ...MOVE_PRIMARY, endSaturation: false },
+  "distribution off": { ...MOVE_PRIMARY, endDistribution: false },
 };
 
 export interface MoveTrigger {
@@ -82,6 +86,8 @@ export interface MoveInputs {
   triggers: readonly MoveTrigger[];
   /** F25 or F22 (long) / F08 or F13 (short) passing on bar i. */
   breakoutScreen: (i: number, dir: Dir) => boolean;
+  /** Wyckoff: the range / accumulation / distribution at each bar (the distribution end rule); absent → rule off. */
+  wyckoff?: ReadonlyArray<WyckoffBar>;
 }
 
 export interface Move {
@@ -147,6 +153,8 @@ export function volumeVsAverage(bars: readonly DailyBar[], t: number): "above" |
 }
 
 export const SATURATION_VOLUME = 2;
+/** Wyckoff distribution end: the range's high within this many ATR of the move high. */
+export const DIST_NEAR_ATR = 1;
 export const SATURATION_NEAR_ATR = 0.5;
 
 /**
@@ -201,6 +209,7 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
   let lastEndPivot: Pivot | null = null; // last confirmed swing high (long)
   let m: Move | null = null;
   let armed: number | null = null;
+  let distLevel: number | null = null; // Wyckoff: the low of a distribution range near the move high (long)
   let lowerEnd = false; // a lower confirmed swing high inside the move (long)
   let prevEndPivotInMove: Pivot | null = null;
 
@@ -220,6 +229,7 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
     moves.push(mv);
     m = null;
     armed = null;
+    distLevel = null;
   };
 
   for (let t = 0; t < n; t++) {
@@ -245,6 +255,14 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
       const lastStart = newPivots.filter((p) => p.kind === startKind).at(-1) ?? lastStartPivot;
       if (!end && opts.endStructure && lowerEnd && lastStart && dir * (closes[t] - lastStart.price) < 0) end = "structure";
       if (!end && opts.endFailedBreakout && mv.startType === "breakout" && mv.rangeEdge != null && dir * (closes[t] - mv.rangeEdge) < 0) end = "failed_breakout";
+      if (opts.endDistribution && inp.wyckoff) {
+        // A distribution range (shorts: accumulation) ending at t−1 whose high sits within 1 ATR of the move high arms its low
+        const w = inp.wyckoff[t];
+        const opp = dir === 1 ? w?.dist : w?.acc;
+        const a = atr[t];
+        if (opp && a != null && Math.abs((dir === 1 ? opp.high : opp.low) - prevExtreme) <= DIST_NEAR_ATR * a + 1e-12) distLevel = dir === 1 ? opp.low : opp.high;
+        if (!end && distLevel != null && dir * (closes[t] - distLevel) < 0) end = "distribution";
+      }
       if (end) finish(t, end);
       else if (opts.endMx === "arm") {
         if (better(closes[t], prevExtreme)) armed = null; // a close at a new move high disarms
@@ -282,6 +300,7 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
         if (a != null && a > 0) {
           m = { dir, startType: start.type, startBar: start.bar, knownAt: t, anchor, rangeEdge: start.rangeEdge, atrStart: a, extreme, endType: null, endBar: null, size: 0, legs: 1, pauses: [], duration: 0, failed: false };
           armed = null;
+          distLevel = null;
           lowerEnd = false;
           prevEndPivotInMove = null;
         }
@@ -396,7 +415,7 @@ export function summarizeMoves(moves: readonly Move[]): MoveSummary {
   const done = moves.filter((m) => m.endBar != null);
   const ok = done.filter((m) => !m.failed);
   const startMix: Record<MoveStartType, number> = { swing: 0, uturn: 0, breakout: 0 };
-  const endMix: Record<MoveEndType, number> = { uturn_volume: 0, saturation: 0, mx_break: 0, structure: 0, failed_breakout: 0 };
+  const endMix: Record<MoveEndType, number> = { uturn_volume: 0, saturation: 0, mx_break: 0, structure: 0, failed_breakout: 0, distribution: 0 };
   const failedByStart: MoveSummary["failedByStart"] = { swing: { n: 0, failed: 0 }, uturn: { n: 0, failed: 0 }, breakout: { n: 0, failed: 0 } };
   for (const m of done) {
     startMix[m.startType]++;

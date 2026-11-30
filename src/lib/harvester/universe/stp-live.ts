@@ -37,9 +37,10 @@ import { layerStates, P3K_TYPES, type LayerSeries } from "@/lib/eval/aligned-sim
 import type { WatchKeys } from "../watchlist";
 import { maOrderAt, monthlyAndRolling20Green, opensV2, p3k3Size, passingNamedScreens, roomEarly } from "@/lib/eval/aligned-v2";
 import { GATE_MOVE_USED, moveProfile, movePosition } from "@/lib/eval/moves";
-import { confirmBreakout, datedCloses, etfVsSma20, LEADERS, LEADERS_FAILING_MIN, LEADERS_MIN_MEMBERS, LEADERS_WINDOW, RS_LONG, RS_SHORT, rs20Ok, rsVsEtf } from "@/lib/eval/livermore";
+import { sectorMoving } from "@/lib/eval/wyckoff";
+import { confirmBreakout, datedCloses, etfVsSma20, retN, LEADERS, LEADERS_FAILING_MIN, LEADERS_MIN_MEMBERS, LEADERS_WINDOW, RS_LONG, RS_SHORT, rs20Ok, rsVsEtf } from "@/lib/eval/livermore";
 import { barFudge } from "@/lib/eval/stp-sim";
-import { moveInputs, symbolMoves } from "@/lib/eval/moves-sim";
+import { moveInputs, symbolMoves, wykSignalAt } from "@/lib/eval/moves-sim";
 
 export type LiveValue = number | string | boolean | null;
 
@@ -63,6 +64,8 @@ export interface LiveContext {
   watch?: WatchKeys;
   /** P3-0k4 Livermore: the stock's sector ETF history (store + chart), for RS20 / RS60. */
   sectorBars?: readonly DailyBar[];
+  /** P3-0k4 Wyckoff: SPY's history, for "sector starting to move" (sector ETF RS20 vs SPY). */
+  marketBars?: readonly DailyBar[];
 }
 
 /** P3-0i2 keys, all logged for every row (null when not computable), so the health report sees each family. */
@@ -86,6 +89,8 @@ export const LIVE_LIVERMORE_KEYS = [
   "sector_leaders_failing",
   "p3k4_brk_candidate",
 ] as const;
+/** P3-0k4 Wyckoff keys (stock rows; log only). wyk_range = "acc" also joins the watchlist as source wyckoff. */
+export const LIVE_WYCKOFF_KEYS = ["wyk_range", "wyk_range_sessions", "wyk_spring", "wyk_upthrust", "wyk_breakout", "sector_moving"] as const;
 /** P3-0l watchlist keys (stock rows; log only). */
 export const LIVE_WATCH_KEYS = ["watch_sources", "watch_first_seen", "watch_direction", "watch_direction_source", "watch_entry_ready", "watch_size", "watch_only"] as const;
 export const LIVE_P3K_KEYS = ["align_stock", "align_industry", "align_sector", "align_market", "optimal_entry", "p3k_candidate", "p3k_size_long", "p3k_size_short"] as const;
@@ -261,6 +266,7 @@ export function liveStpKeys(bars: readonly DailyBar[], stp: StpResult | undefine
       // P3-0k4 (provisional): the move active at D (the trigger's direction, else long then short)
       for (const k of LIVE_P3K4_KEYS) out[k] = null;
       for (const k of LIVE_LIVERMORE_KEYS) out[k] = null;
+      for (const k of LIVE_WYCKOFF_KEYS) out[k] = null;
       let moveGate: boolean | null = null;
       const etf = ctx.sectorBars?.length ? datedCloses(ctx.sectorBars) : null;
       const rs20 = sb.length ? rsVsEtf(sb, st, etf, RS_SHORT) : null;
@@ -269,6 +275,23 @@ export function liveStpKeys(bars: readonly DailyBar[], stp: StpResult | undefine
       if (sb.length >= 60) {
         const inp4 = moveInputs(sb, zigzag(sb, LEVEL_SWING_K), atrOf(sb));
         const det = symbolMoves(inp4);
+        // Wyckoff: the range at D (ending D−1), its shakeouts, a sign-of-strength bar, the sector moving vs SPY
+        const w = inp4.wyckoff?.[st];
+        out.wyk_range = w?.acc ? "acc" : w?.dist ? "dist" : null;
+        out.wyk_range_sessions = w?.acc?.n ?? w?.dist?.n ?? null;
+        out.wyk_spring = w?.acc ? w.acc.shakeout : null;
+        out.wyk_upthrust = w?.dist ? w.dist.shakeout : null;
+        out.wyk_breakout = wykSignalAt(inp4, st, 1)?.all === true || wykSignalAt(inp4, st, -1)?.all === true;
+        if (etf && ctx.marketBars?.length) {
+          const spy = datedCloses(ctx.marketBars);
+          const k = etf.dates.length - 1;
+          const rsAt = (d: string) => {
+            const e = retN(etf, d, RS_SHORT);
+            const m = retN(spy, d, RS_SHORT);
+            return e == null || m == null ? null : e - m;
+          };
+          out.sector_moving = k >= 5 ? sectorMoving(rsAt(etf.dates[k]), rsAt(etf.dates[k - 5])) : null;
+        }
         // Livermore: the end type on the bar a move ends; a move ended in the last 10 sessions and not restarted
         const ended = ([1, -1] as const).map((x) => det[x].moves.find((mv) => mv.endBar === st)).find((mv) => mv != null);
         out.move_end_type = ended?.endType ?? null;

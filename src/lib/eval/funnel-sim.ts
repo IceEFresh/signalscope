@@ -67,7 +67,8 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "p3k3" | "p3k3_all" | "p3k3_base" | "p3k3_slope" | "p3k3_noroom" | "p3k3_room75" | "p3k3_build" | "p3k3_cal_iu" | "p3k4"
   | "p3k4_vol_uturn_low" | "p3k4_vol_inside_high"
   | "p3k4_exitD" | "p3k4_exitD_nosat" | "p3k4_rs20_fail" | "p3k4_leaders_blocked"
-  | "p3k4_brk" | "p3k4_brk_exitD" | "p3k4_brk_novol" | "p3k4_brk_noclear" | "p3k4_brk_noclose";
+  | "p3k4_brk" | "p3k4_brk_exitD" | "p3k4_brk_novol" | "p3k4_brk_noclear" | "p3k4_brk_noclose"
+  | "p3k4_wyk" | "p3k4_wyk_exitD";
 
 export interface SymbolInput {
   symbol: string;
@@ -194,6 +195,10 @@ export interface FunnelTrade extends Trade {
   rs20?: number | null;
   leadersFailing?: number | null;
   brkRelvol?: number | null;
+  /** P3-0k4 Wyckoff tags. */
+  wykShakeout?: boolean | null;
+  wykSectorMoving?: boolean | null;
+  wykRangeSessions?: number | null;
 }
 
 function entryFor(arm: EntryArm, bars: readonly DailyBar[], i: number, dir: Dir, entry: number, stop: number, fudge: number): EntryOutcome {
