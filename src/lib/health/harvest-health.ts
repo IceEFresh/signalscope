@@ -42,7 +42,8 @@ export function isLiveStpKey(key: string): boolean {
     // P3-0k aligned-trend keys (log only)
     /^(align_(stock|industry|sector|market)|optimal_entry|p3k_candidate|p3k_size_long|p3k_size_short)$/.test(key) ||
     // P3-0l watchlist keys (log only)
-    /^watch_(sources|first_seen|direction|direction_source|entry_ready|size|only)$/.test(key) ||
+    /^watch_(sources|first_seen|direction|direction_source|entry_ready|size|only|trigger|rr|conviction|size_layer)$/.test(key) ||
+    /^(rr_basis|vcp|vcp_contractions|brk_extension_atr)$/.test(key) ||
     // P3-0k3 aligned trend v2 keys (log only)
     /^p3k3_(candidate|size_long|size_short|ma_order)$/.test(key) ||
     // P3-0m options-ext keys on snapshot rows (log only; not the 1h opt family)

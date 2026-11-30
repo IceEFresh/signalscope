@@ -47,6 +47,13 @@ import { datedCloses, leaderSummary, retN, rsVsEtf, RS_SHORT, SectorLeaders, typ
 import { moveInputs, newMoveStatsTable, P3K4_COMPARISONS, P3K4_GATE_STEPS, p3k3SimOptionsWithMoves, p3k4ExperimentRow, p3k4Lines, p3k4SimOptions, spyMoveRows, symbolMoves, withMoves } from "@/lib/eval/moves-sim";
 import { atrSeries } from "@/lib/eval/stp-sim";
 import { calendarInsideUturn, p3k3Trigger, P3K3_CAL_RUN, gateCountsByVariant, gateTable, p3k3ExperimentRow, P3K3_COMPARISONS, P3K3_GATE_STEPS, P3K3_RUNS, P3K_GATE_STEPS, p3k3Candidates, p3k3Lines, p3k3Member, p3k3SimOptions } from "@/lib/eval/aligned-v2-sim";
+import { CHOP_BRK, chopBreakoutSetups, congressWindows, insiderWindows, sectorRsPoint, volspikeWindows, type WatchSrc, type WatchWindow } from "@/lib/eval/watch-entries";
+import { addAdmissions, breakoutSplitLines, breakoutSplitTags, newWatchStats, WATCH_COMPARISONS, watchCache, watchCandidates, watchEntryLines, watchExperimentRow, WATCH_EXITD_POPS, WATCH_POPS, WATCH_SOURCES_BACKFILLED, watchSimOptions, type WatchCtx } from "@/lib/eval/watch-sim";
+import { htfStateSeries } from "@/lib/eval/moves";
+import type { InsiderEvent } from "@/lib/harvester/form4-history";
+import type { Candidate, Population } from "@/lib/eval/funnel-sim";
+import type { P3k4Candidate } from "@/lib/eval/moves-sim";
+import type { CongressEvent } from "@/lib/harvester/house-ptr";
 import { FUDGE_VARIANTS, heldOutFrom, sweepRow, sweepSymbol, sweepTable, type SweepOutcome } from "@/lib/eval/fudge-sweep";
 
 const P3K_POPS = new Set(["p3k", "p3k_all", "p3k_noopt", "p3k_opens", "p3k_mas"]);
@@ -56,6 +63,8 @@ const addGates = (acc: GateRows | null, g: GateRows): GateRows => (acc ? acc.map
 
 
 const BARS_DIR = "scripts/output/backfill-bars";
+const FORM4_DIR = "scripts/output/backfill-form4";
+const HOUSE_EVENTS = "scripts/output/backfill-house-ptr/events.json";
 const ETF_DIR = "scripts/output/backfill-etf-bars";
 const EARNINGS_DIR = "scripts/output/backfill-earnings";
 const LOG_PATH = "scripts/backtesting-experiments.md";
@@ -130,7 +139,15 @@ async function main() {
 
   // Layer alignment by date (long direction) for SPY and every cached ETF
   const align = new Map<string, Map<string, Alignment>>([[BENCHMARK_SYMBOL, alignmentSeries(spy, barDateOf)]]);
-  if (existsSync(ETF_DIR)) for (const f of readdirSync(ETF_DIR).filter((x) => x.endsWith(".json"))) align.set(f.replace(/\.json$/, ""), alignmentSeries(load(ETF_DIR, f), barDateOf));
+  // P3-0l conviction point 1: each ETF's HTF state by date
+  const etfHtf = new Map<string, Map<string, 1 | -1 | 0 | null>>();
+  if (existsSync(ETF_DIR))
+    for (const f of readdirSync(ETF_DIR).filter((x) => x.endsWith(".json"))) {
+      const eb = load(ETF_DIR, f);
+      align.set(f.replace(/\.json$/, ""), alignmentSeries(eb, barDateOf));
+      const st = htfStateSeries(eb);
+      etfHtf.set(f.replace(/\.json$/, ""), new Map(eb.map((b, k) => [barDateOf(b) ?? "", st[k]])));
+    }
   const missingMarket = MARKET_ETFS.filter((e) => !align.has(e));
   if (missingMarket.length) console.warn(`[aligned] market ETFs missing (${missingMarket.join(", ")}): run simulate-stp once to cache them`);
   let profiles: UniverseProfiles = {};
@@ -201,6 +218,25 @@ async function main() {
     };
   };
 
+  // P3-0l watch entries: congressional events (one file), insider events per symbol
+  const congress: CongressEvent[] = existsSync(HOUSE_EVENTS) ? ((JSON.parse(readFileSync(HOUSE_EVENTS, "utf8")) as { events?: CongressEvent[] }).events ?? []) : [];
+  if (!congress.length) console.warn(`[aligned] no ${HOUSE_EVENTS}: run backfill-house-ptr for the congress watch population`);
+  if (!existsSync(FORM4_DIR)) console.warn(`[aligned] no ${FORM4_DIR}: run backfill-form4 for the insider watch population`);
+  const watchStats = newWatchStats();
+  const sectorRsFor = (sector: string | null | undefined) => {
+    const etf = sectorEtfCloses(sector);
+    return (date: string, dir: 1 | -1) => {
+      const k = etf?.index.get(date);
+      if (!etf || k == null || k < 5) return null;
+      const rs = (d: string) => {
+        const e = retN(etf, d, RS_SHORT);
+        const m = retN(spyC, d, RS_SHORT);
+        return e == null || m == null ? null : e - m;
+      };
+      return sectorRsPoint(rs(date), rs(etf.dates[k - 5]), dir);
+    };
+  };
+
   for (const [n, symbol] of symbols.entries()) {
     let bars: DailyBar[];
     try {
@@ -262,18 +298,57 @@ async function main() {
     const inputB: SymbolInput = { ...input, scanned: { ...input.scanned, setups: breakoutSetups(symbol, bars, inp4.atr, det, sessions), rollingSetups: [] } };
     const c4b = withMoves(p3k3Candidates(inputB, layers, ctx, p3kCandidates(inputB, layers, ctx, new Set(["breakout"]))), inp4, det, lv);
     for (const [d, k] of [[1, "long"], [-1, "short"]] as const) gBrk[k] = addGates(gBrk[k], gateCountsByVariant(c4b.filter((c) => c.dir === d), P3K4_BRK_GATE_STEPS));
+    // k = 1 pivots for the VCP contractions (descriptive splits on every breakout population)
+    const pivotsK1 = zigzag(bars, 1);
     // Wyckoff: sign-of-strength bars off accumulation / distribution ranges, at a fixed 0.25 size
     const inputW: SymbolInput = { ...input, scanned: { ...input.scanned, setups: wyckoffSetups(symbol, inp4, sessions), rollingSetups: [] } };
     const c4w = withMoves(p3k3Candidates(inputW, layers, ctx, p3kCandidates(inputW, layers, ctx, new Set(["wyk_sos"]))), inp4, det, lv);
     for (const [d, k] of [[1, "long"], [-1, "short"]] as const) gWyk[k] = addGates(gWyk[k], gateCountsByVariant(c4w.filter((c) => c.dir === d), P3K4_WYK_GATE_STEPS));
     for (const [p, exitD] of [["p3k4_wyk", false], ["p3k4_wyk_exitD", true]] as const) {
-      const r = simulateFunnelSymbol(input, c4w, p, "stop", ctx, p3k4WykSimOptions(exitD));
+      const r = simulateFunnelSymbol(input, c4w, p, "stop", ctx, { ...p3k4WykSimOptions(exitD), tag: (c: Candidate) => ({ ...p3k4WykSimOptions(exitD).tag(c), ...breakoutSplitTags(c as P3k4Candidate, inp4, pivotsK1) }) });
       trades.push(...r.trades);
       const c = (counts[`${p} / stop`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
       for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
     }
+    // P3-0l watch entries: windows from insider buys, congressional buys and volume spikes
+    {
+      const f4 = join(FORM4_DIR, `${symbol}.json`);
+      const insiderEv: InsiderEvent[] = existsSync(f4) ? ((JSON.parse(readFileSync(f4, "utf8")) as { events?: InsiderEvent[] }).events ?? []) : [];
+      const inSess = (w: WatchWindow) => sessions.has(barDateOf(bars[w.start]) ?? "");
+      const windows = {
+        insider: insiderWindows(bars, insiderEv).filter(inSess),
+        congress: congressWindows(bars, congress, symbol).filter(inSess),
+        volspike: volspikeWindows(volumeSpikes(bars)).filter(inSess),
+      };
+      watchStats.windows.insider += windows.insider.length;
+      watchStats.windows.congress += windows.congress.length;
+      watchStats.windows.volspike += windows.volspike.length;
+      watchStats.clusters += windows.insider.filter((w) => w.cluster).length;
+      if (windows.insider.length + windows.congress.length + windows.volspike.length) {
+        const htfE = sectorEtf ? etfHtf.get(sectorEtf) : undefined;
+        const wctx: WatchCtx = { bars, inp: inp4, det, windows, sectorHtf: (d) => htfE?.get(d) ?? null, sectorRs: sectorRsFor(prof?.sector), pivotsK1 };
+        const cache = watchCache(wctx);
+        const inputC: SymbolInput = { ...input, scanned: { ...input.scanned, setups: chopBreakoutSetups(symbol, inp4, sessions), rollingSetups: [] } };
+        const cChop = withMoves(p3k3Candidates(inputC, layers, ctx, p3kCandidates(inputC, layers, ctx, new Set([CHOP_BRK]))), inp4, det, lv);
+        const wc = watchCandidates(c3, cChop);
+        addAdmissions(watchStats, wc, cache);
+        const runs: Array<[Population, WatchSrc | "pooled", boolean]> = [
+          ...WATCH_SOURCES_BACKFILLED.flatMap((src): Array<[Population, WatchSrc, boolean]> => [[WATCH_POPS[src], src, false], [WATCH_EXITD_POPS[src], src, true]]),
+          [WATCH_POPS.pooled, "pooled", false],
+        ];
+        for (const [p, src, exitD] of runs) {
+          const r = simulateFunnelSymbol(input, wc, p, "stop", ctx, watchSimOptions(src, wctx, cache, exitD));
+          trades.push(...r.trades);
+          const c = (counts[`${p} / stop`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
+          for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
+          if (p === WATCH_POPS.pooled) watchStats.capped += r.capped;
+        }
+      }
+    }
+    // VCP / extension tags on the breakout populations (descriptive)
+    const splitTag = <O extends { tag?: (c: Candidate) => Partial<FunnelTrade> }>(o: O) => ({ ...o, tag: (c: Candidate) => ({ ...o.tag?.(c), ...breakoutSplitTags(c as P3k4Candidate, inp4, pivotsK1) }) });
     for (const p of Object.keys(P3K4_EXTRA_RUNS) as Array<keyof typeof P3K4_EXTRA_RUNS>) {
-      const r = simulateFunnelSymbol(input, p.startsWith("p3k4_brk") ? c4b : c3, p, "stop", ctx, p3k4ExtraSimOptions(p));
+      const r = simulateFunnelSymbol(input, p.startsWith("p3k4_brk") ? c4b : c3, p, "stop", ctx, p.startsWith("p3k4_brk") ? splitTag(p3k4ExtraSimOptions(p)) : p3k4ExtraSimOptions(p));
       trades.push(...r.trades);
       const c = (counts[`${p} / stop`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
       for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
@@ -337,6 +412,11 @@ async function main() {
   const rawWyk = evaluateFunnel(trades.filter((t) => WYK_POPS.has(t.population)), P3K4_WYK_COMPARISONS);
   const survWyk = applySurvivorshipCheck(rawWyk, P3K4_WYK_COMPARISONS, trades, sessionList[0], sessionList.at(-1)!);
   const resultsWyk = survWyk.results;
+  // P3-0l watch entries (provisional): verdicts on the watch populations only, the same survivorship check
+  const WATCH_EVAL_POPS = new Set<string>([...Object.values(WATCH_POPS)]);
+  const rawWatch = evaluateFunnel(trades.filter((t) => WATCH_EVAL_POPS.has(t.population)), WATCH_COMPARISONS);
+  const survWatch = applySurvivorshipCheck(rawWatch, WATCH_COMPARISONS, trades, sessionList[0], sessionList.at(-1)!);
+  const resultsWatch = survWatch.results;
   const g0 = { long: gateCountsByVariant(all.filter((c) => c.dir === 1), P3K_GATE_STEPS), short: gateCountsByVariant(all.filter((c) => c.dir === -1), P3K_GATE_STEPS) };
   const held23 = heldOutFrom(fudge23["both 11%"].map((o) => o.scanId));
   const fudgeLines = sweepTable("P3-0k3 fudge (descriptive): 11% vs 23% on entry and stop", (["both 11%", "both 23%"] as const).map((id) => sweepRow(id, fudge23[id], held23)), held23);
@@ -366,7 +446,11 @@ async function main() {
       "\n\n" + p3k4Lines(results4, trades, { long: g4.long ?? [], short: g4.short ?? [] }, moveStats, { results: resultsLv, brkGates: { long: gBrk.long ?? [], short: gBrk.short ?? [] } }, spyMoves).join("\n") +
       "\n\n" + wyckoffLines(trades, resultsWyk, { long: gWyk.long ?? [], short: gWyk.short ?? [] }, wykStats).join("\n") +
       "\n\n" + survivorshipLines("P3-0k4", [...surv4.checks, ...survLv.checks, ...survWyk.checks], sessionList[0], sessionList.at(-1)!).join("\n") +
-      "\n\n" + watchVolumeLines(trades, spikeCount, groupMetrics).join("\n"),
+      "\n\n" + breakoutSplitLines("p3k4_brk (confirmed breakouts)", trades.filter((t) => t.population === "p3k4_brk" && t.arm === "stop")).join("\n") +
+      "\n\n" + breakoutSplitLines("p3k4_wyk (sign of strength)", trades.filter((t) => t.population === "p3k4_wyk" && t.arm === "stop")).join("\n") +
+      "\n\n" + watchVolumeLines(trades, spikeCount, groupMetrics).join("\n") +
+      "\n\n" + watchEntryLines(trades, resultsWatch, watchStats).join("\n") +
+      "\n\n" + survivorshipLines("P3-0l watch", survWatch.checks, sessionList[0], sessionList.at(-1)!).join("\n"),
   );
   writeFileSync(`scripts/output/aligned-backfill-${date}-trades.csv`, alignedTradesCsv(trades));
   const md = readFileSync(LOG_PATH, "utf8");
@@ -376,7 +460,8 @@ async function main() {
     (md.endsWith("\n") ? "" : "\n") +
       alignedExperimentRow(results, { number: n0, date, commit, reportPath, trades: trades.length }) + "\n" +
       p3k3ExperimentRow(results3, { number: n0 + 1, date, commit, reportPath, trades: trades.length }) + "\n" +
-      p3k4ExperimentRow([...results4, ...resultsLv, ...resultsWyk], { number: n0 + 2, date, commit, reportPath, trades: trades.length }) + "\n",
+      p3k4ExperimentRow([...results4, ...resultsLv, ...resultsWyk], { number: n0 + 2, date, commit, reportPath, trades: trades.length }) + "\n" +
+      watchExperimentRow(resultsWatch, { number: n0 + 3, date, commit, reportPath, trades: trades.length }) + "\n",
   );
   console.log(`Report: ${reportPath}\nAppended experiment row to ${LOG_PATH}`);
 }

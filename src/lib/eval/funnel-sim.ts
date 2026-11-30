@@ -67,7 +67,9 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "p3k3" | "p3k3_all" | "p3k3_base" | "p3k3_slope" | "p3k3_noroom" | "p3k3_room75" | "p3k3_build" | "p3k3_cal_iu" | "p3k4"
   | "p3k4_exitD" | "p3k4_exitD_nosat" | "p3k4_rs20_fail" | "p3k4_leaders_blocked"
   | "p3k4_brk" | "p3k4_brk_exitD" | "p3k4_brk_novol" | "p3k4_brk_noclear" | "p3k4_brk_noclose"
-  | "p3k4_wyk" | "p3k4_wyk_exitD";
+  | "p3k4_wyk" | "p3k4_wyk_exitD"
+  | "watch_insider" | "watch_congress" | "watch_volspike" | "watch_pooled"
+  | "watch_insider_exitD" | "watch_congress_exitD" | "watch_volspike_exitD";
 
 export interface SymbolInput {
   symbol: string;
@@ -198,6 +200,35 @@ export interface FunnelTrade extends Trade {
   wykShakeout?: boolean | null;
   wykSectorMoving?: boolean | null;
   wykRangeSessions?: number | null;
+  /** P3-0l watch-entry tags. */
+  watchSource?: string;
+  watchWindow?: string;
+  /** Sessions after the signal (the signal session is 0). */
+  watchSession?: number;
+  watchReentry?: boolean;
+  watchConviction?: number;
+  watchConvSectorHtf?: boolean | null;
+  watchConvSectorRs?: boolean | null;
+  watchConvOpens?: boolean | null;
+  watchConvVolHigh?: boolean;
+  watchConvChop?: boolean;
+  watchConvSize?: number;
+  watchSizeLayer?: number;
+  rrBasis?: "usual" | "fallback";
+  watchRr?: number | null;
+  watchRr3?: boolean;
+  watchP3k3?: boolean;
+  insCluster?: boolean;
+  insOfficer?: boolean;
+  insDirector?: boolean;
+  insTenPct?: boolean;
+  congLagDays?: number | null;
+  /** Chop-breakout splits (descriptive): VCP and extension. */
+  vcp?: boolean | null;
+  vcpTight?: boolean | null;
+  vcpDryup?: boolean | null;
+  vcpContractions?: number | null;
+  brkExtensionAtr?: number | null;
 }
 
 function entryFor(arm: EntryArm, bars: readonly DailyBar[], i: number, dir: Dir, entry: number, stop: number, fudge: number): EntryOutcome {
@@ -228,12 +259,13 @@ export function funnelControl(
   eventBefore: ReadonlySet<number>,
   earnings: ReadonlySet<string> | undefined,
   mode: ControlMode = "after",
+  exclude?: (k: number) => boolean,
 ): { i: number; netR: number } | null {
   const pool: number[] = [];
   const range = controlPoolRange(c.setup.i, c.setup.type, bars.length, mode);
   for (let k = range.lo; k <= range.hi; k++) {
     if (k === c.setup.i) continue;
-    if (info[k]?.trigger === 0 && info[k].fudge != null) pool.push(k);
+    if (info[k]?.trigger === 0 && info[k].fudge != null && !exclude?.(k)) pool.push(k);
   }
   const r = rng(controlSeed(c.symbol, `${c.date}|${arm}`, CONTROL_SEED));
   for (let t = 0; t < CONTROL_TRIES && pool.length > 0; t++) {
@@ -276,8 +308,12 @@ export function simulateFunnelSymbol(
     addQty?: (c: Candidate, initialShares: number, risk: number) => ExitExtras["addQty"];
     /** P3-0k4 exit D: extra exit settings per trade (the move end and no 3R trail); null keeps exit B. */
     exit?: (c: Candidate) => Pick<ExitExtras, "moveEndAt" | "noTrail"> | null;
+    /** P3-0l: a final admission check given the trades so far (the per-window entry cap). */
+    gate?: (c: Candidate, prior: readonly FunnelTrade[]) => boolean;
+    /** P3-0l: bars the matched controls may not use (inside any watch window). */
+    controlExclude?: (k: number) => boolean;
   } = {},
-): { trades: FunnelTrade[]; counts: FunnelCounts } {
+): { trades: FunnelTrade[]; counts: FunnelCounts; /** P3-0l: triggers refused by the per-window entry cap. */ capped: number } {
   const { bars, scanned, pyramid, earnings, symbol } = input;
   const closes = bars.map((b) => b.close);
   const atr = atrSeries(bars);
@@ -286,12 +322,17 @@ export function simulateFunnelSymbol(
   const counts: FunnelCounts = { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 };
   const trades: FunnelTrade[] = [];
   let openUntil = -1;
+  let capped = 0;
   for (const c of cands) {
     if (!(opts.member ? opts.member(c) : inPopulation(c, population))) continue;
     counts.candidates++;
     const s = c.setup;
     if (s.i < openUntil) {
       counts.skippedOverlap++;
+      continue;
+    }
+    if (opts.gate && !opts.gate(c, trades)) {
+      capped++;
       continue;
     }
     const e = entryFor(arm, bars, s.i, s.dir, s.entry, s.stop, s.fudge);
@@ -315,8 +356,8 @@ export function simulateFunnelSymbol(
     const extra = { ...extra0, ...(addQty ? { addQty } : {}), ...(exitD ?? {}) };
     const x = simulateExit(bars, closes, atr, f, s.dir, e.fill, e.risk, s.stop, s.fudge, s.type, "B", baseRisk, extra);
     openUntil = x.exitIndex;
-    const control = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings);
-    const controlW = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings, "window");
+    const control = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings, "after", opts.controlExclude);
+    const controlW = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings, "window", opts.controlExclude);
     if (control == null) counts.noControl++;
     // P3-0j3 counterfactual: the same top-5 trade with the event stop rule off
     const noEvent = population === "top5" ? simulateExit(bars, closes, atr, f, s.dir, e.fill, e.risk, s.stop, s.fudge, s.type, "B", baseRisk, { ...extra, eventBefore: new Set() }).netR : null;
@@ -342,12 +383,21 @@ export function simulateFunnelSymbol(
       ...(opts.tag ? opts.tag(c) : {}),
     });
   }
-  return { trades, counts };
+  return { trades, counts, capped };
 }
 
 // ── Evaluation: the 10 pre-registered comparisons ─────────────────────────────
 
-export type Comparison = { id: string; label: string; kind: "control" | "bench" | "arm" | "paired"; sel: (t: FunnelTrade) => boolean; bench?: (t: FunnelTrade) => boolean; provisional: boolean };
+export type Comparison = {
+  id: string;
+  label: string;
+  kind: "control" | "bench" | "arm" | "paired";
+  sel: (t: FunnelTrade) => boolean;
+  bench?: (t: FunnelTrade) => boolean;
+  provisional: boolean;
+  /** Walk-forward folds that must pass (default FOLDS_REQUIRED); P3-0l conviction needs every fold. */
+  foldsRequired?: number;
+};
 
 /** P3-0k4 paired comparisons: the same trade under two exits, matched by symbol, trigger date, direction and type. */
 export const pairKey = (t: FunnelTrade) => `${t.symbol}|${t.scanId}|${t.dir}|${t.type}`;
@@ -440,9 +490,9 @@ export function evaluateFunnel(trades: readonly FunnelTrade[], comparisons: read
     } else if (!ok(heldOut, heldIds, MIN_HELDOUT_ROWS)) {
       verdict = "DROP";
       reason = `held-out net expectancy not > 0 and above ${base}`;
-    } else if (foldsPassed < FOLDS_REQUIRED) {
+    } else if (foldsPassed < (c.foldsRequired ?? FOLDS_REQUIRED)) {
       verdict = "DROP";
-      reason = `passes held out but only ${foldsPassed} of ${WALK_FORWARD_FOLDS} folds (need ${FOLDS_REQUIRED})`;
+      reason = `passes held out but only ${foldsPassed} of ${WALK_FORWARD_FOLDS} folds (need ${c.foldsRequired ?? FOLDS_REQUIRED})`;
     } else {
       verdict = "KEEP";
       reason = `passes held out and ${foldsPassed} of ${WALK_FORWARD_FOLDS} folds` + (c.provisional ? "; PROVISIONAL until confirmed on ≥ 6 months of live data" : "");

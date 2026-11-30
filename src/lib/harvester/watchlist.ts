@@ -148,6 +148,8 @@ export interface WatchKeys {
   watch_direction: WatchDirection | null;
   /** P3-0l2: a live hit carries a direction. False = only directionless sources (social, Polymarket): the trigger sets it. */
   directional?: boolean;
+  /** P3-0l watch entries: the latest hit's session (the live window's session 0). */
+  watch_last_hit?: string | null;
 }
 
 /**
@@ -156,7 +158,7 @@ export interface WatchKeys {
  */
 export function watchKeys(entry: WatchEntry | undefined, today: string): WatchKeys {
   const live = Object.entries(entry?.sources ?? {}).filter(([, h]) => h && withinWatch(h.last, today)) as Array<[WatchSource, WatchSourceHit]>;
-  if (!entry || !live.length) return { watch_sources: null, watch_first_seen: null, watch_direction: null, directional: false };
+  if (!entry || !live.length) return { watch_sources: null, watch_first_seen: null, watch_direction: null, directional: false, watch_last_hit: null };
   const directional = live.filter(([, h]) => h.direction != null);
   const latest = directional.reduce<string | null>((m, [, h]) => (m == null || h.last > m ? h.last : m), null);
   const dirs = new Set(directional.filter(([, h]) => h.last === latest).map(([, h]) => h.direction));
@@ -165,6 +167,7 @@ export function watchKeys(entry: WatchEntry | undefined, today: string): WatchKe
     watch_first_seen: entry.firstSeen,
     watch_direction: dirs.size === 1 ? [...dirs][0]! : null,
     directional: directional.length > 0,
+    watch_last_hit: live.reduce<string | null>((m, [, h]) => (m == null || h.last > m ? h.last : m), null),
   };
 }
 

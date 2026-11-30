@@ -41,6 +41,11 @@ import { sectorMoving } from "@/lib/eval/wyckoff";
 import { confirmBreakout, datedCloses, etfVsSma20, retN, LEADERS, LEADERS_FAILING_MIN, LEADERS_MIN_MEMBERS, LEADERS_WINDOW, RS_LONG, RS_SHORT, rs20Ok, rsVsEtf } from "@/lib/eval/livermore";
 import { barFudge } from "@/lib/eval/stp-sim";
 import { moveInputs, symbolMoves, wykSignalAt } from "@/lib/eval/moves-sim";
+import type { SymbolMoves } from "@/lib/eval/moves-sim";
+import type { MoveInputs } from "@/lib/eval/moves";
+import { chopBreakoutAt, CHOP_BRK, convictionAt, convictionSize, rrOk, sectorRsPoint, usualMoveRR, vcpAt } from "@/lib/eval/watch-entries";
+import { WATCH_SESSIONS } from "../watchlist";
+import { barDateOf } from "./backfill";
 
 export type LiveValue = number | string | boolean | null;
 
@@ -92,7 +97,10 @@ export const LIVE_LIVERMORE_KEYS = [
 /** P3-0k4 Wyckoff keys (stock rows; log only). wyk_range = "acc" also joins the watchlist as source wyckoff. */
 export const LIVE_WYCKOFF_KEYS = ["wyk_range", "wyk_range_sessions", "wyk_spring", "wyk_upthrust", "wyk_breakout", "sector_moving"] as const;
 /** P3-0l watchlist keys (stock rows; log only). */
-export const LIVE_WATCH_KEYS = ["watch_sources", "watch_first_seen", "watch_direction", "watch_direction_source", "watch_entry_ready", "watch_size", "watch_only"] as const;
+export const LIVE_WATCH_KEYS = [
+  "watch_sources", "watch_first_seen", "watch_direction", "watch_direction_source", "watch_entry_ready", "watch_size", "watch_only",
+  "watch_trigger", "watch_rr", "rr_basis", "watch_conviction", "watch_size_layer", "vcp", "vcp_contractions", "brk_extension_atr",
+] as const;
 export const LIVE_P3K_KEYS = ["align_stock", "align_industry", "align_sector", "align_market", "optimal_entry", "p3k_candidate", "p3k_size_long", "p3k_size_short"] as const;
 export const LIVE_FUNNEL_KEYS = [
   "funnel_pass", "gate_finviz", "gate_earnings5", "gate_rr", "event_half", "event_today_inhours", "rr", "rr_level", "open_air", "funnel_rank", "countertrend", "next_event", "next_event_days",
@@ -245,6 +253,9 @@ export function liveStpKeys(bars: readonly DailyBar[], stp: StpResult | undefine
         out.finviz_base === true && alignmentAt(sb, sbCloses, st, p.d).state === "aligned" && ctx.earnings5 !== true && rr.rr != null && rr.rr >= RR_MIN && opt.optimal;
     }
 
+    // The move inputs and detector, shared with the P3-0l watch entries below
+    let watchInp: MoveInputs | null = null;
+    let watchDet: SymbolMoves | null = null;
     // P3-0k3 aligned trend v2 (provisional): candidate, size per direction, and the MA order
     {
       const indAt = (d: 1 | -1) => {
@@ -268,6 +279,8 @@ export function liveStpKeys(bars: readonly DailyBar[], stp: StpResult | undefine
       for (const k of LIVE_LIVERMORE_KEYS) out[k] = null;
       for (const k of LIVE_WYCKOFF_KEYS) out[k] = null;
       let moveGate: boolean | null = null;
+      watchInp = null;
+      watchDet = null;
       const etf = ctx.sectorBars?.length ? datedCloses(ctx.sectorBars) : null;
       const rs20 = sb.length ? rsVsEtf(sb, st, etf, RS_SHORT) : null;
       out.rs20_sector = rs20;
@@ -275,6 +288,8 @@ export function liveStpKeys(bars: readonly DailyBar[], stp: StpResult | undefine
       if (sb.length >= 60) {
         const inp4 = moveInputs(sb, zigzag(sb, LEVEL_SWING_K), atrOf(sb));
         const det = symbolMoves(inp4);
+        watchInp = inp4;
+        watchDet = det;
         // Wyckoff: the range at D (ending D−1), its shakeouts, a sign-of-strength bar, the sector moving vs SPY
         const w = inp4.wyckoff?.[st];
         out.wyk_range = w?.acc ? "acc" : w?.dist ? "dist" : null;
@@ -349,41 +364,81 @@ export function liveStpKeys(bars: readonly DailyBar[], stp: StpResult | undefine
       }
     }
 
-    // P3-0l watchlist: entry readiness needs only an entry trigger (rolling inside / U-turn, mech1, mech2) in
-    // the watch direction with R/R ≥ 3; no Finviz, alignment or opens gate. Size: the P3-0k layer
-    // rule for that direction (the align_* keys above log the layer states).
+    // P3-0l watch entries (Chris 2026-11-29, provisional): rolling inside / U-turn (v2055), calendar mech1 /
+    // mech2, or a confirmed chop breakout in the watch direction; R/R ≥ 3 from the usual move (fallback 3R to the
+    // 60-session high); no earnings ≤ 5; no alignment, opens, screen, move or chop gates. watch_size: the
+    // conviction tier (0–1 → 0.25, 2–3 → 0.5, 4–5 → 1.0; the sim's verdicts use a fixed 0.25 start);
+    // watch_size_layer: the P3-0k layer rule. The per-window entry cap and re-entry are sim-only.
     const w = ctx.watch;
     out.watch_sources = w?.watch_sources ?? null;
     out.watch_first_seen = w?.watch_first_seen ?? null;
     out.watch_direction = w?.watch_direction ?? null;
     out.watch_direction_source = w?.watch_direction ? "source" : null;
-    out.watch_entry_ready = null;
-    out.watch_size = null;
+    for (const k of ["watch_entry_ready", "watch_size", "watch_trigger", "watch_rr", "rr_basis", "watch_conviction", "watch_size_layer", "vcp", "vcp_contractions", "brk_extension_atr"] as const) out[k] = null;
+    const inpW = watchInp as MoveInputs | null;
+    const detW = watchDet as SymbolMoves | null;
+    if (inpW?.wyckoff) {
+      // Descriptive VCP at D (the range ending D − 1) and, on a chop-breakout bar, its extension
+      const range = inpW.wyckoff[st]?.range ?? null;
+      const v = vcpAt(sb, inpW.atr, st, range, zigzag(sb, 1));
+      out.vcp = v?.vcp ?? null;
+      out.vcp_contractions = v?.contractions ?? null;
+      const cb = chopBreakoutAt(inpW, st, 1) ?? chopBreakoutAt(inpW, st, -1);
+      out.brk_extension_atr = cb?.all ? cb.extensionAtr : null;
+    }
+    const watchEntry = (wd: 1 | -1) => {
+      const fudge = inpW ? barFudge(inpW.atr[st]) : null;
+      if (inpW && fudge != null && chopBreakoutAt(inpW, st, wd)?.all)
+        return { type: CHOP_BRK, entry: wd === 1 ? sb[st].high + fudge : sb[st].low - fudge, stop: wd === 1 ? sb[st].low - fudge : sb[st].high + fudge };
+      if (calMech && calMech.d === wd) return { type: trig!.triggerType as string, entry: calMech.entry, stop: calMech.stop };
+      if (rol && rol.d === wd) return { type: r!.triggerType as string, entry: rol.entry, stop: rol.stop };
+      return null;
+    };
+    const judge = (wd: 1 | -1) => {
+      const e = watchEntry(wd);
+      if (!e || !inpW || !detW) return { ready: false, e: null };
+      const u = usualMoveRR(inpW, detW, st, wd, e.entry, e.stop);
+      out.watch_trigger = e.type;
+      out.watch_rr = u.rr;
+      out.rr_basis = u.basis;
+      const hitAt = w?.watch_last_hit ? sb.findIndex((b) => (barDateOf(b) ?? "") >= w.watch_last_hit!) : -1;
+      const sectorH = ctx.sectorBars?.length ? htfStateSeries(ctx.sectorBars).at(-1) ?? null : null;
+      let sRs: boolean | null = null;
+      if (ctx.sectorBars?.length && ctx.marketBars?.length) {
+        const etfC = datedCloses(ctx.sectorBars);
+        const spyC = datedCloses(ctx.marketBars);
+        const k = etfC.dates.length - 1;
+        const rsAt = (d: string) => {
+          const a = retN(etfC, d, RS_SHORT);
+          const m = retN(spyC, d, RS_SHORT);
+          return a == null || m == null ? null : a - m;
+        };
+        sRs = k >= 5 ? sectorRsPoint(rsAt(etfC.dates[k]), rsAt(etfC.dates[k - 5]), wd) : null;
+      }
+      const cv = convictionAt({ bars: sb, atr: inpW.atr, d: st, dir: wd, windowStart: hitAt >= 0 ? hitAt : st - WATCH_SESSIONS, chop: e.type === CHOP_BRK, sectorHtf: sectorH, sectorRs: sRs });
+      out.watch_conviction = cv.score;
+      out.watch_size = convictionSize(cv.score, out.event_half === true);
+      out.watch_size_layer = sizeFor(wd);
+      return { ready: rrOk(u) && ctx.earnings5 !== true, e };
+    };
     if (w?.watch_sources && !w.directional) {
-      // P3-0l2 (Chris): only directionless sources (social, Polymarket) → any STP trigger with R/R ≥ 3
-      // counts, and its direction becomes the watch direction (flagged watch_direction_source = trigger)
-      const t = entryTrig;
+      // P3-0l2 (Chris): only directionless sources (social, Polymarket): an entry in either direction counts,
+      // and its direction becomes the watch direction (flagged watch_direction_source = trigger)
       out.watch_entry_ready = false;
-      if (t && sb.length) {
-        const rr = riskReward(sb, sbCloses, st, t.d, t.entry, t.stop, atrOf(sb)[st], zigzag(sb, LEVEL_SWING_K));
-        if (rr.rr != null && rr.rr >= RR_MIN) {
+      for (const wd of [1, -1] as const) {
+        if (!watchEntry(wd)) continue;
+        const j = judge(wd);
+        if (j.ready) {
           out.watch_entry_ready = true;
-          out.watch_direction = t.d === 1 ? "bullish" : "bearish";
+          out.watch_direction = wd === 1 ? "bullish" : "bearish";
           out.watch_direction_source = "trigger";
-          out.watch_size = sizeFor(t.d);
-        }
+        } else for (const k of ["watch_size", "watch_conviction", "watch_size_layer"] as const) out[k] = null; // no direction yet
+        break;
       }
     } else if (w?.watch_sources && w.watch_direction) {
       const wd: 1 | -1 = w.watch_direction === "bullish" ? 1 : -1;
-      out.watch_size = sizeFor(wd);
-      const calW = calMech && calMech.d === wd ? calMech : null;
-      const rolW = rol && rol.d === wd ? rol : null;
-      const t = calW ?? rolW;
-      out.watch_entry_ready = false;
-      if (t && sb.length) {
-        const rr = riskReward(sb, sbCloses, st, wd, t.entry, t.stop, atrOf(sb)[st], zigzag(sb, LEVEL_SWING_K));
-        out.watch_entry_ready = rr.rr != null && rr.rr >= RR_MIN;
-      }
+      out.watch_size_layer = sizeFor(wd);
+      out.watch_entry_ready = judge(wd).ready;
     }
   }
   return out;
