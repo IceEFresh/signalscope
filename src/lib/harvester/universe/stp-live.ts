@@ -36,7 +36,9 @@ import { alignmentAt, marketAlignment, optimalEntry, p3kSize, type Alignment } f
 import { layerStates, P3K_TYPES, type LayerSeries } from "@/lib/eval/aligned-sim";
 import type { WatchKeys } from "../watchlist";
 import { maOrderAt, monthlyAndRolling20Green, opensV2, p3k3Size, passingNamedScreens, roomEarly } from "@/lib/eval/aligned-v2";
-import { moveProfile, movePosition } from "@/lib/eval/moves";
+import { GATE_MOVE_USED, moveProfile, movePosition } from "@/lib/eval/moves";
+import { confirmBreakout, datedCloses, etfVsSma20, LEADERS, LEADERS_FAILING_MIN, LEADERS_MIN_MEMBERS, LEADERS_WINDOW, RS_LONG, RS_SHORT, rs20Ok, rsVsEtf } from "@/lib/eval/livermore";
+import { barFudge } from "@/lib/eval/stp-sim";
 import { moveInputs, symbolMoves } from "@/lib/eval/moves-sim";
 
 export type LiveValue = number | string | boolean | null;
@@ -59,6 +61,8 @@ export interface LiveContext {
   alignLayers?: LayerSeries;
   /** P3-0l: the ticker's watchlist keys (all null when not watched). */
   watch?: WatchKeys;
+  /** P3-0k4 Livermore: the stock's sector ETF history (store + chart), for RS20 / RS60. */
+  sectorBars?: readonly DailyBar[];
 }
 
 /** P3-0i2 keys, all logged for every row (null when not computable), so the health report sees each family. */
@@ -69,6 +73,19 @@ export const LIVE_STP_KEY_PREFIXES = ["stp_htf_opens_rolling", "stp_trigger_roll
 export const LIVE_P3K3_KEYS = ["p3k3_candidate", "p3k3_size_long", "p3k3_size_short", "p3k3_ma_order"] as const;
 /** P3-0k4 move keys (stock rows; log only, provisional). */
 export const LIVE_P3K4_KEYS = ["move_active", "move_start_type", "move_pauses", "move_used", "move_profile_median_atr", "p3k4_candidate"] as const;
+/**
+ * P3-0k4 Livermore keys (stock rows; log only). sector_leaders_failing is set by applySectorLeaders
+ * after every row is built (it needs the whole sector); rs60_sector and move_failed_recent_* feed it.
+ */
+export const LIVE_LIVERMORE_KEYS = [
+  "rs20_sector",
+  "rs60_sector",
+  "move_end_type",
+  "move_failed_recent_long",
+  "move_failed_recent_short",
+  "sector_leaders_failing",
+  "p3k4_brk_candidate",
+] as const;
 /** P3-0l watchlist keys (stock rows; log only). */
 export const LIVE_WATCH_KEYS = ["watch_sources", "watch_first_seen", "watch_direction", "watch_direction_source", "watch_entry_ready", "watch_size", "watch_only"] as const;
 export const LIVE_P3K_KEYS = ["align_stock", "align_industry", "align_sector", "align_market", "optimal_entry", "p3k_candidate", "p3k_size_long", "p3k_size_short"] as const;
@@ -243,10 +260,40 @@ export function liveStpKeys(bars: readonly DailyBar[], stp: StpResult | undefine
       const p3 = entryTrig;
       // P3-0k4 (provisional): the move active at D (the trigger's direction, else long then short)
       for (const k of LIVE_P3K4_KEYS) out[k] = null;
+      for (const k of LIVE_LIVERMORE_KEYS) out[k] = null;
       let moveGate: boolean | null = null;
+      const etf = ctx.sectorBars?.length ? datedCloses(ctx.sectorBars) : null;
+      const rs20 = sb.length ? rsVsEtf(sb, st, etf, RS_SHORT) : null;
+      out.rs20_sector = rs20;
+      out.rs60_sector = sb.length ? rsVsEtf(sb, st, etf, RS_LONG) : null;
       if (sb.length >= 60) {
         const inp4 = moveInputs(sb, zigzag(sb, LEVEL_SWING_K), atrOf(sb));
         const det = symbolMoves(inp4);
+        // Livermore: the end type on the bar a move ends; a move ended in the last 10 sessions and not restarted
+        const ended = ([1, -1] as const).map((x) => det[x].moves.find((mv) => mv.endBar === st)).find((mv) => mv != null);
+        out.move_end_type = ended?.endType ?? null;
+        const failedRecent = (x: 1 | -1) => {
+          const last = det[x].moves.filter((mv) => mv.endBar != null && mv.endBar <= st).at(-1);
+          return last != null && st - last.endBar! < LEADERS_WINDOW && det[x].activeAt[st] == null;
+        };
+        out.move_failed_recent_long = failedRecent(1);
+        out.move_failed_recent_short = failedRecent(-1);
+        // Confirmed breakout today (p3k4_brk), before the cross-sectional leaders block
+        for (const x of [1, -1] as const) {
+          const mv = det[x].activeAt[st];
+          if (!mv || mv.startType !== "breakout" || mv.knownAt !== st || mv.startBar !== st) continue;
+          const cf = confirmBreakout(sb, inp4.atr, st, x);
+          const fudge = barFudge(inp4.atr[st]);
+          if (fudge == null) continue;
+          const entry = x === 1 ? sb[st].high + fudge : sb[st].low - fudge;
+          const stop = x === 1 ? sb[st].low - fudge : sb[st].high + fudge;
+          const rrB = riskReward(sb, sbCloses, st, x, entry, stop, inp4.atr[st], inp4.pivots);
+          const pos = movePosition(inp4, det[x], st, x, entry, "breakout");
+          out.p3k4_brk_candidate =
+            cf.all && maOrderAt(sbCloses, st, x).pass && opensV2(sb, st, x) && ctx.earnings5 !== true && rrB.rr != null && rrB.rr >= RR_MIN &&
+            rs20Ok(rs20, x) && pos.moveUsed != null && pos.moveUsed <= GATE_MOVE_USED + 1e-12;
+          break;
+        }
         const dirs: Array<1 | -1> = p3 ? [p3.d] : [1, -1];
         const d = dirs.find((x) => det[x].activeAt[st] != null) ?? dirs[0];
         const m = det[d].activeAt[st];
@@ -258,7 +305,7 @@ export function liveStpKeys(bars: readonly DailyBar[], stp: StpResult | undefine
           const pos = movePosition(inp4, det[p3.d], st, p3.d, p3.entry, calMech ? (trig!.triggerType as string) : r?.triggerType ?? "");
           out.move_pauses = pos.pausesSoFar;
           out.move_used = pos.moveUsed;
-          moveGate = pos.pass && pos.volumeOk; // volume amendment: U-turn above average, inside below
+          moveGate = pos.pass && pos.volumeOk && rs20Ok(rs20, p3.d); // volume amendment; Livermore RS20 (leaders: applySectorLeaders)
         }
       }
       if (p3 && sb.length) {
@@ -326,4 +373,46 @@ export function applyFunnelRanks(rows: ReadonlyArray<{ symbol: string; features:
   c.sort((a, b) => (b.features.rr as number) - (a.features.rr as number) || num(a.features.swing_k2_rally_used) - num(b.features.swing_k2_rally_used) || a.symbol.localeCompare(b.symbol));
   c.forEach((r, k) => (r.features.funnel_rank = k + 1));
   return c.length;
+}
+
+/**
+ * P3-0k4 Livermore, live: the failing-leaders rule across today's rows. Per sector (≥ 8 rows with
+ * rs60_sector), the 5 highest RS60 (longs) whose last long move ended in the last 10 sessions and
+ * hasn't restarted are counted; with ≥ 3 and the sector ETF above its sma20, the sector's
+ * p3k4_candidate / p3k4_brk_candidate longs become false. Shorts mirrored. Writes
+ * sector_leaders_failing (the count for the row's long side; null when neutral). Returns rows blocked.
+ */
+export function applySectorLeaders(
+  rows: ReadonlyArray<{ symbol: string; sessionDate: string; features: Record<string, unknown> }>,
+  sectorOf: (symbol: string) => string | null | undefined,
+  sectorEtfBars: (sector: string) => readonly DailyBar[] | null | undefined,
+): number {
+  const bySector = new Map<string, typeof rows[number][]>();
+  for (const r of rows) {
+    const sec = sectorOf(r.symbol);
+    if (sec) (bySector.get(sec) ?? bySector.set(sec, []).get(sec)!).push(r);
+  }
+  let blocked = 0;
+  for (const [sector, members] of bySector) {
+    const withData = members.filter((r) => typeof r.features.rs60_sector === "number");
+    if (withData.length < LEADERS_MIN_MEMBERS) continue;
+    const etfBars = sectorEtfBars(sector);
+    for (const dir of [1, -1] as const) {
+      const ranked = [...withData].sort((a, b) => dir * ((b.features.rs60_sector as number) - (a.features.rs60_sector as number)) || a.symbol.localeCompare(b.symbol));
+      const key = dir === 1 ? "move_failed_recent_long" : "move_failed_recent_short";
+      const failing = ranked.slice(0, LEADERS).filter((r) => r.features[key] === true).length;
+      const date = members[0].sessionDate;
+      const etf = etfBars?.length ? etfVsSma20(datedCloses(etfBars), date) : null;
+      const block = failing >= LEADERS_FAILING_MIN && etf === dir;
+      for (const r of members) {
+        if (dir === 1) r.features.sector_leaders_failing = failing;
+        if (!block) continue;
+        const brkDir = r.features.p3k4_brk_candidate === true;
+        if (r.features.p3k4_candidate === true || brkDir) blocked++;
+        if (r.features.p3k4_candidate === true) r.features.p3k4_candidate = false;
+        if (brkDir) r.features.p3k4_brk_candidate = false;
+      }
+    }
+  }
+  return blocked;
 }

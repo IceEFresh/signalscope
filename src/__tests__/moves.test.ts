@@ -206,7 +206,9 @@ describe("position and gate", () => {
     const bars2 = inp.bars.map((b, k) => (k > 95 ? { ...b, close: 50, low: 40, high: 60, volume: 9e6 } : b));
     const trig2 = [...inp.triggers, trig(97, "brutn", -1)];
     const det2 = detectMoves({ ...inp, bars: bars2, triggers: trig2 }, 1, { ...MOVE_PRIMARY, endMx: "off", endStructure: false });
-    expect(movePosition({ ...inp, bars: bars2 }, det2, 95, 1, 101, "inside")).toEqual(at);
+    // endBar is the exit-D lookup (known after the fact, never a gate input); every gate input is unchanged
+    const strip = ({ endBar: _e, ...rest }: ReturnType<typeof movePosition>) => (void _e, rest);
+    expect(strip(movePosition({ ...inp, bars: bars2 }, det2, 95, 1, 101, "inside"))).toEqual(strip(at));
   });
 });
 

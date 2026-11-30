@@ -16,7 +16,7 @@ import {
   type P3k4Candidate,
 } from "@/lib/eval/moves-sim";
 import { MOVE_VARIANTS, type Move } from "@/lib/eval/moves";
-import { LIVE_P3K4_KEYS, liveStpKeys } from "@/lib/harvester/universe/stp-live";
+import { LIVE_LIVERMORE_KEYS, LIVE_P3K4_KEYS, liveStpKeys } from "@/lib/harvester/universe/stp-live";
 import { isLiveStpKey } from "@/lib/health/harvest-health";
 
 /** A deterministic trending random walk with pullbacks (seeded LCG), weekday dates. */
@@ -75,14 +75,18 @@ describe("U-turn triggers over the whole history", () => {
 describe("p3k4 membership and comparisons", () => {
   const v2 = { ma: true, opens: true, screens: true, base: true, earnings: true, rr: true, optimal: true, room: false, room75: false, slope: false };
   const cand = (move: Partial<P3k4Candidate["move"]>, gates = v2) =>
-    ({ v2: gates, move: { active: true, startType: "uturn", pausesSoFar: 1, moveUsed: 0.3, profile: null, pass: true, passNoVolume: true, volumeOk: true, ...move } }) as unknown as P3k4Candidate;
+    ({ v2: gates, rs20: null, leaders: { count: null, block: false, neutral: true }, endBarNoSat: null, dir: 1, move: { active: true, startType: "uturn", pausesSoFar: 1, moveUsed: 0.3, profile: null, pass: true, passNoVolume: true, volumeOk: true, ...move } }) as unknown as P3k4Candidate;
 
   it("the P3-0k3 gates with the move gate in place of the room gate", () => {
     expect(p3k4Member(cand({}))).toBe(true); // room gate failed, move gate passed
     expect(p3k4Member(cand({ pass: false }))).toBe(false);
     expect(p3k4Member(cand({}, { ...v2, screens: false }))).toBe(false);
     expect(p3k4Member(cand({ volumeOk: false }))).toBe(false); // volume amendment
-    expect(P3K4_GATE_STEPS.map(([s]) => s).slice(-5)).toEqual([
+    // Livermore: RS20 below 0 (long) or a failing-leaders block fails; no data is neutral
+    expect(p3k4Member({ ...cand({}), rs20: -0.01 } as P3k4Candidate)).toBe(false);
+    expect(p3k4Member({ ...cand({}), rs20: 0 } as P3k4Candidate)).toBe(true);
+    expect(p3k4Member({ ...cand({}), leaders: { count: 3, block: true, neutral: false } } as P3k4Candidate)).toBe(false);
+    expect(P3K4_GATE_STEPS.map(([s]) => s).slice(-7, -2)).toEqual([
       "an active move at D",
       "a move profile (≥ 3 completed moves)",
       "pauses so far 1 or 2",
@@ -128,7 +132,7 @@ describe("live keys", () => {
   it("move keys are written on stock rows and registered as log-only", () => {
     const bars = walk(300);
     const keys = liveStpKeys(bars, undefined, { assetClass: "stock", events: [] }) as Record<string, unknown>;
-    for (const k of LIVE_P3K4_KEYS) {
+    for (const k of [...LIVE_P3K4_KEYS, ...LIVE_LIVERMORE_KEYS]) {
       expect(k in keys, k).toBe(true);
       expect(isLiveStpKey(k), k).toBe(true);
     }

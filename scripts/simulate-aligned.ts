@@ -40,6 +40,8 @@ import { extrasFor } from "@/lib/eval/funnel-sim";
 import { eventBeforeIndices } from "@/lib/harvester/macro-calendar";
 import { applySurvivorshipCheck, survivorshipLines } from "@/lib/eval/survivorship";
 import { MOVE_VARIANTS } from "@/lib/eval/moves";
+import { breakoutSetups, P3K4_BRK_GATE_STEPS, P3K4_EXTRA_RUNS, P3K4_LIVERMORE_COMPARISONS, p3k4ExtraSimOptions } from "@/lib/eval/moves-sim";
+import { datedCloses, leaderSummary, rsVsEtf, RS_SHORT, SectorLeaders, type DatedCloses, type LeaderMember } from "@/lib/eval/livermore";
 import { moveInputs, newMoveStatsTable, P3K4_COMPARISONS, P3K4_GATE_STEPS, p3k3SimOptionsWithMoves, p3k4ExperimentRow, p3k4Lines, p3k4SimOptions, p3k4VolumeSimOptions, symbolMoves, withMoves } from "@/lib/eval/moves-sim";
 import { atrSeries } from "@/lib/eval/stp-sim";
 import { calendarInsideUturn, p3k3Trigger, P3K3_CAL_RUN, gateCountsByVariant, gateTable, p3k3ExperimentRow, P3K3_COMPARISONS, P3K3_GATE_STEPS, P3K3_RUNS, P3K_GATE_STEPS, p3k3Candidates, p3k3Lines, p3k3Member, p3k3SimOptions } from "@/lib/eval/aligned-v2-sim";
@@ -152,6 +154,31 @@ async function main() {
   const g4: { long: GateRows | null; short: GateRows | null } = { long: null, short: null };
   const moveStats = newMoveStatsTable();
   const fudge23: Record<string, SweepOutcome[]> = { "both 11%": [], "both 23%": [] };
+  // P3-0k4 Livermore, pass 1: every symbol's moves and RS60 vs its sector ETF, for the failing-leaders rule
+  const etfCloses = new Map<string, DatedCloses>();
+  for (const etf of new Set(Object.values(SECTOR_ETFS))) {
+    const f = join(ETF_DIR, `${etf}.json`);
+    if (existsSync(f)) etfCloses.set(etf, datedCloses(load(ETF_DIR, `${etf}.json`)));
+  }
+  const sectorEtfCloses = (sector: string | null | undefined) => (sector ? etfCloses.get(SECTOR_ETFS[sector] ?? "") ?? null : null);
+  const leaderMembers: LeaderMember[] = [];
+  for (const symbol of symbols) {
+    const sector = profiles[symbol]?.sector;
+    if (!sector) continue;
+    let bars: DailyBar[];
+    try {
+      bars = load(BARS_DIR, `${symbol}.json`);
+    } catch {
+      continue;
+    }
+    if (bars.length < 60) continue;
+    const det1 = symbolMoves(moveInputs(bars, zigzag(bars, LEVEL_SWING_K), atrSeries(bars)));
+    leaderMembers.push(leaderSummary(symbol, sector, bars, { 1: det1[1].moves, [-1]: det1[-1].moves } as never, sectorEtfCloses(sector), sessions));
+  }
+  const sectorLeaders = new SectorLeaders(leaderMembers, allSessions, sectorEtfCloses);
+  console.log(`[aligned] Livermore pass 1: ${leaderMembers.length} symbols with a sector, ${etfCloses.size} sector ETFs`);
+  const gBrk: { long: GateRows | null; short: GateRows | null } = { long: null, short: null };
+
   for (const [n, symbol] of symbols.entries()) {
     let bars: DailyBar[];
     try {
@@ -198,12 +225,26 @@ async function main() {
     // P3-0k4: moves over the whole history (primary rules) and each descriptive variant
     const inp4 = moveInputs(bars, input.pivots, atrSeries(bars));
     const det = symbolMoves(inp4);
+    let detNoSat = det;
     for (const [name, opts] of Object.entries(MOVE_VARIANTS)) {
       const dv = name === "primary" ? det : symbolMoves(inp4, opts);
+      if (name === "saturation off") detNoSat = dv;
       moveStats[name].long.add(dv[1].moves);
       moveStats[name].short.add(dv[-1].moves);
     }
-    const c3 = withMoves(c3base, inp4, det);
+    const etfC = sectorEtfCloses(prof?.sector);
+    const lv = { rs20: (i: number) => rsVsEtf(bars, i, etfC, RS_SHORT), leaders: (d: string, dir: 1 | -1) => sectorLeaders.at(prof?.sector, d, dir), detNoSat };
+    const c3 = withMoves(c3base, inp4, det, lv);
+    // Livermore: confirmed breakouts from the detector's breakout starts, as STP-style setups
+    const inputB: SymbolInput = { ...input, scanned: { ...input.scanned, setups: breakoutSetups(symbol, bars, inp4.atr, det, sessions), rollingSetups: [] } };
+    const c4b = withMoves(p3k3Candidates(inputB, layers, ctx, p3kCandidates(inputB, layers, ctx, new Set(["breakout"]))), inp4, det, lv);
+    for (const [d, k] of [[1, "long"], [-1, "short"]] as const) gBrk[k] = addGates(gBrk[k], gateCountsByVariant(c4b.filter((c) => c.dir === d), P3K4_BRK_GATE_STEPS));
+    for (const p of Object.keys(P3K4_EXTRA_RUNS) as Array<keyof typeof P3K4_EXTRA_RUNS>) {
+      const r = simulateFunnelSymbol(input, p.startsWith("p3k4_brk") ? c4b : c3, p, "stop", ctx, p3k4ExtraSimOptions(p));
+      trades.push(...r.trades);
+      const c = (counts[`${p} / stop`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
+      for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
+    }
     // descriptive comparison: the dropped calendar inside / U-turn triggers under the same gates
     const cIU = p3k3Candidates(input, layers, ctx, undefined, calendarInsideUturn);
     {
@@ -260,6 +301,11 @@ async function main() {
   const raw4 = evaluateFunnel(trades.filter((t) => P3K4_POPS.has(t.population)), P3K4_COMPARISONS);
   const surv4 = applySurvivorshipCheck(raw4, P3K4_COMPARISONS, trades, sessionList[0], sessionList.at(-1)!);
   const results4 = surv4.results;
+  // Livermore additions (provisional), the same survivorship check
+  const LV_POPS = new Set<string>([...P3K4_POPS, "p3k4_exitD", "p3k4_brk"]);
+  const rawLv = evaluateFunnel(trades.filter((t) => LV_POPS.has(t.population)), P3K4_LIVERMORE_COMPARISONS);
+  const survLv = applySurvivorshipCheck(rawLv, P3K4_LIVERMORE_COMPARISONS, trades, sessionList[0], sessionList.at(-1)!);
+  const resultsLv = survLv.results;
   const g0 = { long: gateCountsByVariant(all.filter((c) => c.dir === 1), P3K_GATE_STEPS), short: gateCountsByVariant(all.filter((c) => c.dir === -1), P3K_GATE_STEPS) };
   const held23 = heldOutFrom(fudge23["both 11%"].map((o) => o.scanId));
   const fudgeLines = sweepTable("P3-0k3 fudge (descriptive): 11% vs 23% on entry and stop", (["both 11%", "both 23%"] as const).map((id) => sweepRow(id, fudge23[id], held23)), held23);
@@ -269,7 +315,7 @@ async function main() {
       results.map((r) => `${r.id} ${r.verdict}`).join(", "),
   );
   console.log(`P3-0k3 aligned v2 (provisional): ${results3.map((r) => `${r.id} ${r.verdict}`).join(", ")}`);
-  console.log(`P3-0k4 moves (provisional): ${results4.map((r) => `${r.id} ${r.verdict}`).join(", ")}`);
+  console.log(`P3-0k4 moves (provisional): ${[...results4, ...resultsLv].map((r) => `${r.id} ${r.verdict}`).join(", ")}`);
   if (dryRun) return;
 
   const date = now.toISOString().slice(0, 10);
@@ -286,8 +332,8 @@ async function main() {
       "\n\n" + historyCoverageLines(sessionList[0], events).join("\n") +
       "\n\n" + p3k3Lines(results3, trades, { long: g3.long ?? [], short: g3.short ?? [] }, { fudge23: fudgeLines, roomNoProfile }).join("\n") +
       "\n\n" + survivorshipLines("P3-0k3", surv3.checks, sessionList[0], sessionList.at(-1)!).join("\n") +
-      "\n\n" + p3k4Lines(results4, trades, { long: g4.long ?? [], short: g4.short ?? [] }, moveStats).join("\n") +
-      "\n\n" + survivorshipLines("P3-0k4", surv4.checks, sessionList[0], sessionList.at(-1)!).join("\n") +
+      "\n\n" + p3k4Lines(results4, trades, { long: g4.long ?? [], short: g4.short ?? [] }, moveStats, { results: resultsLv, brkGates: { long: gBrk.long ?? [], short: gBrk.short ?? [] } }).join("\n") +
+      "\n\n" + survivorshipLines("P3-0k4", [...surv4.checks, ...survLv.checks], sessionList[0], sessionList.at(-1)!).join("\n") +
       "\n\n" + watchVolumeLines(trades, spikeCount, groupMetrics).join("\n"),
   );
   writeFileSync(`scripts/output/aligned-backfill-${date}-trades.csv`, alignedTradesCsv(trades));
@@ -298,7 +344,7 @@ async function main() {
     (md.endsWith("\n") ? "" : "\n") +
       alignedExperimentRow(results, { number: n0, date, commit, reportPath, trades: trades.length }) + "\n" +
       p3k3ExperimentRow(results3, { number: n0 + 1, date, commit, reportPath, trades: trades.length }) + "\n" +
-      p3k4ExperimentRow(results4, { number: n0 + 2, date, commit, reportPath, trades: trades.length }) + "\n",
+      p3k4ExperimentRow([...results4, ...resultsLv], { number: n0 + 2, date, commit, reportPath, trades: trades.length }) + "\n",
   );
   console.log(`Report: ${reportPath}\nAppended experiment row to ${LOG_PATH}`);
 }

@@ -56,7 +56,9 @@ export function isLiveStpKey(key: string): boolean {
     // P3-0q ApeWisdom keys (log only)
     /^aw_(mentions|mentions_24h_ago|rank|spike|wsb_mentions)$/.test(key) ||
     // P3-0k4 move keys (log only, provisional)
-    /^(move_active|move_start_type|move_pauses|move_used|move_profile_median_atr|p3k4_candidate)$/.test(key)
+    /^(move_active|move_start_type|move_pauses|move_used|move_profile_median_atr|p3k4_candidate)$/.test(key) ||
+    // P3-0k4 Livermore keys (log only, provisional)
+    /^(rs20_sector|rs60_sector|move_end_type|move_failed_recent_long|move_failed_recent_short|sector_leaders_failing|p3k4_brk_candidate)$/.test(key)
   );
 }
 

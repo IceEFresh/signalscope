@@ -808,6 +808,25 @@ Same KEEP rule.
 
 **Live keys (log-only):** `rs20_sector`, `sector_leaders_failing` (count of 5), `p3k4_brk_candidate`, `move_end_type` (on the bar a move ends).
 
+**As built (22r PR):** readings where the spec left a choice. No cutoff moved.
+- **Exit D** (`ExitExtras.moveEndAt` / `noTrail`): exit B with the 3R trail switched off. The trade exits at the open of the bar after the detector's end bar. A move still open at the end of the data has no end, so the trade holds to the stop or the 60-session cap. The move's end bar rides on the candidate only for this exit and is never a gate input.
+- **Paired comparison** (`kind: "paired"`): trades are matched by symbol, trigger date, direction and type. KEEP needs at least the held-out minimum of pairs, a held-out paired mean > 0, and a positive mean in all 3 folds, each with at least the fold minimum of pairs.
+- **Saturation:** "close in the lower half" means strictly below the bar's midpoint. "A high within 0.5 ATR of the move high" is measured against the move high before the bar, so a new high also qualifies. It's checked right after the U-turn-on-volume end.
+- **Failing leaders:**
+  - RS60 and RS20 are each the stock's n-session return minus the sector ETF's, over the same dates.
+  - Leaders are ranked by RS60 at D among members with data on D (≥ 8).
+  - A leader is "failing" when one of its long moves ended within the 10 sessions ending at D and the next long move wasn't known to have started by D.
+  - The long block needs the sector ETF's close strictly above its sma20 (shorts: strictly below). Without ETF data there's no block.
+- **Confirmed breakouts:**
+  - candidates are the detector's breakout starts (start bar = known bar), turned into STP-style setups (entry high + fudge, stop low − fudge), with the P3-0k3 size rule;
+  - clearance compares the close with the prior 20 sessions' high;
+  - "top 25%" means (close − low) ÷ (high − low) ≥ 0.75;
+  - `move_used` comes from the breakout's own move.
+- **Live:**
+  - each stock row logs `rs20_sector`, `rs60_sector`, `move_end_type`, `move_failed_recent_long` / `_short` and `p3k4_brk_candidate`;
+  - `applySectorLeaders` then runs over the day's rows, writes `sector_leaders_failing` (long side) and turns `p3k4_candidate` / `p3k4_brk_candidate` off in a blocked sector;
+  - `p3k4_candidate` also needs RS20.
+
 **Amendment, Wyckoff accumulation and distribution (Chris, 2026-11-26, before any P3-0k4 run).** Chris: "I won't buy accumulation but I would start a position on a breakout 1/4 size, especially if the sector was starting to move." Accumulation marks early candidates and distribution marks the end of a trend. Thresholds are the reviewer's defaults, fixed here. Bars ≤ D only; volume average = the 20 sessions before the bar.
 
 - **Trading range at D:** the longest N in 20–60 sessions ending at D−1 whose max high − min low ≤ 4 × ATR14(D). No N qualifies → no range.

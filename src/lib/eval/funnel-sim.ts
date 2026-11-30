@@ -65,7 +65,9 @@ import {
 /** P3-0j3: top5_noair is the descriptive ranking with open_air candidates left out. P3-0k populations start with "p3k". */
 export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3k" | "p3k_all" | "p3k_noopt" | "p3k_opens" | "p3k_mas" | "watch_volume" | "watch_volume_any"
   | "p3k3" | "p3k3_all" | "p3k3_base" | "p3k3_slope" | "p3k3_noroom" | "p3k3_room75" | "p3k3_build" | "p3k3_cal_iu" | "p3k4"
-  | "p3k4_vol_uturn_low" | "p3k4_vol_inside_high";
+  | "p3k4_vol_uturn_low" | "p3k4_vol_inside_high"
+  | "p3k4_exitD" | "p3k4_exitD_nosat" | "p3k4_rs20_fail" | "p3k4_leaders_blocked"
+  | "p3k4_brk" | "p3k4_brk_exitD" | "p3k4_brk_novol" | "p3k4_brk_noclear" | "p3k4_brk_noclose";
 
 export interface SymbolInput {
   symbol: string;
@@ -188,6 +190,10 @@ export interface FunnelTrade extends Trade {
   movePauses?: number | null;
   moveUsed?: number | null;
   moveProfile?: boolean;
+  /** P3-0k4 Livermore tags. */
+  rs20?: number | null;
+  leadersFailing?: number | null;
+  brkRelvol?: number | null;
 }
 
 function entryFor(arm: EntryArm, bars: readonly DailyBar[], i: number, dir: Dir, entry: number, stop: number, fudge: number): EntryOutcome {
@@ -264,6 +270,8 @@ export function simulateFunnelSymbol(
     tag?: (c: Candidate) => Partial<FunnelTrade>;
     /** P3-0k3: a per-trade add-quantity rule (the "build to layer size" variant), given the initial shares and the R unit. */
     addQty?: (c: Candidate, initialShares: number, risk: number) => ExitExtras["addQty"];
+    /** P3-0k4 exit D: extra exit settings per trade (the move end and no 3R trail); null keeps exit B. */
+    exit?: (c: Candidate) => Pick<ExitExtras, "moveEndAt" | "noTrail"> | null;
   } = {},
 ): { trades: FunnelTrade[]; counts: FunnelCounts } {
   const { bars, scanned, pyramid, earnings, symbol } = input;
@@ -299,7 +307,8 @@ export function simulateFunnelSymbol(
     const f = s.i + 1;
     const { extra: extra0, e: earnSession } = extrasFor(f, dates, eventBefore, earnings);
     const addQty = opts.addQty?.(c, initialShares(baseRisk, e.risk), e.risk);
-    const extra = addQty ? { ...extra0, addQty } : extra0;
+    const exitD = opts.exit?.(c) ?? null;
+    const extra = { ...extra0, ...(addQty ? { addQty } : {}), ...(exitD ?? {}) };
     const x = simulateExit(bars, closes, atr, f, s.dir, e.fill, e.risk, s.stop, s.fudge, s.type, "B", baseRisk, extra);
     openUntil = x.exitIndex;
     const control = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings);
@@ -334,7 +343,25 @@ export function simulateFunnelSymbol(
 
 // ── Evaluation: the 10 pre-registered comparisons ─────────────────────────────
 
-export type Comparison = { id: string; label: string; kind: "control" | "bench" | "arm"; sel: (t: FunnelTrade) => boolean; bench?: (t: FunnelTrade) => boolean; provisional: boolean };
+export type Comparison = { id: string; label: string; kind: "control" | "bench" | "arm" | "paired"; sel: (t: FunnelTrade) => boolean; bench?: (t: FunnelTrade) => boolean; provisional: boolean };
+
+/** P3-0k4 paired comparisons: the same trade under two exits, matched by symbol, trigger date, direction and type. */
+export const pairKey = (t: FunnelTrade) => `${t.symbol}|${t.scanId}|${t.dir}|${t.type}`;
+
+/**
+ * Paired mean difference (sel − bench net R) over the trades in `ids`; null with no pairs.
+ * KEEP needs it > 0 held out (≥ the minimum pairs) and in every walk-forward fold.
+ */
+export function pairedMean(sel: readonly FunnelTrade[], bench: readonly FunnelTrade[], ids?: ReadonlySet<string>): { pairs: number; mean: number | null } {
+  const b = new Map(bench.map((t) => [pairKey(t), t]));
+  const diffs: number[] = [];
+  for (const t of sel) {
+    if (ids && !ids.has(t.scanId)) continue;
+    const o = b.get(pairKey(t));
+    if (o) diffs.push(t.netR - o.netR);
+  }
+  return { pairs: diffs.length, mean: diffs.length ? diffs.reduce((x, y) => x + y, 0) / diffs.length : null };
+}
 
 const side = (d: Dir) => (d === 1 ? "long" : "short");
 
@@ -389,6 +416,7 @@ export function evaluateFunnel(trades: readonly FunnelTrade[], comparisons: read
   return comparisons.map((c) => {
     const sel = trades.filter(c.sel);
     const bench = c.bench ? trades.filter(c.bench) : null;
+    if (c.kind === "paired") return evaluatePaired(c, sel, bench ?? [], heldIds, foldIds);
     const within = (xs: readonly FunnelTrade[], ids: ReadonlySet<string>) => xs.filter((t) => ids.has(t.scanId));
     const ok = (m: GroupMetrics, ids: ReadonlySet<string>, min: number) => {
       if (m.trades < min || m.expectancy == null || m.expectancy <= 0) return false;
@@ -426,4 +454,31 @@ export function evaluateFunnel(trades: readonly FunnelTrade[], comparisons: read
       benchHeldOut: bench ? groupMetrics(within(bench, heldIds)) : null,
     };
   });
+}
+
+function evaluatePaired(c: Comparison, sel: readonly FunnelTrade[], bench: readonly FunnelTrade[], heldIds: ReadonlySet<string>, foldIds: ReadonlyArray<ReadonlySet<string>>): ComparisonResult {
+  const within = (xs: readonly FunnelTrade[], ids: ReadonlySet<string>) => xs.filter((t) => ids.has(t.scanId));
+  const held = pairedMean(sel, bench, heldIds);
+  const folds = foldIds.map((ids) => pairedMean(sel, bench, ids));
+  const foldsPassed = folds.filter((f) => f.pairs >= MIN_FOLD_ROWS && f.mean != null && f.mean > 0).length;
+  const f3 = (v: number | null) => (v == null ? "n/a" : v.toFixed(3));
+  let verdict: SimVerdict;
+  let reason: string;
+  if (held.pairs < MIN_HELDOUT_ROWS) {
+    verdict = "INSUFFICIENT";
+    reason = `${held.pairs} held-out pairs (need ${MIN_HELDOUT_ROWS})`;
+  } else if (!(held.mean != null && held.mean > 0)) {
+    verdict = "DROP";
+    reason = `held-out paired mean ${f3(held.mean)} R not > 0`;
+  } else if (foldsPassed < WALK_FORWARD_FOLDS) {
+    verdict = "DROP";
+    reason = `held-out paired mean ${f3(held.mean)} R, but positive in only ${foldsPassed} of ${WALK_FORWARD_FOLDS} folds (need every fold)`;
+  } else {
+    verdict = "KEEP";
+    reason = `held-out paired mean ${f3(held.mean)} R over ${held.pairs} pairs and positive in every fold` + (c.provisional ? "; PROVISIONAL until confirmed on ≥ 6 months of live data" : "");
+  }
+  return {
+    id: c.id, group: c.label, kind: c.kind, provisional: c.provisional, primary: true, all: groupMetrics(sel), heldOut: groupMetrics(within(sel, heldIds)),
+    folds: foldIds.map((ids) => groupMetrics(within(sel, ids))), foldsPassed, verdict, reason, benchHeldOut: groupMetrics(within(bench, heldIds)),
+  };
 }
