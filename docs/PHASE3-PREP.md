@@ -989,6 +989,20 @@ Each row logs `watch_sources` (the list), `watch_first_seen`, and `watch_directi
   - one entry plus one re-entry per window;
   - an EGOP trigger never sets `watch_entry_ready`.
 
+**Amendment, conviction, R/R from usual moves, and breakouts from chop (Chris, 2026-11-29).** Chris: "We should be looking at sectors and higher time frame opens to build conviction as some of these may be early. Double volume & 20 day high screens as well. We still want to add R/R based on 'usual' moves. Ideally we find an entry breaking out of chop." Point values and tiers are the reviewer's defaults, fixed here.
+- **Fifth watch trigger, a chop breakout:** a close outside a trading range (the Wyckoff definition: 20–60 sessions, ≤ 4 ATR) in the watch direction, passing the confirmed-breakout filters (volume ≥ 1.5 × average, ≥ 0.25 ATR beyond the edge, close in the top or bottom 25% of the bar). Entry = high + fudge, stop = low − fudge. This is the preferred trigger; `watch_trigger` logs which trigger fired.
+- **R/R from usual moves** (replaces the fixed 3R check for watch entries): reward = the stock's median completed-move size × ATR14(D) − (entry − move low), where the move low is the low of the active move or, with none, the trading range low (or the 20-session low). R/R = reward ÷ (entry − stop) ≥ 3. With no move profile (< 3 completed moves), fall back to 3R to the nearest 60-session high (shorts: low), counted as `rr_basis = fallback`.
+- **Conviction score at the trigger** (0–5, one point each, direction-matched):
+  1. the sector ETF's HTF state agrees (P3-0k4 HTF rule on the ETF);
+  2. the sector ETF's RS20 vs SPY > 0 and rising over 5 sessions;
+  3. the stock's weekly **and** monthly opens agree (rolling 5 and 20 count as the fallback);
+  4. Double Volume (F28) or a 20-day high (F25/F22; shorts F08/F13) on any session of the window up to D;
+  5. the trigger is a chop breakout.
+- **Size by conviction:** 0–1 → 0.25, 2–3 → 0.5, 4–5 → 1.0 of the $200 base, × 0.5 for an out-of-hours event, floored at 0.25, then the normal adds. Results are in R, so size only changes dollars. The fixed-0.25 version is reported beside it.
+- **Pre-registered (provisional):** `watch:conviction-hi-vs-lo`: watch entries with a score ≥ 3 vs ≤ 2, pooled over the insider, congress and volume-spike sources, in R per trade. KEEP needs the high group ahead held out and in each fold. Plus `watch:chopbreak-vs-other`: chop-breakout entries vs the four STP triggers within watch windows.
+- **Descriptive:** each conviction point alone (with vs without); entries by `rr_basis`; R/R computed from usual moves vs 3R (how many trades each admits).
+- **Tests:** each conviction point; tier boundaries 1/2 and 3/4; the chop-breakout filters; usual-move R/R with an active move, with a range only, and the fallback; shorts mirrored.
+
 
 ## P3-0k3: aligned trend v2, with looser stock criteria and more sizing inputs (Chris, 2026-11-25)
 
