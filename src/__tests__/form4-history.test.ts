@@ -248,4 +248,15 @@ describe("buildForm4", () => {
     expect(bySymbol.get("EMPTY")!.events).toEqual([]);
     expect(coverage).toMatchObject({ symbols: 6, withFilings: 3, noCik: 1, failed: 1, buys: 3 });
   });
+
+  it("onSymbol fires once per symbol in order (failures and no-CIK with null), with a running count, so a long run saves as it goes", async () => {
+    const p = parseForm4(xml("form4-purchase-P.xml"))!;
+    const fetchParsed = vi.fn(async (cik: string) => {
+      if (cik === "BAD") throw new Error("edgar 500");
+      return [{ filing: filing("4", "acc", "2026-11-18T22:00:00.000Z"), doc: p }];
+    });
+    const seen: Array<[string, boolean, number]> = [];
+    await buildForm4(["A", "BAD", "NOCIK", "B"], (s) => ({ A: "1", BAD: "BAD", B: "2" })[s], SESSIONS, fetchParsed, () => {}, (sym, entry, done) => seen.push([sym, entry != null, done]));
+    expect(seen).toEqual([["A", true, 1], ["BAD", false, 2], ["NOCIK", false, 3], ["B", true, 4]]);
+  });
 });
