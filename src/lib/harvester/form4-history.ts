@@ -385,14 +385,18 @@ export async function buildForm4(
   sessions: readonly string[],
   fetchParsed: (cik: string, stats: Form4FetchStats) => Promise<ParsedFiling[]>,
   onError: (symbol: string, err: unknown) => void = () => {},
+  /** Called after each symbol (written or failed), so a long backfill can save as it goes and report progress. */
+  onSymbol?: (symbol: string, entry: { cik: string; events: InsiderEvent[] } | null, done: number, coverage: Form4Coverage) => void,
 ): Promise<{ bySymbol: Map<string, { cik: string; events: InsiderEvent[] }>; coverage: Form4Coverage }> {
   const bySymbol = new Map<string, { cik: string; events: InsiderEvent[] }>();
   const coverage: Form4Coverage = { symbols: symbols.length, withFilings: 0, noCik: 0, failed: 0, filings: 0, xmlFetched: 0, xmlFailed: 0, buys: 0 };
   const perCik = new Map<string, InsiderEvent[] | null>();
+  let done = 0;
   for (const sym of symbols) {
     const cik = cikOf(sym);
     if (!cik) {
       coverage.noCik++;
+      onSymbol?.(sym, null, ++done, coverage);
       continue;
     }
     if (!perCik.has(cik)) {
@@ -410,11 +414,13 @@ export async function buildForm4(
     const events = perCik.get(cik);
     if (events == null) {
       coverage.failed++;
+      onSymbol?.(sym, null, ++done, coverage);
       continue;
     }
     bySymbol.set(sym, { cik, events });
     if (events.length) coverage.withFilings++;
     coverage.buys += events.filter((e) => e.code === "P").length;
+    onSymbol?.(sym, { cik, events }, ++done, coverage);
   }
   return { bySymbol, coverage };
 }

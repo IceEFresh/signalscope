@@ -7,7 +7,9 @@
  * the ins_* keys for any session. Raw submissions JSON and Form 4 XML are cached (gzipped) in
  * scripts/output/edgar-form4/, which the live harvest shares, so reruns are free; --refresh
  * refetches each issuer's main submissions JSON for new filings. Needs SEC_USER_AGENT.
- * ≤ 8 requests/s with the shared retry.
+ * ≤ 8 requests/s with the shared retry. Prints progress every 25 symbols and writes each symbol's file as it
+ * finishes; a rerun skips symbols already built for the same window (--refresh or --symbols rebuild).
+ * 5 years over the full universe is a long run (many hours): the XML cache makes a restart cheap.
  *
  *   docker compose --profile harvest run --rm -v "$PWD/scripts/output:/app/scripts/output" \
  *     harvester npx tsx scripts/backfill-form4.ts [--years 2] [--refresh] [--symbols A,B]
@@ -46,12 +48,22 @@ async function main() {
   const first = backfillSessions(spy, etParts(new Date(now.getTime() - years * 365 * DAY)).date, etParts(now).date)[0];
   const from = new Date(Date.parse(`${first}T12:00:00Z`) - 45 * DAY).toISOString().slice(0, 10);
   const only = arg("--symbols")?.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
-  const symbols =
+  const all =
     only ??
     readdirSync(BARS_DIR)
       .filter((f) => f.endsWith(".json") && f !== `${BENCHMARK_SYMBOL}.json`)
       .map((f) => f.replace(/\.json$/, ""))
       .sort();
+  // Resume: a symbol whose output file was already built for this window is skipped (--refresh rebuilds all)
+  const builtFor = (sym: string) => {
+    try {
+      return (JSON.parse(readFileSync(join(OUT_DIR, `${sym}.json`), "utf8")) as { from?: string }).from ?? null;
+    } catch {
+      return null;
+    }
+  };
+  const symbols = refresh || only ? all : all.filter((s) => builtFor(s) !== from);
+  if (symbols.length < all.length) console.log(`[form4] resuming: ${all.length - symbols.length} of ${all.length} symbols already built for ${from}, skipped`);
 
   const client = new EdgarEarningsClient(edgarGetter(userAgent));
   const cache = fsForm4Cache();
@@ -62,7 +74,13 @@ async function main() {
   console.log(`[form4] ${symbols.length} symbols, ${tickerMap.size} SEC tickers, filings from ${from} (backfill from ${first})`);
 
   let errors = 0;
-  const { bySymbol, coverage } = await buildForm4(
+  const t0 = Date.now();
+  const write = (symbol: string, cik: string, events: unknown) =>
+    writeFileSync(
+      join(OUT_DIR, `${symbol}.json`),
+      JSON.stringify({ symbol, cik, source: "SEC EDGAR Form 4 (non-derivative)", timing: "acceptance session", from, builtAt: now.toISOString(), events }),
+    );
+  const { coverage } = await buildForm4(
     symbols,
     (s) => tickerMap.get(normTicker(s)),
     allSessions,
@@ -70,13 +88,16 @@ async function main() {
     (sym, err) => {
       if (errors++ < 5) console.warn(`[form4] ${sym}: ${err instanceof Error ? err.message : err}`);
     },
+    // Written as each symbol finishes, so a stopped run keeps its work; progress every 25 symbols
+    (sym, entry, done, cov) => {
+      if (entry) write(sym, entry.cik, entry.events);
+      if (done % 25 === 0 || done === symbols.length) {
+        const min = (Date.now() - t0) / 60_000;
+        const eta = done < symbols.length && done > 0 ? ` · ~${((min / done) * (symbols.length - done)).toFixed(0)} min left` : "";
+        console.log(`[form4] ${done}/${symbols.length} symbols · ${cov.filings} filings · ${cov.xmlFetched} XML fetched, ${cov.xmlFailed} failed · ${client.requests} requests · ${min.toFixed(1)} min${eta}`);
+      }
+    },
   );
-  for (const [symbol, { cik, events }] of bySymbol) {
-    writeFileSync(
-      join(OUT_DIR, `${symbol}.json`),
-      JSON.stringify({ symbol, cik, source: "SEC EDGAR Form 4 (non-derivative)", timing: "acceptance session", from, builtAt: now.toISOString(), events }),
-    );
-  }
   console.log(`${form4CoverageLine(coverage)}. ${client.requests} EDGAR requests.`);
 }
 
