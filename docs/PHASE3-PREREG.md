@@ -428,5 +428,25 @@ Both were defined after reading the 5-year report, so they're tested **only on d
 - KEEP: paired mean > 0 in the whole forward window, in both halves, and separately for longs and shorts.
 - The variant may also be run once on the frozen 5-year backfill. That run is descriptive only and can't produce a KEEP.
 
+## Research protocol after the 5-year run (Chris, 2026-11-30)
+
+Three data sets with three jobs. A rule is never confirmed on the data it was found on.
+1. **Exploration: the 5-year backfill (2021-12 to 2026-11).** It's already been seen. Any variant may be tried, but each one gets a row in `scripts/backtesting-experiments.md` before its result is read, failures included. The count of tries is reported alongside any promotion.
+2. **Vault: the locked backfill from 2016-12-01 to 2021-11-30** (item 23b). No report, chart or summary of it is opened except in a vault run, and a vault run prints only the candidates named in its `--candidates` file.
+   - Each candidate gets one vault run and isn't retried.
+   - A candidate that fails is dead on this data. It can only come back as a new written hypothesis tested forward.
+3. **Forward:** the live harvest from 2026-12-01, as F1 and F2.
+
+**Promotion bar from exploration to the vault** (all must hold, in R, after costs):
+- at least 300 trades;
+- net expectancy > 0;
+- above its after-trigger matched control by ≥ 0.15R;
+- positive and above control in both halves of 2021-12 to 2026-11, and in the newest 30%;
+- no single year contributes more than half the total R.
+
+**Vault KEEP:** at least 200 trades, net expectancy > 0 and above control, in both halves of the vault. Because of survivorship, a vault KEEP goes forward as a paper test (pre-registered like F1). It never goes straight to Phase 4.
+
+**Candidate budget:** at most 3 candidates in the vault per calendar quarter, and the forward-test slots in use at once are capped at 4 (F1 and F2 count).
+
 ## When to run
 Once there are about 6 weeks of post-1-0 scans with 7-day returns (`docs/PHASE3-PREP.md`). Earlier runs will mostly return INSUFFICIENT, but they're still logged.
