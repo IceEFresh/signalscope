@@ -86,13 +86,14 @@ export function e2Lines(
   stats: E2Stats,
   gates: E2Gates,
   spy: Record<E2Detector, readonly SpyMoveRow[] | undefined>,
-  meta: { date: string; commit: string; from: string; to: string; symbols: number; cuts: E1Cuts },
+  meta: { date: string; commit: string; from: string; to: string; symbols: number; cuts: E1Cuts; universe?: string },
 ): string[] {
   const months = windowMonths(meta.from, meta.to);
   const pick = (d: E2Detector, b: E2Base, dir?: 1 | -1) => trades.filter((t) => t.population === e2Pop(d, b) && t.arm === "stop" && (dir == null || t.dir === dir));
   const out: string[] = [
     `# Exploration E2: move detector variants (${meta.date}, ${meta.commit})`,
     "",
+    ...(meta.universe ? [meta.universe, ""] : []),
     `Exploration on the 5-year backfill (PHASE3-PREREG "Research protocol"; docs/WORKFLOW.md 23d). Triggers ${meta.from} to ${meta.to}, ${meta.symbols} symbols. The ${E2_TRIES} tries (${E2_VARIANTS.length} variants × ${E2_BASES.length} bases) were logged in scripts/backtesting-experiments.md before this run. Count of tries: ${E2_TRIES}. Primary is the reference, not a try.`,
     "",
     ...E2_DETECTOR_NAMES.map((d) => `- **${d}:** ${DETECTOR_DESC[d]}.`),

@@ -1704,3 +1704,22 @@ Spec: docs/WORKFLOW.md 23d (Chris, 2026-11-30). Exploration on the 5-year backfi
   - the pauses-so-far and move-used breakdowns.
 - **Proof of no change:** on the 2-year sample, the default run's trades CSV is byte-identical to the 23c head. The `primary` rows of the E2 report reproduce the main run's P3-0k4 profile and gate counts.
 
+## 23e: research universe and base screen (as built)
+
+Spec: docs/WORKFLOW.md 23e and PHASE3-PREREG "Research universe" (Chris, 2026-12-01). Research datasets only. The live harvest universe (PR 1-0), `stp-live` keys and `finviz_base` are unchanged.
+- **Base screen:** `finviz-screens.ts` has a `ScreenBase` config:
+  - `LIVE_SCREEN_BASE` (> 2M, > $1.50, no price floor) is the default for `screensOn` and `moveInputs`, so live callers are untouched.
+  - `RESEARCH_SCREEN_BASE` is close ≥ $5, 63-session average volume ≥ 1M (D excluded) and ATR14 ≥ $1.50, all inclusive. Every `src/lib/eval` caller uses it through `researchScreensOn`, and `simulate-aligned` passes it to `moveInputs`. Every named screen requires the base, so this reaches `v2.screens`, the funnel gate and the detector's breakout filter.
+- **Symbol list:** `scripts/research-universe.ts` (`--years 5`, or `--from` / `--to` for the vault) does the following:
+  - reads the Nasdaq Trader directory, keeping NYSE / Nasdaq / NYSE American common stock. `parseNasdaqTraded` already drops ETFs, warrants, units, rights, preferreds, notes and test issues; `researchDirectory` also drops funds and the other venues;
+  - fetches charts it doesn't have into `<root>/directory-bars/`;
+  - keeps the symbols that pass the base screen on ≥ 1 session in the window, and copies the passing charts it lacked into `<root>/backfill-bars/`. The other backfill scripts then cover them as usual. It's additive: no cached file is removed;
+  - writes `<root>/research-universe.json`: the symbols, the PR 1-0 members (`oldUniverse`, when the DB is reachable), counts before and after, and the survivorship note. No DB snapshot rows are written for the added symbols.
+- **simulate-aligned:** runs the symbols in `research-universe.json` that have bars. Without the file it runs the cached old universe and says so on the report's first line, as do the E1 and E2 reports. It logs the runtime and the peak RSS and heap.
+- **Trade columns** appended to both trades CSVs:
+  - `in_old_universe`: null when the old list is unknown; true for every trade on an old-universe run.
+  - `atr_ge_1`: ATR14 at D ≥ $1.00, from 23a's `atr_entry`.
+  - `simulate-stp` (P3-0i) leaves `in_old_universe` blank.
+- **Effect on the 2-year large-cap sample (no research file, so only the screen changes):** 1,142 → 1,144 trades, p3k 63 → 64 and p3k_mas 20 → 21. Every other population is the same.
+- **NAS:** `scripts/nas/run-23e.sh` builds the 5-year and the vault research universes and backfills their sources. It then runs a 5-year `--dry-run` for the runtime and peak-memory line. Batching waits for that number (the spec: batch only if the heap won't fit in 6 GB).
+

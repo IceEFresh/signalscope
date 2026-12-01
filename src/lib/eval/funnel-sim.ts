@@ -14,7 +14,7 @@ import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { barDateOf } from "@/lib/harvester/universe/backfill";
 import { pyramidLayers, type PyramidInputs } from "@/lib/harvester/universe/pyramid";
 import { swingEntry, type Pivot } from "@/lib/harvester/universe/swings";
-import { screensOn } from "@/lib/harvester/universe/finviz-screens";
+import { researchScreensOn } from "@/lib/harvester/universe/finviz-screens";
 import { eventBeforeIndices, outOfHoursWithin, type MacroEvent } from "@/lib/harvester/macro-calendar";
 import { timeSplit, walkForwardFolds, FOLDS_REQUIRED, MIN_FOLD_ROWS, MIN_HELDOUT_ROWS, WALK_FORWARD_FOLDS } from "./rules";
 import {
@@ -124,7 +124,7 @@ export function symbolCandidates(input: SymbolInput, ctx: FunnelContext): Candid
     const rr = riskReward(bars, closes, s.i, s.dir, s.entry, s.stop, atr[s.i], pivots);
     const marketLong = pyramidLayers(pyramid, s.date, 1).market;
     const earnings5 = earningsWithin(s.date, earnings, ctx.sessions, undefined, input.earningsFrom);
-    const gates = funnelGates({ dir: s.dir, finvizBase: screensOn(bars, s.i, atr).base, earnings5, rr: rr.rr, marketLong });
+    const gates = funnelGates({ dir: s.dir, finvizBase: researchScreensOn(bars, s.i, atr).base, earnings5, rr: rr.rr, marketLong });
     const risk = s.dir * (s.entry - s.stop);
     const rallyUsed = risk > 0 ? swingEntry(bars, s.i, s.entry, risk, s.dir, LEVEL_SWING_K, pivots).rallyUsed : null;
     const a = atr[s.i];

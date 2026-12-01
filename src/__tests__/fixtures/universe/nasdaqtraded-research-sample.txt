@@ -1,0 +1,14 @@
+Nasdaq Traded|Symbol|Security Name|Listing Exchange|Market Category|ETF|Round Lot Size|Test Issue|Financial Status|CQS Symbol|NASDAQ Symbol|NextShares
+Y|AAPL|Apple Inc. - Common Stock|Q|Q|N|100|N|N||AAPL|N
+Y|BRK.B|Berkshire Hathaway Inc. New Common Stock|N| |N|100|N||BRK.B|BRK.B|N
+Y|IMO|Imperial Oil Limited Common Stock|A| |N|100|N||IMO|IMO|N
+Y|CBOEX|Sample Company Common Stock|Z| |N|100|N||CBOEX|CBOEX|N
+Y|ARCX|Sample Arca Common Stock|P| |N|100|N||ARCX|ARCX|N
+Y|GOF|Guggenheim Strategic Opportunities Fund Common Shares of Beneficial Interest|N| |N|100|N||GOF|GOF|N
+Y|SPY|State Street SPDR S&P 500 ETF Trust|P| |Y|100|N||SPY|SPY|N
+Y|AAC.U|Ares Acquisition Corporation III Units|N| |N|100|N||AAC.U|AAC=|N
+Y|AACIW|Armada Acquisition Corp. III - Warrant|Q|G|N|100|N|N||AACIW|N
+Y|ABR$D|Arbor Realty Trust 6.375% Series D Cumulative Redeemable Preferred Stock|N| |N|100|N||ABR-D|ABR$D|N
+Y|AACPR|Apogee Acquisition Corp - Rights|Q|G|N|100|N|N||AACPR|N
+Y|ZVZZT|NASDAQ TEST STOCK|Q|G|N|100|Y|N||ZVZZT|N
+Y|O|Realty Income Corporation Common Stock|N| |N|100|N||O|O|N

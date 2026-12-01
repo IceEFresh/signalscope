@@ -7,7 +7,7 @@ import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { barDateOf, windowStart } from "@/lib/harvester/universe/backfill";
 import { computeStp, uturnShapeAt } from "@/lib/harvester/universe/stp";
 import { computeStpRolling, ROLLING_WINDOWS, type RollingWindows } from "@/lib/harvester/universe/stp-rolling";
-import { screensOn } from "@/lib/harvester/universe/finviz-screens";
+import { LIVE_SCREEN_BASE, screensOn, type ScreenBase } from "@/lib/harvester/universe/finviz-screens";
 import type { Pivot } from "@/lib/harvester/universe/swings";
 import { barFudge, groupMetrics, MIN_SIZE, stoppedEarly, type Dir, type GroupMetrics, type Setup } from "./stp-sim";
 import {
@@ -62,9 +62,16 @@ export function uturnTriggers(bars: readonly DailyBar[], windows: RollingWindows
 }
 
 /** Move inputs for one symbol; F25/F22 (shorts F08/F13) evaluated on demand and cached. */
-export function moveInputs(bars: readonly DailyBar[], pivots: readonly Pivot[], atr: ReadonlyArray<number | null>, triggers: readonly MoveTrigger[] = uturnTriggers(bars)): MoveInputs {
+export function moveInputs(
+  bars: readonly DailyBar[],
+  pivots: readonly Pivot[],
+  atr: ReadonlyArray<number | null>,
+  triggers: readonly MoveTrigger[] = uturnTriggers(bars),
+  /** The screens' base filter: live by default; research datasets (23e) pass RESEARCH_SCREEN_BASE. */
+  base: ScreenBase = LIVE_SCREEN_BASE,
+): MoveInputs {
   const cache = new Map<number, ReturnType<typeof screensOn>>();
-  const screen = (i: number) => cache.get(i) ?? cache.set(i, screensOn(bars, i, atr)).get(i)!;
+  const screen = (i: number) => cache.get(i) ?? cache.set(i, screensOn(bars, i, atr, {}, base)).get(i)!;
   return {
     bars,
     pivots,
