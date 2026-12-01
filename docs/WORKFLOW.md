@@ -69,6 +69,28 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - Report coverage per source: House PTRs and FINRA may start later than 2016. Record it, don't backfill around it.
    - `simulate-aligned --vault --candidates <file>`: runs only the populations named in the file and prints only those comparisons, with no descriptive sections, no gate-by-gate counts and no SPY move table.
    - Backfill only for now. The first vault run waits for a candidate that clears the promotion bar.
+23c. **Exploration E1: earlier breakeven + one re-entry** (Chris, 2026-11-30; exploration on the 5-year backfill, PHASE3-PREREG "Research protocol"). Six variants, each logged as a row in `backtesting-experiments.md` before the run. No other variants in this item.
+   - **Breakeven triggers** (the stop moves to the entry price; live from the next bar; never loosens; the existing add-breakeven, trail, event and earnings rules are unchanged):
+     - BE1: a close ≥ entry + 1R (shorts mirrored);
+     - BE2: a high ≥ entry + 1 ATR14(D);
+     - BE3: at the close of the 3rd session after the fill, if the close is beyond the entry.
+   - **Re-entry (R variants BE1R, BE2R, BE3R):** after a `be_stop`, `stop` or `stop_gap` exit, re-enter once on the next STP trigger in the same direction within 10 sessions of the exit. Conditions: the HTF state (P3-0k4 `htf_long` / `htf_short`) still agrees, and the close is beyond the original initial stop. One re-entry per setup, same sizing and the same BE rule.
+   - **Scoring:** per setup, setup R = the first trade + its re-entry. Paired against exit B on the same setup.
+     - Report: paired mean, the BE-exit share, the re-entry rate, re-entry expectancy, the share of BE exits whose `post_stop_mfe_r_10` (23a) reached 3R, and results by half and for the newest 30%.
+     - Populations: `p3k3_all` and its butn long subset.
+     - Judged against the promotion bar. The count of tries is 6.
+   - Needs 23a first, for `post_stop_mfe_r_10`. No change to exit B, F1 or F2.
+23d. **Exploration E2: move detector variants** (Chris, 2026-11-30; exploration on the 5-year backfill). In the b835d8b run the median move had 1 leg, mX/pmX breaks below the 20 SMA ended 26,463 of 50,269 long moves, and HTF-flip starts failed 37% of the time, so the P3-0k4 gate passed 3 candidates. Three detector variants, each logged in `backtesting-experiments.md` before the run. The gate cutoffs (`pauses_so_far` ∈ {1, 2}, `move_used` ≤ 0.5, profile rules) are unchanged.
+   - **E2a, pullbacks are pauses:** brutn, saturation, armed mX/pmX, failed breakout, distribution and exhaustion never end a move. Each logs a pause instead. A move ends only on structure (lower high, then a close below the last confirmed swing low) or a weekly close with the HTF state false. Shorts mirrored.
+   - **E2b, confirmed HTF starts:** an HTF flip alone doesn't start a move. While the HTF state holds, the move starts at the first daily start (higher swing low, butn, or range breakout), anchored as now. End rules as primary.
+   - **E2c:** E2a and E2b together.
+   - **Report per variant, beside primary:**
+     - the profile table (moves, failed starts, chop, median size, legs, duration);
+     - the gate-by-gate counts;
+     - the SPY move table from 2025-11;
+     - trades and matched controls for two bases: (1) `p3k4` with every existing P3-0k4 gate, and (2) the move gate alone on every STP trigger (`p3k3_all` base, earnings ≤ 5 excluded);
+     - each by half and for the newest 30%, plus the `pauses_so_far` and `move_used` breakdowns.
+   - Judged against the promotion bar. The count of tries is 6 (3 variants × 2 bases). No change to the primary detector, P3-0k4, F1 or F2.
 ## Builder loop, for each item
 
 1. Branch from the latest `main`: `plan/<item-id>-<slug>`.
