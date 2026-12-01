@@ -132,8 +132,27 @@ export function uturnShapeAt(bars: readonly DailyBar[], i: number): 1 | -1 | 0 {
   return bull ? 1 : -1;
 }
 
-/** butn / brutn on bar i given the trend 3 bars back (calendar or rolling opens). */
-export function uturnAt(bars: readonly DailyBar[], i: number, trend3: number | null): 1 | -1 | 0 {
+/**
+ * v2058 (Chris, 2026-11-30): the U-turn trend 3 bars back comes from the rolling opens only:
+ * close[i−3] vs open[i−3−(week−1)] and open[i−3−(month−1)] (stocks 5/20: open[i−7], open[i−22]).
+ * The calendar week/month condition is dropped. Fewer bars than that → null (no U-turn).
+ */
+export const UTURN_ROLLING_WINDOWS: Readonly<{ week: number; month: number }> = { week: 5, month: 20 };
+export function uturnTrend3(bars: readonly DailyBar[], i: number, w: { week: number; month: number } = UTURN_ROLLING_WINDOWS): number | null {
+  const k = i - 3;
+  const wi = k - (w.week - 1);
+  const mi = k - (w.month - 1);
+  if (k < 0 || wi < 0 || mi < 0 || k >= bars.length) return null;
+  return stpHtfOpens(bars[k].close, bars[wi].open ?? null, bars[mi].open ?? null);
+}
+
+/** butn / brutn on bar i (v2058): the rolling-open trend 3 bars back, the well-bid bar before, the v2055 shape. */
+export function uturnAt(bars: readonly DailyBar[], i: number, w: { week: number; month: number } = UTURN_ROLLING_WINDOWS): 1 | -1 | 0 {
+  return uturnWithTrend(bars, i, uturnTrend3(bars, i, w));
+}
+
+/** butn / brutn on bar i given a trend 3 bars back (uturnAt uses the rolling one; the calendar one is descriptive only). */
+export function uturnWithTrend(bars: readonly DailyBar[], i: number, trend3: number | null): 1 | -1 | 0 {
   const shape = uturnShapeAt(bars, i);
   if (!shape || trend3 == null) return 0;
   const wellBidPrev = wellBidAt(bars, i - 1);
@@ -208,7 +227,7 @@ export function computeStp(bars: readonly DailyBar[], earningsTs: number | null 
   if (inside && htf != null && htf <= -1) bear.push("inside");
 
   // U-turns (v2055) need opens on t and t−1.
-  const uturn = uturnAt(bars, t, htfOpensAt(bars, t - 3));
+  const uturn = uturnAt(bars, t); // v2058: rolling 5/20 opens 3 bars back, not the calendar week/month
   if (uturn === 1) bull.push("butn");
   if (uturn === -1) bear.push("brutn");
 

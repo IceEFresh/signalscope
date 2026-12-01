@@ -114,6 +114,9 @@ export const p3k3Member: Record<P3k3Population, (c: P3k3Candidate) => boolean> =
   p3k3_room75: (c) => core(c) && c.v2.screens && c.v2.room75,
   p3k3_build: (c) => core(c) && c.v2.screens && c.v2.room,
   p3k3_cal_iu: (c) => core(c) && c.v2.screens && c.v2.room,
+  // 22w descriptive: the U-turns the v2058 rolling-only trend rule removes
+  p3k3_uturn_removed: (c) => core(c) && c.v2.screens && c.v2.room,
+  p3k3_uturn_removed_all: () => true,
 };
 
 export const P3K3_RUNS: ReadonlyArray<P3k3Population> = ["p3k3_all", "p3k3", "p3k3_base", "p3k3_slope", "p3k3_noroom", "p3k3_room75", "p3k3_build"];

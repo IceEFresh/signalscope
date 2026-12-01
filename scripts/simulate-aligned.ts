@@ -51,6 +51,7 @@ import { CHOP_BRK, chopBreakoutSetups, congressWindows, insiderWindows, sectorRs
 import { addAdmissions, breakoutSplitLines, breakoutSplitTags, newWatchStats, WATCH_COMPARISONS, watchCache, watchCandidates, watchEntryLines, watchExperimentRow, WATCH_EXITD_POPS, WATCH_POPS, WATCH_SOURCES_BACKFILLED, watchSimOptions, type WatchCtx } from "@/lib/eval/watch-sim";
 import { htfStateSeries } from "@/lib/eval/moves";
 import { BREADTH_ETF, breadthLines, breadthSeries, type Breadth, type BreadthAt } from "@/lib/eval/breadth";
+import { addRemoved, newRemovedUturnStats, removedUturnLines, removedUturns, removedUturnSetups } from "@/lib/eval/uturn-v2058";
 import type { InsiderEvent } from "@/lib/harvester/form4-history";
 import type { Candidate, Population } from "@/lib/eval/funnel-sim";
 import type { P3k4Candidate } from "@/lib/eval/moves-sim";
@@ -224,6 +225,7 @@ async function main() {
   if (!congress.length) console.warn(`[aligned] no ${HOUSE_EVENTS}: run backfill-house-ptr for the congress watch population`);
   if (!existsSync(FORM4_DIR)) console.warn(`[aligned] no ${FORM4_DIR}: run backfill-form4 for the insider watch population`);
   const watchStats = newWatchStats();
+  const removedStats = newRemovedUturnStats();
   const sectorRsFor = (sector: string | null | undefined) => {
     const etf = sectorEtfCloses(sector);
     return (date: string, dir: 1 | -1) => {
@@ -354,6 +356,21 @@ async function main() {
       const c = (counts[`${p} / stop`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
       for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
     }
+    // 22w descriptive: U-turns the v2058 rolling-only trend rule removes, with and without the P3-0k3 gates
+    {
+      const removed = removedUturns(bars);
+      addRemoved(removedStats, removed.filter((r) => sessions.has(barDateOf(bars[r.i]) ?? "")));
+      const firstAt = new Map(removed.map((r) => [r.i, r.firstSessions]));
+      const inputU: SymbolInput = { ...input, scanned: { ...input.scanned, setups: removedUturnSetups(symbol, bars, atrSeries(bars), removed, sessions), rollingSetups: [] } };
+      const cU = p3k3Candidates(inputU, layers, ctx, p3kCandidates(inputU, layers, ctx, new Set(["butn", "brutn"])));
+      for (const p of ["p3k3_uturn_removed", "p3k3_uturn_removed_all"] as const) {
+        const o = p3k3SimOptions(p);
+        const r = simulateFunnelSymbol(input, cU, p, "stop", ctx, { ...o, tag: (c: Candidate) => ({ ...o.tag(c), uturnFirstSessions: firstAt.get(c.setup.i) }) });
+        trades.push(...r.trades);
+        const c = (counts[`${p} / stop`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
+        for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
+      }
+    }
     // descriptive comparison: the dropped calendar inside / U-turn triggers under the same gates
     const cIU = p3k3Candidates(input, layers, ctx, undefined, calendarInsideUturn);
     {
@@ -450,6 +467,7 @@ async function main() {
       "\n\n" + [...gateTable("P3-0k long (rolling-trigger check)", g0.long), ...gateTable("P3-0k short (rolling-trigger check)", g0.short)].join("\n") +
       "\n\n" + historyCoverageLines(sessionList[0], events).join("\n") +
       "\n\n" + p3k3Lines(results3, trades, { long: g3.long ?? [], short: g3.short ?? [] }, { fudge23: fudgeLines, roomNoProfile }).join("\n") +
+      "\n\n" + removedUturnLines(trades, removedStats).join("\n") +
       "\n\n" + survivorshipLines("P3-0k3", surv3.checks, sessionList[0], sessionList.at(-1)!).join("\n") +
       "\n\n" + p3k4Lines(results4, trades, { long: g4.long ?? [], short: g4.short ?? [] }, moveStats, { results: resultsLv, brkGates: { long: gBrk.long ?? [], short: gBrk.short ?? [] } }, spyMoves).join("\n") +
       "\n\n" + wyckoffLines(trades, resultsWyk, { long: gWyk.long ?? [], short: gWyk.short ?? [] }, wykStats).join("\n") +
