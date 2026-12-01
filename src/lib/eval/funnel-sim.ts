@@ -79,7 +79,8 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "e5_exitB" | "e5_E5a" | "e5_E5b" | "e5_E5c"
   | "e6_exitB" | "e6_E6" | "e6_E6R"
   | "e10_v2" | "e10_v1" | "e10_off"
-  | "e3_base";
+  | "e3_base"
+  | "e7_formation" | "e7_retest";
 
 export interface SymbolInput {
   symbol: string;
@@ -215,6 +216,8 @@ export interface FunnelTrade extends Trade {
   wykShakeout?: boolean | null;
   wykSectorMoving?: boolean | null;
   wykRangeSessions?: number | null;
+  /** 23l E7: the gap a trade belongs to (symbol | formation bar), for formation vs retest. */
+  e7Gap?: string;
   /** 23j HTF assessment features (log only): column → value, see htf-features.ts HTF_COLS. */
   htf?: Record<string, number | string | boolean | null>;
   /** 23h: Σ shares × fill over every leg (the position's dollar cost at its peak). */
