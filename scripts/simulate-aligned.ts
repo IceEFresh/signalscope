@@ -12,7 +12,7 @@
 //     -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT=$(git rev-parse --short HEAD) \
 //     harvester npx tsx scripts/simulate-aligned.ts
 // 23c exploration E1 (writes its 6 experiment rows before simulating): the same command with --years 5 --explore e1
-// Options: --years 2, --dry-run (summary only), --explore e1 / e2 (23c / 23d explorations only: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts), --from / --to (23b vault: refused until the --candidates runner exists).
+// Options: --years 2, --dry-run (summary only), --htf-csv (23j: only the trades CSV with the HTF assessment columns), --explore e1 / e2 (23c / 23d explorations only: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts), --from / --to (23b vault: refused until the --candidates runner exists).
 
 import "dotenv/config";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -34,6 +34,8 @@ import { loadResearchUniverse, universeLine } from "@/lib/harvester/universe/res
 import { atrSplitLines } from "@/lib/eval/funnel-report";
 import { isHeadline } from "@/lib/eval/stp-sim";
 import { E2_BASES, E2_DETECTOR_NAMES, E2_DETECTORS, E2_MOVE_GATE_STEPS, E2_VARIANTS, e2ExperimentRow, e2Lines, e2Pop, e2SimOptions, newE2Gates, newE2Stats } from "@/lib/eval/explore-e2";
+import { newHtfTagger } from "@/lib/eval/htf-tagger";
+import { buildTf, fvgNearSides } from "@/lib/eval/htf-features";
 import { addSpyFlips, E10_RUNS, e10ExperimentRow, e10Lines, e10SimOptions, eventStopFollow, newFlipTable, type EventStopFollow } from "@/lib/eval/explore-e10";
 import { E6_RUNS, E6_SPEC, E6_VARIANTS, e6ExperimentRow, e6SimOptions } from "@/lib/eval/explore-e6";
 import { addTrendHazard, E5_RUNS, E5_VARIANTS, e5ExperimentRow, e5Lines, e5SimOptions, newTrendHazard, postExitMfeR } from "@/lib/eval/explore-e5";
@@ -175,7 +177,7 @@ async function main() {
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + rows.map(([v, b], k) => e2ExperimentRow(v, b, { number: n0 + k, date: e2.date, commit: e2.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e2] logged experiment rows ${n0}-${n0 + rows.length - 1} in ${LOG_PATH}`);
   }
-  // 23g: the four E4 estimators run here are logged before the run ((e) waits for 23j)
+  // 23g: the five E4 estimators are logged before the run ((e), the fair value gaps, since 23j)
   const e4 = explore === "e4" ? { trades: [] as FunnelTrade[], date: now.toISOString().slice(0, 10), commit: commitId() } : null;
   if (e4) {
     const md = readFileSync(LOG_PATH, "utf8");
@@ -336,7 +338,11 @@ async function main() {
     };
   };
 
+  // 23j HTF assessment features (log only): context series cached by date, the 26-week RS percentile
+  // filled after every symbol is read
+  const htf = explore ? null : newHtfTagger((sym) => (sym === BENCHMARK_SYMBOL ? spy : existsSync(join(ETF_DIR, `${sym}.json`)) ? load(ETF_DIR, `${sym}.json`) : null), [...new Set(Object.values(SECTOR_ETFS))]);
   for (const [n, symbol] of symbols.entries()) {
+    const tStart = trades.length;
     let bars: DailyBar[];
     try {
       bars = load(BARS_DIR, `${symbol}.json`);
@@ -416,12 +422,13 @@ async function main() {
       const c3 = p3k3Candidates(input, layers, ctx);
       const inpE = moveInputs(bars, input.pivots, atrSeries(bars), undefined, RESEARCH_SCREEN_BASE);
       const det = symbolMoves(inpE);
+      const weekly = buildTf(bars, "w");
       const base = p3k3SimOptions("p3k3_all");
       const tag = (c: Candidate): Partial<FunnelTrade> => {
         const s = c.setup;
         const u = usualMoveRR(inpE, det, s.i, s.dir, s.entry, s.stop);
         const usualRoom = u.basis === "usual" && u.rr != null ? u.rr * s.dir * (s.entry - s.stop) : null;
-        return { ...base.tag(c), e4Room: e4Rooms({ bars, pivots: input.pivots, d: s.i, dir: s.dir, entry: s.entry, stop: s.stop, usualRoom }) };
+        return { ...base.tag(c), e4Room: e4Rooms({ bars, pivots: input.pivots, d: s.i, dir: s.dir, entry: s.entry, stop: s.stop, usualRoom, fvgLevels: fvgNearSides(bars, weekly, s.i, s.dir) }) };
       };
       e4.trades.push(...simulateFunnelSymbol(input, c3, "e4_p3k3_all", "stop", ctx, { ...base, tag }).trades);
       if ((n + 1) % 200 === 0) console.log(`[explore e4] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
@@ -591,8 +598,10 @@ async function main() {
       const c = (counts[`${p} / ${a}`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
       for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] = (c[k] ?? 0) + (r.counts[k] ?? 0);
     }
+    if (htf) htf.tag(trades.slice(tStart), bars, sessions, sectorEtf, industryEtf);
     if ((n + 1) % 200 === 0) console.log(`[aligned] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   }
+  htf?.finish();
   // 23e: every trade records whether its symbol was in the PR 1-0 universe (null: unknown)
   const old = research?.oldUniverse ?? null;
   for (const t of [...trades, ...(e1?.trades ?? []), ...(e2?.trades ?? []), ...(e4?.trades ?? []), ...(e5?.trades ?? []), ...(e6?.trades ?? []), ...(e10?.trades ?? [])]) t.inOldUniverse = research ? (old ? old.has(t.symbol) : null) : true;
@@ -715,6 +724,14 @@ async function main() {
   );
   console.log(`P3-0k3 aligned v2 (provisional): ${results3.map((r) => `${r.id} ${r.verdict}`).join(", ")}`);
   console.log(`P3-0k4 moves (provisional): ${[...results4, ...resultsLv, ...resultsWyk].map((r) => `${r.id} ${r.verdict}`).join(", ")}`);
+  // 23j: --htf-csv writes only the trades CSV with the HTF assessment columns (no report, no log rows)
+  if (process.argv.includes("--htf-csv")) {
+    const out = `scripts/output/htf-features-${now.toISOString().slice(0, 10)}-trades.csv`;
+    mkdirSync("scripts/output", { recursive: true });
+    writeFileSync(out, alignedTradesCsv(allTrades));
+    console.log(`[aligned] --htf-csv: ${allTrades.length} trades with ${trades.length} in the headline subset → ${out}`);
+    return;
+  }
   if (dryRun) return;
 
   const date = now.toISOString().slice(0, 10);

@@ -1808,3 +1808,32 @@ Spec: docs/WORKFLOW.md 23p (Chris, 2026-12-01). It's a scope decision, not a tes
 - **Effect on the 2-year default run:** 1,075 → 1,112 trades (all populations; shorter holds free overlapping triggers).
 - **Pine:** `docs/pine/stp-strategy.pine` doesn't model macro events, so only its `SYNC:` line changes; it already had no event half size.
 
+## 23j: HTF assessment features (as built, log only)
+
+Spec: docs/WORKFLOW.md 23j (Chris, 2026-12-01). Timeframes are the course's shifted up one level: 1 D (entry), 1 W (trend), 1 M (order flow).
+- **Bars (`htf-features.ts`):** `buildTf` builds weekly and monthly bars from the daily bars: open = first, high / low = extremes, close = last, volume = sum. Weeks are calendar weeks, and a month that starts midweek starts a new week.
+  - At daily bar D, the daily series uses bars ≤ D.
+  - Weekly and monthly use only the periods that ended before D's period (`completedAt`), plus the current period's open for the calendar opens state.
+  - A test changes every bar after D and checks that no column moves.
+- **Per series and timeframe:**
+  - the 10 / 20 / 50 / 200 SMA stack, close vs each SMA, and each SMA's slope;
+  - the calendar opens state: D's close vs the week and month opens (daily), month and quarter (weekly), quarter and year (monthly);
+  - the rolling opens state: 5 / 20, 4 / 13 or 3 / 12 bars;
+  - bars since each STP trigger on that timeframe: inside on below-average volume, BUTN / BRUTN (v2058, with the timeframe's rolling windows), mech1 / mech2 up and down;
+  - an inside-bar breakout;
+  - the nearest confirmed k = 2 swing resistance and support, in that timeframe's ATR;
+  - the Wyckoff box (accumulation / distribution / chop / none);
+  - exhaustion and saturation up / down;
+  - a price new high over a year of bars.
+- **Stock only:**
+  - the RS line vs SPY and vs the sector ETF at a new high;
+  - fair value gaps, daily and weekly: the nearest active bullish gap below the close and bearish gap above it (distance, height, age, times tested), and `fvg_hold_bull` / `fvg_hold_bear`. Gaps follow the spec: ≥ 0.25 ATR, invalidated by a close beyond the far side, a low inside counts as a test, dropped after 60 bars;
+  - `rs26_pct`: the 26-week (130-session) return's percentile across every research-universe symbol read on that date;
+  - `sec_rank_1w` / `_1m` / `_1q`: the sector ETF's rank of 11 over 5, 21 and 63 sessions.
+- **Series:** the stock (`d_` / `w_` / `m_`), the sector ETF (`sec_`), the industry ETF (`ind_`), and SPY / QQQ / DIA / IWM (`mkt_spy_` and the like). Context series are cached by date (`htf-tagger.ts`).
+- **Output:** the columns (`HTF_COLS`) are appended to the trades CSV of a default run. `simulate-aligned --years 5 --htf-csv` writes only that CSV, with no report and no log rows.
+- **Data:** IWM is added to the ETF fetch. `simulate-stp --etfs-only` fetches the ETF cache and stops.
+- **E4 estimator (e):** the near side of the nearest active opposing fair value gap above the entry, from the daily bars ≤ D and the completed weekly bars (`fvgNearSides`). It's logged with E4's other rows.
+- **NAS (`run-after.sh`):** the ETF fetch with IWM, then the `--htf-csv` run.
+- No population, gate or score uses these columns. The 2-year default trades are unchanged; only columns are added.
+
