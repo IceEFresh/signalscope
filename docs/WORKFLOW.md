@@ -215,6 +215,10 @@ Chris (2026-12-01) runs the NAS once, after 23o and 23p merge, with `run-next.sh
 - Update the `Send:` line at the top of the script with every new output file.
 - The 23o PR body lists every step in `run-after.sh`, in order, with the item it belongs to.
 
+### Pine strategy sync
+
+`docs/pine/stp-strategy.pine` is Chris's TradingView backtest of the same rules (Chris, 2026-12-01: "keep that strategy in sync with our work here"). Any PR that changes the default STP triggers, exit B, the event or earnings rules, or the p3k3 size updates that file in the same PR and bumps its `SYNC:` line. Exploration variants that don't change the defaults leave it alone. The reviewer pastes the new version into TradingView.
+
 ## Builder loop, for each item
 
 1. Branch from the latest `main`: `plan/<item-id>-<slug>`.
