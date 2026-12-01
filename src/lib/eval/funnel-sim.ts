@@ -74,7 +74,8 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "watch_insider_exitD" | "watch_congress_exitD" | "watch_volspike_exitD"
   | "fwd_butn_long" | "fwd_all" | "fwd_stop05"
   | "e1_exitB" | "e1_BE1" | "e1_BE2" | "e1_BE3" | "e1_BE1R" | "e1_BE2R" | "e1_BE3R"
-  | `e2_${"primary" | "E2a" | "E2b" | "E2c"}_${"p3k4" | "move"}`;
+  | `e2_${"primary" | "E2a" | "E2b" | "E2c"}_${"p3k4" | "move"}`
+  | "e4_p3k3_all";
 
 export interface SymbolInput {
   symbol: string;
@@ -210,6 +211,8 @@ export interface FunnelTrade extends Trade {
   wykShakeout?: boolean | null;
   wykSectorMoving?: boolean | null;
   wykRangeSessions?: number | null;
+  /** 23g E4 (measurement only): room to resistance in R at D under each estimator ("open_air": no level). */
+  e4Room?: Record<"swing" | "high60" | "usual" | "high252", number | "open_air" | null>;
   /** 23c E1: this trade is the one re-entry of the setup with this key (pairKey of its first trade). */
   reentryOf?: string;
   /** 22x descriptive: the RSP/SPY breadth flag at the trigger (null: RSP or SPY data missing). */

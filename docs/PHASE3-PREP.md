@@ -1745,3 +1745,16 @@ Spec: docs/WORKFLOW.md 23f.
 - **Two views:** every row, and the first appearance per symbol, because the same ticker surfaces on many scans.
 - **NAS:** run with `--refresh` on later looks so recent windows mature.
 
+## 23g: exploration E4, room calibration (as built, measurement only)
+
+Spec: docs/WORKFLOW.md 23g.
+- **Run:** `simulate-aligned --years 5 --explore e4`. It first appends four `pending` rows to `scripts/backtesting-experiments.md`, one each for estimators (a) to (d). It then runs `p3k3_all` (P3-0k3 triggers and v2 size, stop entry, exit B with the event and earnings rules, the 23e base gate) as population `e4_p3k3_all`, and writes `scripts/output/explore-e4-<date>.md` and `-trades.csv` (with one `room_*` column per estimator).
+- **Estimators** (`e4Rooms`, bars ≤ D, in R of the setup's planned risk |entry − stop|):
+  - (a) the nearest k = 2 swing high confirmed by D above the entry;
+  - (b) the 60-session high;
+  - (c) the usual move remaining, `usualMoveRR` with the move profile: median size × ATR − (entry − move low); n/a without a profile;
+  - (d) the 252-session high.
+  - Shorts are mirrored. No level beyond the entry is open air.
+  - (e), the fair value gaps, waits for 23j. The count of tries stays 5.
+- **Report:** per estimator, buckets < 1, 1–2, 2–3, 3–5, ≥ 5 R, open air and n/a. Each bucket shows trades, the share with `mfe_r` ≥ 3, median `mfe_r` and net expectancy. The Spearman correlation of room vs `mfe_r` is over numeric rooms. It uses the headline trades (ATR14 at D ≥ $1.50).
+
