@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+echo "[nas] run-e2.sh is superseded: it built the wrong image (docker compose build skips the harvest profile). Use scripts/nas/run-next.sh."; exit 1
 # Unattended NAS run: BLS release dates for the vault-years macro calendar (23b), then exploration E2
 # (23d, #132) on the 5-year backfill.
 # Safe to start while scripts/nas/run-2026-12-01.sh is still running: it waits for that run to finish,
