@@ -93,7 +93,10 @@ export interface E1Slice {
   nControl: number;
 }
 
-export function slice(ss: readonly E1Setup[]): E1Slice {
+/** What the slices and the promotion bar read: a trigger date, the R and the matched control (setups or single trades). */
+export type Scored = Pick<E1Setup, "scanId" | "r" | "control">;
+
+export function slice(ss: readonly Scored[]): E1Slice {
   const withC = ss.filter((s) => s.control != null);
   return { n: ss.length, exp: mean(ss.map((s) => s.r)), control: mean(withC.map((s) => s.control!)), nControl: withC.length };
 }
@@ -111,7 +114,7 @@ export interface E1Bar {
 }
 
 /** PHASE3-PREREG promotion bar from exploration to the vault, in R after costs, per setup. */
-export function promotionBar(ss: readonly E1Setup[], cuts: E1Cuts): E1Bar {
+export function promotionBar(ss: readonly Scored[], cuts: E1Cuts): E1Bar {
   const whole = slice(ss);
   const h1 = slice(ss.filter((s) => s.scanId < cuts.mid));
   const h2 = slice(ss.filter((s) => s.scanId >= cuts.mid));

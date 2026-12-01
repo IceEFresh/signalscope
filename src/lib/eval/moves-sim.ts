@@ -449,8 +449,8 @@ function row(label: string, ts: readonly FunnelTrade[]): string {
 }
 const HEAD = ["| group | trades | net exp R | win | reached 3R | stopped ≤ 3 sessions | controls | control exp R |", "|---|---|---|---|---|---|---|---|"];
 
-const START_LABEL: Record<MoveStartType, string> = { htf: "HTF flip", swing: "swing", uturn: "U-turn", breakout: "breakout" };
-const END_LABEL: Record<MoveEndType, string> = {
+export const START_LABEL: Record<MoveStartType, string> = { htf: "HTF flip", swing: "swing", uturn: "U-turn", breakout: "breakout" };
+export const END_LABEL: Record<MoveEndType, string> = {
   weekly: "weekly close",
   uturn_volume: "U-turn",
   saturation: "saturation",
