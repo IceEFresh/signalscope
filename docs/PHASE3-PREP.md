@@ -1760,18 +1760,24 @@ Spec: docs/WORKFLOW.md 23g.
 
 ## 23h: exploration E5, more adds and holding capped trades through events (as built)
 
-Spec: docs/WORKFLOW.md 23h.
+Spec: docs/WORKFLOW.md 23h, with Chris's #149 answers (2026-12-01).
 - **Run:** `simulate-aligned --years 5 --explore e5`. It first appends three `pending` rows (E5a, E5b, E5c). It then runs `p3k3_all` (P3-0k3 triggers and v2 size, stop entry, the 23e base gate) under exit B and each variant, and writes `scripts/output/explore-e5-<date>.md` and `-trades.csv`. The report uses the headline trades (ATR14 at D ≥ $1.50).
 - **Exit options (`ExitExtras`, absent = exit B as before):**
-  - `maxAdds` (E5a: 5) and `addFromInitial`. With `addFromInitial`, each add is floor(50% of the initial shares); exit B adds 50% of the current position. Add levels stay at +2 ATR steps, with breakeven at weighted cost and the 3R trail as before.
-  - `holdThroughEvents` (E5b): once the trade has ≥ 3 adds and its stop is at or beyond the weighted cost, three rules stop applying: the event stop rule for events not in `outOfHoursBefore` (bars before an out-of-hours event keep it), the E−2 / E−1 earnings bar stop, and the sale at E−1. The trail still applies.
+  - `maxAdds` (E5a: 5): adds at +2 ATR steps, each 50% of the current position as in exit B, with breakeven at weighted cost and the 3R trail.
+  - `holdThroughEvents` with `outOfHoursBefore` (E5b): once the trade has ≥ 3 adds and its stop is at or beyond the weighted cost, it's held through events.
+    - In-hours events (FOMC) keep exit B's event rule: breakeven, or the event-eve bar stop at ≥ 2R.
+    - Before an out-of-hours release, a bar stop is trailed on the two sessions before it (set at the closes of E−2 and E−1).
+    - The earnings rules (the E−2 / E−1 bar stop and the E−1 sale) don't apply.
+    - The 3R trail still does.
   - E5c sets both.
   - Matched controls use the same options.
 - **Report:**
-  - per run: trades, net and control expectancy, the paired mean vs exit B (whole, by half and for the newest 30%), and total R and R per month;
+  - per run: trades, net and control expectancy, the paired mean vs exit B (whole, by half, newest 30%), and total R and R per month;
   - the promotion-bar checks;
   - adds filled (0 to 5);
   - the exit-reason mix;
-  - the peak position: shares ÷ initial shares, and the dollar cost (`peakCost` = Σ shares × fill) ÷ the initial risk dollars.
+  - the peak position: shares ÷ initial shares, and `peakCost` (Σ shares × fill) ÷ the initial risk dollars.
+- **Descriptive (Chris: are event overreactions stopping good trades? how often do events change the trend?):**
+  - For exit B's trades, by exit kind (event stop, earnings, initial stop, breakeven, trail): how far each ran in the 10 sessions after the exit, from the fill in R. This is `postExitMfeR`, which covers any exit; hindsight, never a rule.
+  - Over every symbol, the primary move detector's moves active going into a session: the share that ended there, on FOMC sessions (statement day and next), data-release sessions (release day and next) and other sessions.
 - **Proof of no change:** the 2-year default run's trades CSV is byte-identical before and after.
-

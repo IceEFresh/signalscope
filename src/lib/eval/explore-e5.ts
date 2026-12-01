@@ -1,14 +1,20 @@
 /**
  * 23h Exploration E5: more adds, and holding capped trades through events (docs/WORKFLOW.md 23h;
- * PHASE3-PREREG "Research protocol"). Exploration on the 5-year backfill; each variant gets a row in
- * scripts/backtesting-experiments.md before the run. Paired by trade against exit B on `p3k3_all`.
- * - E5a: up to 5 adds (+2, +4, +6, +8, +10 ATR), each 50% of the initial shares, the same breakeven
+ * PHASE3-PREREG "Research protocol"; #149 answers from Chris, 2026-12-01). Exploration on the 5-year
+ * backfill; each variant gets a row in scripts/backtesting-experiments.md before the run. Paired by
+ * trade against exit B on `p3k3_all`.
+ * - E5a: up to 5 adds (+2, +4, +6, +8, +10 ATR), each 50% of the current position, the same breakeven
  *   at weighted cost and trail rules.
- * - E5b: once a trade has 3 adds and its stop is at or beyond breakeven, the in-hours event rule and
- *   the earnings exit don't apply; the trail still does.
+ * - E5b: once a trade has 3 adds and its stop is at or beyond breakeven it's held through events:
+ *   FOMC (in-hours) keeps exit B's breakeven / bar stop; before an out-of-hours release a bar stop is
+ *   trailed on the two sessions before it; the earnings exit doesn't apply; the trail still does.
  * - E5c: both.
+ * Descriptive (Chris's question: are event overreactions stopping good trades?): how far exit B's
+ * trades ran in the 10 sessions after each kind of exit, and how often the move detector ends a trend
+ * just after FOMC or a data release vs on other days.
  */
-import type { ExitExtras, ExitReason } from "./stp-sim";
+import type { Dir, ExitExtras, ExitReason } from "./stp-sim";
+import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { isHeadline } from "./stp-sim";
 import { pairKey, type FunnelTrade, type Population } from "./funnel-sim";
 import { promotionBar, slice, windowMonths, type E1Cuts, type Scored } from "./explore-e1";
@@ -22,16 +28,16 @@ export const E5_RUNS: ReadonlyArray<[Population, E5Variant | null]> = [[E5_BASE,
 export const E5_MAX_ADDS = 5;
 
 const DESC: Record<E5Variant, string> = {
-  E5a: "up to 5 adds (+2, +4, +6, +8, +10 ATR), each 50% of the initial shares, the same breakeven-at-weighted-cost and trail rules",
-  E5b: "once a trade has 3 adds and its stop is at or beyond breakeven, the in-hours event rule and the earnings exit don't apply (out-of-hours events keep their rule; the trail still applies)",
+  E5a: "up to 5 adds (+2, +4, +6, +8, +10 ATR), each 50% of the current position, the same breakeven-at-weighted-cost and trail rules",
+  E5b: "once a trade has 3 adds and its stop is at or beyond breakeven it's held through events: FOMC (in-hours) keeps exit B's breakeven or event-eve bar stop, a bar stop is trailed on the two sessions before an out-of-hours release, the earnings exit doesn't apply, the trail still does",
   E5c: "E5a and E5b together",
 };
 
-type E5Extras = Pick<ExitExtras, "maxAdds" | "addFromInitial" | "holdThroughEvents" | "outOfHoursBefore">;
+type E5Extras = Pick<ExitExtras, "maxAdds" | "holdThroughEvents" | "outOfHoursBefore">;
 
 /** The exit extras for a variant; `outOfHoursBefore` is the symbol's bar indices before an out-of-hours event. */
 export function e5Extras(v: E5Variant, outOfHoursBefore: ReadonlySet<number>): E5Extras {
-  const adds: E5Extras = { maxAdds: E5_MAX_ADDS, addFromInitial: true };
+  const adds: E5Extras = { maxAdds: E5_MAX_ADDS };
   const hold: E5Extras = { holdThroughEvents: true, outOfHoursBefore };
   return v === "E5a" ? adds : v === "E5b" ? hold : { ...adds, ...hold };
 }
@@ -69,7 +75,7 @@ export function peakSize(t: Pick<FunnelTrade, "sharesAtExit" | "shares" | "peakC
 }
 
 /** The E5 report (headline trades: ATR14 at D ≥ $1.50). */
-export function e5Lines(all: readonly FunnelTrade[], meta: { date: string; commit: string; from: string; to: string; symbols: number; cuts: E1Cuts; universe?: string }): string[] {
+export function e5Lines(all: readonly FunnelTrade[], meta: { date: string; commit: string; from: string; to: string; symbols: number; cuts: E1Cuts; universe?: string; hazard?: TrendHazard }): string[] {
   const trades = all.filter(isHeadline);
   const months = windowMonths(meta.from, meta.to);
   const pick = (p: Population) => trades.filter((t) => t.population === p && t.arm === "stop");
@@ -123,7 +129,8 @@ export function e5Lines(all: readonly FunnelTrade[], meta: { date: string; commi
     const dl = ps.map((x) => x.dollars).filter((x): x is number => x != null);
     out.push(`| ${v ?? "exit B"} | ${f(quant(sh, 0.5), 2)} | ${f(quant(sh, 0.9), 2)} | ${f(sh.length ? Math.max(...sh) : null, 2)} | ${f(quant(dl, 0.5), 1)} | ${f(quant(dl, 0.9), 1)} | ${f(dl.length ? Math.max(...dl) : null, 1)} |`);
   }
-  out.push("", `A PASS is a candidate for one vault run (23b), not a result. Count of tries: ${E5_TRIES}.`, "");
+  out.push("", ...e5EventLines(base, meta.hazard ?? null));
+  out.push(`A PASS is a candidate for one vault run (23b), not a result. Count of tries: ${E5_TRIES}.`, "");
   return out;
 }
 
@@ -133,4 +140,97 @@ const cell = (s: string) => s.replace(/\|/g, "/");
 export function e5ExperimentRow(v: E5Variant, meta: { number: number; date: string; commit: string; reportPath: string }): string {
   const desc = `EXPLORATION E5 (23h), 5-year backfill, p3k3_all paired by trade against exit B, logged before the run: ${v}: ${DESC[v]}. Judged against the PHASE3-PREREG promotion bar. Tries: ${E5_TRIES}. Result: ${meta.reportPath}.`;
   return `| ${meta.number} | ${meta.date} | ${meta.commit} | n/a | n/a | n/a | n/a | Exploration E5 ${v} | pending | n/a | n/a | n/a | n/a | ${cell(desc)} |`;
+}
+
+// ── Descriptive: event overreactions and trend changes (Chris, #149) ──────────────────────────────
+
+export const POST_EXIT_SESSIONS = 10;
+
+/**
+ * The best favourable excursion from the original fill over the 10 sessions after the exit bar, in R
+ * of the trade's risk, for any exit (23a's post_stop_mfe_r_10 covers stop exits only). Hindsight, never
+ * a rule. null when fewer than 10 sessions remain.
+ */
+export function postExitMfeR(bars: readonly DailyBar[], exitIndex: number, dir: Dir, fill: number, risk: number): number | null {
+  if (!(risk > 0) || exitIndex < 0 || exitIndex + POST_EXIT_SESSIONS >= bars.length) return null;
+  let best = -Infinity;
+  for (let k = exitIndex + 1; k <= exitIndex + POST_EXIT_SESSIONS; k++) best = Math.max(best, (dir * ((dir === 1 ? bars[k].high : bars[k].low) - fill)) / risk);
+  return best;
+}
+
+export type EventClass = "FOMC" | "data release" | "other";
+export const EVENT_CLASSES: readonly EventClass[] = ["FOMC", "data release", "other"];
+export interface TrendHazard {
+  active: Record<EventClass, number>;
+  ends: Record<EventClass, number>;
+}
+export const newTrendHazard = (): TrendHazard => ({ active: { FOMC: 0, "data release": 0, other: 0 }, ends: { FOMC: 0, "data release": 0, other: 0 } });
+
+/** A session's class: FOMC on it or the session before (the statement is at 14:00), else a data release on it or the session before. */
+export function eventClassOf(date: string, prev: string | undefined, fomc: ReadonlySet<string>, data: ReadonlySet<string>): EventClass {
+  if (fomc.has(date) || (prev != null && fomc.has(prev))) return "FOMC";
+  if (data.has(date) || (prev != null && data.has(prev))) return "data release";
+  return "other";
+}
+
+/**
+ * Adds one symbol's move-days to the hazard: a move active going into session t is a move-day of t's
+ * class, and it ends on t when the detector's end bar is t. Only sessions in `inWindow` count.
+ */
+export function addTrendHazard(
+  h: TrendHazard,
+  activeAt: ReadonlyArray<{ endBar: number | null } | null>,
+  dates: readonly string[],
+  inWindow: (d: string) => boolean,
+  fomc: ReadonlySet<string>,
+  data: ReadonlySet<string>,
+): void {
+  for (let t = 1; t < dates.length; t++) {
+    const m = activeAt[t - 1];
+    if (!m || !inWindow(dates[t])) continue;
+    const c = eventClassOf(dates[t], dates[t - 1], fomc, data);
+    h.active[c]++;
+    if (m.endBar === t) h.ends[c]++;
+  }
+}
+
+/** The two descriptive tables (exit B trades; hindsight, never a rule). */
+export function e5EventLines(baseTrades: readonly FunnelTrade[], hazard: TrendHazard | null): string[] {
+  const groups: Array<[string, (t: FunnelTrade) => boolean]> = [
+    ["event stop (macro event rule)", (t) => t.reason === "event_stop"],
+    ["earnings (bar stop or the E−1 sale)", (t) => t.reason === "earnings_stop" || t.reason === "earnings"],
+    ["stop / stop gap (the initial stop)", (t) => t.reason === "stop" || t.reason === "stop_gap"],
+    ["breakeven stop", (t) => t.reason === "be_stop"],
+    ["trail stop", (t) => t.reason === "trail_stop"],
+  ];
+  const out = [
+    "## Are event overreactions stopping good trades? (descriptive, exit B, hindsight)",
+    "",
+    `How far each exit-B trade ran in the ${POST_EXIT_SESSIONS} sessions after its exit, from the original fill in R. A high share for event and earnings exits, against plain stop-outs, would mean those rules cut trades that kept going.`,
+    "",
+    `| exit | trades | with ${POST_EXIT_SESSIONS} sessions after | ran ≥ 1R | ran ≥ 3R | median R |`,
+    "|---|---|---|---|---|---|",
+  ];
+  for (const [label, pick] of groups) {
+    const ts = baseTrades.filter(pick);
+    const xs = ts.map((t) => t.postExitMfeR10).filter((x): x is number => x != null);
+    out.push(`| ${label} | ${ts.length} | ${xs.length} | ${pct(xs.length ? xs.filter((x) => x >= 1).length / xs.length : null)} | ${pct(xs.length ? xs.filter((x) => x >= 3).length / xs.length : null)} | ${f(quant(xs, 0.5), 2)} |`);
+  }
+  out.push("");
+  if (hazard) {
+    out.push(
+      "**Do events change the trend?** The primary move detector (P3-0k4) over every symbol: of the moves active going into a session, the share that ended that session. FOMC sessions are the statement day and the next; data-release sessions are the release day and the next.",
+      "",
+      "| session | move-days | moves ended | ended per 1,000 move-days | vs other sessions |",
+      "|---|---|---|---|---|",
+    );
+    const rate = (c: EventClass) => (hazard.active[c] ? hazard.ends[c] / hazard.active[c] : null);
+    const other = rate("other");
+    for (const c of EVENT_CLASSES) {
+      const r = rate(c);
+      out.push(`| ${c} | ${hazard.active[c]} | ${hazard.ends[c]} | ${f(r == null ? null : r * 1000, 2)} | ${r != null && other ? `× ${(r / other).toFixed(2)}` : "–"} |`);
+    }
+    out.push("");
+  }
+  return out;
 }

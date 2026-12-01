@@ -272,18 +272,17 @@ export interface ExitExtras {
    * entry (shorts mirrored). The add-breakeven, trail, event and earnings rules are unchanged.
    */
   be?: BeRule;
-  /** 23h E5a (exploration): the add cap (default MAX_ADDS = 3). */
+  /** 23h E5a (exploration): the add cap (default MAX_ADDS = 3); each add stays 50% of the current position. */
   maxAdds?: number;
-  /** 23h E5a: each add is 50% of the initial shares (default: 50% of the current position). */
-  addFromInitial?: boolean;
   /**
-   * 23h E5b (exploration): once the trade has 3 adds and its stop is at or beyond the weighted cost,
-   * the event stop rule for in-hours events and the earnings rules (the E−2 / E−1 bar stop and the
-   * sale at the close of E−1) no longer apply. The trail still does. Events in `outOfHoursBefore`
-   * keep their rule.
+   * 23h E5b (exploration, Chris 2026-12-01): once the trade has 3 adds and its stop is at or beyond
+   * the weighted cost, it's held through events. In-hours events (FOMC) keep exit B's event rule
+   * (breakeven or the event-eve bar stop). Before an out-of-hours release, a bar stop is trailed on the
+   * two sessions before it (set at the closes of E−2 and E−1). The earnings rules (the E−2 / E−1 bar
+   * stop and the sale at the close of E−1) no longer apply. The 3R trail still does.
    */
   holdThroughEvents?: boolean;
-  /** 23h: bar indices whose close is the last before an out-of-hours event. */
+  /** 23h: bar indices whose close is the last before an out-of-hours event (E−1). */
   outOfHoursBefore?: ReadonlySet<number>;
 }
 
@@ -527,7 +526,7 @@ export function simulateExitB(
       }
       if (dir === 1 ? b.high < level : b.low > level) break;
       nextAdd++;
-      const qty = extra?.addQty ? extra.addQty(j, size()) : Math.floor((extra?.addFromInitial ? legs[0].qty : size()) * ADD_FRACTION);
+      const qty = extra?.addQty ? extra.addQty(j, size()) : Math.floor(size() * ADD_FRACTION);
       if (qty < 1) continue; // §1h: an add rounding to 0 is no add
       legs.push({ qty, price: level });
       const be = avgCost();
@@ -559,7 +558,9 @@ export function simulateExitB(
     }
     if (extra) {
       const barStop = dir === 1 ? b.low - (barFudge(atr[j]) ?? fudge) : b.high + (barFudge(atr[j]) ?? fudge);
-      if (extra.eventBefore?.has(j) && !(held() && !extra.outOfHoursBefore?.has(j))) {
+      // 23h E5b: a held trade trails a bar stop on the two sessions before an out-of-hours release
+      if (held() && (extra.outOfHoursBefore?.has(j) || extra.outOfHoursBefore?.has(j + 1))) tighten(barStop, "event_stop");
+      if (extra.eventBefore?.has(j)) {
         const profit = dir * (b.close - fill);
         const a = atr[j];
         if (profit >= 2 * risk) {

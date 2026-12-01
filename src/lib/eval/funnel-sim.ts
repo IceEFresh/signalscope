@@ -214,6 +214,8 @@ export interface FunnelTrade extends Trade {
   wykRangeSessions?: number | null;
   /** 23h: Σ shares × fill over every leg (the position's dollar cost at its peak). */
   peakCost?: number;
+  /** 23h E5 descriptive (hindsight): best excursion from the fill in the 10 sessions after the exit, any exit reason. */
+  postExitMfeR10?: number | null;
   /** 23g E4 (measurement only): room to resistance in R at D under each estimator ("open_air": no level). */
   e4Room?: Record<"swing" | "high60" | "usual" | "high252", number | "open_air" | null>;
   /** 23c E1: this trade is the one re-entry of the setup with this key (pairKey of its first trade). */
@@ -321,7 +323,7 @@ export interface FunnelCounts {
  * P3-0k reuses it with its own membership and size (`opts`).
  */
 /** 23h E5 exit options a variant may set on a trade and its controls. */
-type E5Keys = "maxAdds" | "addFromInitial" | "holdThroughEvents" | "outOfHoursBefore";
+type E5Keys = "maxAdds" | "holdThroughEvents" | "outOfHoursBefore";
 
 /** 23c: the exits after which a setup may be re-entered once. */
 export const REENTRY_EXITS: ReadonlySet<ExitReason> = new Set<ExitReason>(["be_stop", "stop", "stop_gap"]);
