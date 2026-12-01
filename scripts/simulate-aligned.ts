@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { prisma } from "@/lib/prisma";
 import { parseChartBars, etParts, type DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { BENCHMARK_SYMBOL } from "@/lib/harvester/universe/snapshot";
-import { backfillSessions, barDateOf } from "@/lib/harvester/universe/backfill";
+import { backfillSessions, barDateOf, vaultWindowArg } from "@/lib/harvester/universe/backfill";
 import { SECTOR_ETFS, industryEtfFor } from "@/lib/harvester/universe/sector-rotation";
 import { loadUniverse, loadUniverseProfiles, type UniverseProfiles } from "@/lib/harvester/universe/store";
 import { MARKET_ETFS } from "@/lib/harvester/universe/pyramid";
@@ -122,6 +122,13 @@ function historyCoverageLines(windowStart: string, events: readonly MacroEvent[]
 }
 
 async function main() {
+  // 23b: a vault window (--from / --to) may only be simulated by a vault run that prints just the
+  // candidates named in its --candidates file (PHASE3-PREREG "Research protocol"). That runner
+  // isn't defined yet, so refuse before any vault data is read.
+  if (vaultWindowArg(process.argv))
+    throw new Error(
+      "--from / --to select the locked vault (2016-12 to 2021-11). PHASE3-PREREG \"Research protocol\": no report, chart or summary of it is opened except in a vault run that prints only the candidates in its --candidates file, and that runner isn't built yet. Nothing was read.",
+    );
   const years = Number(arg("--years") ?? 2);
   const dryRun = process.argv.includes("--dry-run");
   if (!existsSync(BARS_DIR)) throw new Error(`${BARS_DIR} not found: run scripts/backfill-snapshot.ts first`);

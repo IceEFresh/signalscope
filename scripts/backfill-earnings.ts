@@ -12,7 +12,7 @@ import "dotenv/config";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseChartBars, etParts } from "@/lib/harvester/universe/bar-metrics";
-import { barDateOf, backfillSessions } from "@/lib/harvester/universe/backfill";
+import { barDateOf, backfillSessions, outputRoot, vaultWindowArg } from "@/lib/harvester/universe/backfill";
 import { BENCHMARK_SYMBOL } from "@/lib/harvester/universe/snapshot";
 import {
   buildEarnings,
@@ -25,8 +25,10 @@ import {
   type EarningsCache,
 } from "@/lib/harvester/edgar-earnings";
 
-const BARS_DIR = "scripts/output/backfill-bars";
-const OUT_DIR = "scripts/output/backfill-earnings";
+// Under the run's root: scripts/output, or scripts/output/vault with --from / --to (23b)
+const vw = vaultWindowArg(process.argv);
+const BARS_DIR = join(outputRoot(vw), "backfill-bars");
+const OUT_DIR = join(outputRoot(vw), "backfill-earnings");
 const RAW_DIR = join(OUT_DIR, "raw");
 const DAY = 86_400_000;
 
@@ -47,7 +49,7 @@ async function main() {
   const spy = parseChartBars(JSON.parse(readFileSync(join(BARS_DIR, `${BENCHMARK_SYMBOL}.json`), "utf8")), now);
   // All SPY sessions (warm-up included) resolve weekends and holidays; events are kept from the backfill's first session.
   const allSessions = [...new Set(spy.map(barDateOf).filter((d): d is string => d != null))].sort();
-  const from = backfillSessions(spy, etParts(new Date(now.getTime() - years * 365 * DAY)).date, etParts(now).date)[0];
+  const from = vw ? backfillSessions(spy, vw.since, vw.until)[0] : backfillSessions(spy, etParts(new Date(now.getTime() - years * 365 * DAY)).date, etParts(now).date)[0];
   const symbols = readdirSync(BARS_DIR)
     .filter((f) => f.endsWith(".json") && f !== `${BENCHMARK_SYMBOL}.json`)
     .map((f) => f.replace(/\.json$/, ""))

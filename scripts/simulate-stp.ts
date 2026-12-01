@@ -13,7 +13,7 @@
 //     -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
 //     -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT=$(git rev-parse --short HEAD) \
 //     harvester npx tsx scripts/simulate-stp.ts --dataset backfill
-// Options: --exit A|B|C (default all three), --years 2, --dry-run (summary only), --warmup-days N (default 300), --refresh (refetch the cached ETFs). Exit B (STP
+// Options: --exit A|B|C (default all three), --years 2, --from / --to (23b vault: fetch the ETFs into scripts/output/vault only), --dry-run (summary only), --warmup-days N (default 300), --refresh (refetch the cached ETFs). Exit B (STP
 // management, §1e/§1j) is primary and gets the verdicts; exit A (fixed 3R) is a reference and
 // exit C (the §1j "choppy" variant: adds every 1 × ATR, trail from 2R) is descriptive, neither
 // with verdicts.
@@ -25,7 +25,7 @@ import { prisma } from "@/lib/prisma";
 import { fetchYahooChart } from "@/lib/harvester/yahoo-chart";
 import { parseChartBars, etParts, type DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { BENCHMARK_SYMBOL } from "@/lib/harvester/universe/snapshot";
-import { backfillSessions, chartCoversWindow, warmupDaysArg } from "@/lib/harvester/universe/backfill";
+import { backfillSessions, chartCoversWindow, outputRoot, vaultWindowArg, warmupDaysArg } from "@/lib/harvester/universe/backfill";
 import { SECTOR_ETFS, industryEtfFor, INDUSTRY_ETFS } from "@/lib/harvester/universe/sector-rotation";
 import { loadUniverse, loadUniverseProfiles, type UniverseProfiles } from "@/lib/harvester/universe/store";
 import { BREADTH_ETF } from "@/lib/eval/breadth";
@@ -51,8 +51,9 @@ import {
 } from "@/lib/eval/stp-sim";
 import { simExperimentRow, simMarkdownReport, tradesCsv, type ProfileSummary } from "@/lib/eval/stp-sim-report";
 
-const CACHE_DIR = "scripts/output/backfill-bars";
-const ETF_DIR = "scripts/output/backfill-etf-bars";
+/** Under the run's root: scripts/output, or scripts/output/vault with --from / --to (23b). */
+let CACHE_DIR = "scripts/output/backfill-bars";
+let ETF_DIR = "scripts/output/backfill-etf-bars";
 /** P3-0i3: per-ticker EDGAR earnings sessions from scripts/backfill-earnings.ts (optional: without them EGOP can't fire). */
 const EARNINGS_DIR = "scripts/output/backfill-earnings";
 const LOG_PATH = "scripts/backtesting-experiments.md";
@@ -78,6 +79,10 @@ async function main() {
   const exits: ExitRule[] = requested ? [requested as ExitRule] : ["B", "A", "C"];
   const years = Number(arg("--years") ?? 2);
   const dryRun = process.argv.includes("--dry-run");
+  // 23b vault: --from / --to only fetches the ETFs into the vault's own cache; no simulation, no report
+  const vw = vaultWindowArg(process.argv, warmupDaysArg(process.argv));
+  CACHE_DIR = join(outputRoot(vw), "backfill-bars");
+  ETF_DIR = join(outputRoot(vw), "backfill-etf-bars");
   if (!existsSync(CACHE_DIR)) throw new Error(`${CACHE_DIR} not found: run scripts/backfill-snapshot.ts first (its chart cache is the input)`);
 
   const now = new Date();
@@ -86,7 +91,7 @@ async function main() {
   const spyFile = `${BENCHMARK_SYMBOL}.json`;
   if (!files.includes(spyFile)) throw new Error(`${spyFile} missing from ${CACHE_DIR}`);
   const spy = loadFrom(CACHE_DIR, spyFile);
-  const sessionList = backfillSessions(spy, etParts(new Date(now.getTime() - years * 365 * DAY)).date, etParts(now).date);
+  const sessionList = vw ? backfillSessions(spy, vw.since, vw.until) : backfillSessions(spy, etParts(new Date(now.getTime() - years * 365 * DAY)).date, etParts(now).date);
   const sessions = new Set(sessionList);
   const regime = spyRegimeByDate(spy);
   const symbols = files.filter((f) => f !== spyFile).map((f) => f.replace(/\.json$/, "")).sort();
@@ -95,9 +100,9 @@ async function main() {
   mkdirSync(ETF_DIR, { recursive: true });
   // 22x: RSP (equal-weight S&P 500) joins the fetch for the RSP/SPY breadth split; it isn't a layer
   const etfList = [...new Set(["QQQ", "DIA", BREADTH_ETF, ...Object.values(SECTOR_ETFS), ...Object.values(INDUSTRY_ETFS)])].sort();
-  const period2 = Math.floor(now.getTime() / 1000);
+  const period2 = vw ? vw.period2 : Math.floor(now.getTime() / 1000);
   // P3-0k2: --warmup-days (default 300); --refresh refetches the cached ETFs (a failed fetch keeps the old file)
-  const period1 = Math.floor((now.getTime() - (years * 365 + warmupDaysArg(process.argv)) * DAY) / 1000);
+  const period1 = vw ? vw.period1 : Math.floor((now.getTime() - (years * 365 + warmupDaysArg(process.argv)) * DAY) / 1000);
   const refreshEtfs = process.argv.includes("--refresh");
   const states = new Map<string, Map<string, EtfState>>([[BENCHMARK_SYMBOL, etfStates(spy)]]);
   let fetched = 0;
@@ -120,6 +125,10 @@ async function main() {
     states.set(etf, etfStates(loadFrom(ETF_DIR, file)));
   }
   console.log(`[stp-sim] layer ETFs: ${states.size}/${etfList.length + 1} available (${fetched} fetched now)`);
+  if (vw) {
+    console.log(`[stp-sim] VAULT ${vw.from}..${vw.to}: ETFs cached in ${ETF_DIR}; no simulation or report on vault data (PHASE3-PREREG "Research protocol")`);
+    return;
+  }
 
   // §1g: today's sector/industry per stock (read-only)
   let profiles: UniverseProfiles = {};

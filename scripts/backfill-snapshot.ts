@@ -10,6 +10,8 @@
 // Raw charts are cached under scripts/output/backfill-bars/, so a rerun doesn't refetch,
 // and a rerun after a partial run writes only the missing rows.
 //   --warmup-days N   calendar days before the window (default 300, P3-0k2; was 120)
+//   --from / --to     23b vault window (YYYY-MM-DD): its own cache (scripts/output/vault/backfill-bars),
+//                     no DB rows, no report; 300 warm-up days before --from, 120 days after --to
 //   --refresh         refetch every chart even when cached (a failed fetch keeps the cached file);
 //                     DB rows already written are never overwritten
 
@@ -33,9 +35,12 @@ import {
   chartCoversWindow,
   featureBytes,
   pendingRows,
+  outputRoot,
+  vaultWindowArg,
 } from "@/lib/harvester/universe/backfill";
 
-const CACHE_DIR = "scripts/output/backfill-bars";
+/** The chart cache, under the run's root (scripts/output, or scripts/output/vault with --from / --to). */
+let CACHE_DIR = "scripts/output/backfill-bars";
 const PACE_MS = 300; // same spacing as fetchBarMetricsMany's batches
 const DAY = 86_400_000;
 
@@ -63,6 +68,9 @@ async function main() {
   const years = Number(arg("--years") ?? 2);
   const limit = arg("--limit") ? Number(arg("--limit")) : undefined;
   const now = new Date();
+  // 23b vault: --from / --to fills its own cache only (no DB rows: they'd reach the Phase 3 feature report)
+  const vw = vaultWindowArg(process.argv, warmupDaysArg(process.argv));
+  CACHE_DIR = join(outputRoot(vw), "backfill-bars");
   mkdirSync(CACHE_DIR, { recursive: true });
 
   let symbols: string[];
@@ -81,11 +89,15 @@ async function main() {
 
   const warmupDays = warmupDaysArg(process.argv);
   const refresh = process.argv.includes("--refresh");
-  const win = backfillWindow(now, years, warmupDays);
+  const win = vw ?? backfillWindow(now, years, warmupDays);
   const { period1, period2 } = win;
-  console.log(`[backfill] ${years} years from ${win.since}, warm-up ${warmupDays} days (fetch from ${win.fetchFrom})${refresh ? ", refreshing every cached chart" : ""}`);
-  const since = etParts(new Date(now.getTime() - years * 365 * DAY)).date;
-  const until = etParts(now).date;
+  console.log(
+    vw
+      ? `[backfill] VAULT ${vw.from}..${vw.to} into ${CACHE_DIR} (cache only, no DB rows), warm-up ${warmupDays} days (fetch from ${vw.fetchFrom})${refresh ? ", refreshing every cached chart" : ""}`
+      : `[backfill] ${years} years from ${win.since}, warm-up ${warmupDays} days (fetch from ${win.fetchFrom})${refresh ? ", refreshing every cached chart" : ""}`,
+  );
+  const since = vw ? vw.since : etParts(new Date(now.getTime() - years * 365 * DAY)).date;
+  const until = vw ? vw.until : etParts(now).date;
 
   const started = Date.now();
   const spy = await loadBars(BENCHMARK_SYMBOL, period1, period2, now, refresh);
@@ -94,7 +106,7 @@ async function main() {
   console.log(`[backfill] ${symbols.length} symbols (incl. SPY), ${sessions.length} sessions ${sessions[0]}..${sessions.at(-1)}`);
 
   // One synthetic scan per session; createMany skips ones a previous run made.
-  for (const part of chunk(sessions)) {
+  for (const part of vw ? [] : chunk(sessions)) {
     await prisma.scan.createMany({
       data: part.map((d) => ({
         id: backfillScanId(d),
@@ -115,6 +127,12 @@ async function main() {
     const { bars, fetched } = symbol === BENCHMARK_SYMBOL ? spy : await loadBars(symbol, period1, period2, now, refresh);
     if (bars.length === 0) {
       failed++;
+      continue;
+    }
+    if (vw) {
+      // Vault: the chart cache is the product; nothing is computed or written to the DB
+      if ((i + 1) % 50 === 0) console.log(`[backfill] ${i + 1}/${symbols.length} symbols cached`);
+      if (fetched && i + 1 < symbols.length) await new Promise((r) => setTimeout(r, PACE_MS));
       continue;
     }
     const rows: SnapshotRow[] = backfillRowsForSymbol(symbol, bars, spy.bars, sessions);
