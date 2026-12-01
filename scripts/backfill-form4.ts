@@ -18,14 +18,16 @@ import "dotenv/config";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseChartBars, etParts } from "@/lib/harvester/universe/bar-metrics";
-import { barDateOf, backfillSessions } from "@/lib/harvester/universe/backfill";
+import { barDateOf, backfillSessions, outputRoot, vaultWindowArg } from "@/lib/harvester/universe/backfill";
 import { BENCHMARK_SYMBOL } from "@/lib/harvester/universe/snapshot";
 import { EdgarEarningsClient, edgarGetter, normTicker, parseTickerMap, TICKER_MAP_URL } from "@/lib/harvester/edgar-earnings";
 import { buildForm4, fetchForm4History, form4CoverageLine } from "@/lib/harvester/form4-history";
 import { fsForm4Cache } from "@/lib/harvester/history-fs";
 
-const BARS_DIR = "scripts/output/backfill-bars";
-const OUT_DIR = "scripts/output/backfill-form4";
+// Under the run's root: scripts/output, or scripts/output/vault with --from / --to (23b), raw cache included
+const vw = vaultWindowArg(process.argv);
+const BARS_DIR = join(outputRoot(vw), "backfill-bars");
+const OUT_DIR = join(outputRoot(vw), "backfill-form4");
 const DAY = 86_400_000;
 
 const arg = (name: string) => {
@@ -45,7 +47,7 @@ async function main() {
   const spy = parseChartBars(JSON.parse(readFileSync(join(BARS_DIR, `${BENCHMARK_SYMBOL}.json`), "utf8")), now);
   const allSessions = [...new Set(spy.map(barDateOf).filter((d): d is string => d != null))].sort();
   // 45 days before the backfill's first session, so its 30-day window and 10-session cluster are full
-  const first = backfillSessions(spy, etParts(new Date(now.getTime() - years * 365 * DAY)).date, etParts(now).date)[0];
+  const first = vw ? backfillSessions(spy, vw.since, vw.until)[0] : backfillSessions(spy, etParts(new Date(now.getTime() - years * 365 * DAY)).date, etParts(now).date)[0];
   const from = new Date(Date.parse(`${first}T12:00:00Z`) - 45 * DAY).toISOString().slice(0, 10);
   const only = arg("--symbols")?.split(",").map((s) => s.trim().toUpperCase()).filter(Boolean);
   const all =
@@ -66,7 +68,7 @@ async function main() {
   if (symbols.length < all.length) console.log(`[form4] resuming: ${all.length - symbols.length} of ${all.length} symbols already built for ${from}, skipped`);
 
   const client = new EdgarEarningsClient(edgarGetter(userAgent));
-  const cache = fsForm4Cache();
+  const cache = vw ? fsForm4Cache(join(outputRoot(vw), "edgar-form4")) : fsForm4Cache();
   const mapName = "company_tickers.json";
   const tickerJson = (!refresh && cache.readJson(mapName)) || (await client.json(TICKER_MAP_URL));
   cache.writeJson(mapName, tickerJson);

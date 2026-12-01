@@ -1658,6 +1658,23 @@ Spec: PHASE3-PREREG "Forward tests F1 and F2" (Chris, 2026-11-30).
 - **The R unit** is the trade's own `risk`, the same as `r_net`. On the pullback arm that is the planned entry − stop while the fill is lower, so a stop-out there shows an MAE above −1R.
 - **Proof of no change:** on the 2-year sample used for 22y, the first 36 columns of the new trades CSV (every original column, `r_net` and `exit_reason` included, and therefore every population count) are byte-identical to the frozen b835d8b run.
 
+## 23b: vault backfill 2016-12-01 to 2021-11-30 (as built)
+
+Spec: PHASE3-PREREG "Research protocol" (Chris, 2026-11-30).
+- **Window helper:** `vaultWindowArg` (`backfill.ts`) reads `--from YYYY-MM-DD --to YYYY-MM-DD`; it needs both, in order.
+  - Sessions run from `from` to `to` inclusive.
+  - Charts are fetched from `from` − 300 warm-up days (`--warmup-days`) to `to` + 120 days, so trades near `to` can exit. No trigger falls after `to`.
+  - `outputRoot` is `scripts/output/vault` with a window and `scripts/output` without one. Without the flags every path and date is exactly as before.
+- **Per script:**
+  - `backfill-snapshot`: chart cache only (`vault/backfill-bars`). **No DB rows**: backfill rows would feed the Phase 3 feature report, which would open vault data.
+  - `simulate-stp`: fetches the ETFs into `vault/backfill-etf-bars`, then stops. No simulation, report or log row.
+  - `backfill-earnings`: `vault/backfill-earnings` (raw JSON under it).
+  - `backfill-form4`: `vault/backfill-form4` with its own raw cache `vault/edgar-form4`.
+  - `backfill-finra`: `vault/backfill-finra` with raw files and floats in `vault/finra`. Short interest is fetched to `--to`, not today.
+  - `backfill-house-ptr`: `vault/backfill-house-ptr` with its own raw cache `vault/house-ptr`. PTRs filed from `from` − 45 days to `to`; past-year indexes aren't refetched.
+  - `simulate-aligned`: with `--from` / `--to` it **refuses before reading anything**. The protocol allows vault data only in a vault run that prints the candidates in its `--candidates` file, and that runner isn't defined yet.
+- **Floats and the universe:** both are today's (current members, current Yahoo floats), as in the 5-year backfill. That survivorship is why a vault KEEP goes forward as a paper test.
+
 ## 23c: exploration E1, earlier breakeven + one re-entry (as built)
 
 Spec: docs/WORKFLOW.md 23c (Chris, 2026-11-30). Exploration on the 5-year backfill under PHASE3-PREREG "Research protocol".

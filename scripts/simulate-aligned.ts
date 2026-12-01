@@ -12,7 +12,7 @@
 //     -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT=$(git rev-parse --short HEAD) \
 //     harvester npx tsx scripts/simulate-aligned.ts
 // 23c exploration E1 (writes its 6 experiment rows before simulating): the same command with --years 5 --explore e1
-// Options: --years 2, --dry-run (summary only), --explore e1 / e2 (23c / 23d explorations only: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts).
+// Options: --years 2, --dry-run (summary only), --explore e1 / e2 (23c / 23d explorations only: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts), --from / --to (23b vault: refused until the --candidates runner exists).
 
 import "dotenv/config";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { prisma } from "@/lib/prisma";
 import { parseChartBars, etParts, type DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { BENCHMARK_SYMBOL } from "@/lib/harvester/universe/snapshot";
-import { backfillSessions, barDateOf } from "@/lib/harvester/universe/backfill";
+import { backfillSessions, barDateOf, vaultWindowArg } from "@/lib/harvester/universe/backfill";
 import { SECTOR_ETFS, industryEtfFor } from "@/lib/harvester/universe/sector-rotation";
 import { loadUniverse, loadUniverseProfiles, type UniverseProfiles } from "@/lib/harvester/universe/store";
 import { MARKET_ETFS } from "@/lib/harvester/universe/pyramid";
@@ -128,6 +128,14 @@ function historyCoverageLines(windowStart: string, events: readonly MacroEvent[]
 async function main() {
   // 22z: forward tests F1 / F2 and the one descriptive F2 run on the backfill; nothing below runs
   if (process.argv.includes("--forward") || process.argv.includes("--stop05-backfill")) return runForward(process.argv);
+  // (--forward handles its own --from for dry looks, so the vault check comes after it)
+  // 23b: a vault window (--from / --to) may only be simulated by a vault run that prints just the
+  // candidates named in its --candidates file (PHASE3-PREREG "Research protocol"). That runner
+  // isn't defined yet, so refuse before any vault data is read.
+  if (vaultWindowArg(process.argv))
+    throw new Error(
+      "--from / --to select the locked vault (2016-12 to 2021-11). PHASE3-PREREG \"Research protocol\": no report, chart or summary of it is opened except in a vault run that prints only the candidates in its --candidates file, and that runner isn't built yet. Nothing was read.",
+    );
   const years = Number(arg("--years") ?? 2);
   const dryRun = process.argv.includes("--dry-run");
   const explore = arg("--explore");
