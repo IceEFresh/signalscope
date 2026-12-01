@@ -153,6 +153,27 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Everything else:** base = the 23e base screen, earnings ≤ 5 excluded, exit B with adds, matched control.
    - **Report:** whole, by half and for the newest 30%, long and short. Also show the FVG hold (E3-11 entries on the same gaps) beside it, for the same gaps: entering at formation vs on the retest.
    - The count of tries is 1, judged against the promotion bar.
+23m. **Exploration E8: short squeeze longs** (Chris, 2026-12-01; needs 23e). Bullish setups in heavily shorted stocks, entered at ¼ size: the GME / AMC play.
+   - **Short data, point in time:**
+     - FINRA short interest, as of its publication date (not its settlement date);
+     - shares outstanding from EDGAR company facts (`dei:EntityCommonStockSharesOutstanding`) as of each filing's acceptance date. This is a new cached backfill, one request per CIK, additive, for the 5-year window and the vault.
+   - **Columns on every trade:**
+     - `si_pct_out` (short interest ÷ shares outstanding, a short-float proxy that runs a little low because float < shares outstanding);
+     - `days_to_cover` (short interest ÷ the 20-session average volume);
+     - `si_change` (vs the prior publication);
+     - each column's age in days.
+   - With these columns, F07 and F16–F19 can be computed on the backfill using `si_pct_out` in place of short float. Label them as the proxy.
+   - **Candidate:** `si_pct_out` ≥ 20% (Chris's F16 threshold) on the 23e base screen, earnings ≤ 5 excluded.
+   - **Entry:** any of a BUTN, an F19 day (new 20-day high), or a confirmed chop breakout (the P3-0l definition), long only. Size fixed 0.25, then exit B adds. Matched control drawn from the same candidates on non-trigger days.
+   - **Report:** whole, by half and for the newest 30%. Descriptive splits:
+     - `days_to_cover` quintiles;
+     - `si_change` rising vs falling;
+     - which trigger fired;
+     - F17 / F18 state;
+     - `atr_ge_1_50`;
+     - the top 20 trades by R, with symbol and date.
+   - Social-sentiment history doesn't exist on the backfill, so the "dumb money" crowd signal is live only. Note it in the report.
+   - The count of tries is 1, judged against the promotion bar. The January 2021 (GME) and June 2021 (AMC) squeezes fall in the vault window, so nobody opens vault rows for them before a vault run.
 ## Builder loop, for each item
 
 1. Branch from the latest `main`: `plan/<item-id>-<slug>`.
