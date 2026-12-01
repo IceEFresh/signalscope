@@ -5,9 +5,9 @@
  * trade against exit B on `p3k3_all`.
  * - E5a: up to 5 adds (+2, +4, +6, +8, +10 ATR), each 50% of the current position, the same breakeven
  *   at weighted cost and trail rules.
- * - E5b: once a trade has 3 adds and its stop is at or beyond breakeven it's held through events:
- *   FOMC (in-hours) keeps exit B's breakeven / bar stop; before an out-of-hours release a bar stop is
- *   trailed on the two sessions before it; the earnings exit doesn't apply; the trail still does.
+ * - E5b (Chris's ruling, #149 review): once a trade has 3 adds and its stop is at or beyond breakeven,
+ *   the earnings rules (the E−3 / E−2 bar stop and the sale at the close of E−1) don't apply. Macro
+ *   events follow exit B's event rule; the trail still applies.
  * - E5c: both.
  * Descriptive (Chris's question: are event overreactions stopping good trades?): how far exit B's
  * trades ran in the 10 sessions after each kind of exit, and how often the move detector ends a trend
@@ -29,23 +29,23 @@ export const E5_MAX_ADDS = 5;
 
 const DESC: Record<E5Variant, string> = {
   E5a: "up to 5 adds (+2, +4, +6, +8, +10 ATR), each 50% of the current position, the same breakeven-at-weighted-cost and trail rules",
-  E5b: "once a trade has 3 adds and its stop is at or beyond breakeven it's held through events: FOMC (in-hours) keeps exit B's breakeven or event-eve bar stop, a bar stop is trailed on the two sessions before an out-of-hours release, the earnings exit doesn't apply, the trail still does",
+  E5b: "once a trade has 3 adds and its stop is at or beyond breakeven, the earnings rules (the E−3 / E−2 bar stop and the sale at the close of E−1) don't apply; macro events follow exit B's event rule; the trail still applies",
   E5c: "E5a and E5b together",
 };
 
-type E5Extras = Pick<ExitExtras, "maxAdds" | "holdThroughEvents" | "outOfHoursBefore">;
+type E5Extras = Pick<ExitExtras, "maxAdds" | "holdThroughEvents">;
 
-/** The exit extras for a variant; `outOfHoursBefore` is the symbol's bar indices before an out-of-hours event. */
-export function e5Extras(v: E5Variant, outOfHoursBefore: ReadonlySet<number>): E5Extras {
+/** The exit extras for a variant. */
+export function e5Extras(v: E5Variant): E5Extras {
   const adds: E5Extras = { maxAdds: E5_MAX_ADDS };
-  const hold: E5Extras = { holdThroughEvents: true, outOfHoursBefore };
+  const hold: E5Extras = { holdThroughEvents: true };
   return v === "E5a" ? adds : v === "E5b" ? hold : { ...adds, ...hold };
 }
 
 /** Exit B as run (null) or a variant, on the trade and its matched controls. */
-export function e5SimOptions<O extends object>(base: O, v: E5Variant | null, outOfHoursBefore: ReadonlySet<number>) {
+export function e5SimOptions<O extends object>(base: O, v: E5Variant | null) {
   if (!v) return base;
-  const x = e5Extras(v, outOfHoursBefore);
+  const x = e5Extras(v);
   return { ...base, exit: () => x, controlExit: x };
 }
 

@@ -370,9 +370,8 @@ async function main() {
       // 23h: p3k3_all under exit B and the three E5 variants; nothing else runs
       const c3 = p3k3Candidates(input, layers, ctx);
       const barDates = bars.map((b) => barDateOf(b) ?? "");
-      const outBefore = eventBeforeIndices(barDates, events.filter((e) => e.outOfHours));
       for (const [p, v] of E5_RUNS) {
-        const ts = simulateFunnelSymbol(input, c3, p, "stop", ctx, e5SimOptions(p3k3SimOptions("p3k3_all"), v, outBefore)).trades;
+        const ts = simulateFunnelSymbol(input, c3, p, "stop", ctx, e5SimOptions(p3k3SimOptions("p3k3_all"), v)).trades;
         // Descriptive (hindsight): how far each trade ran in the 10 sessions after its exit
         for (const t of ts) t.postExitMfeR10 = postExitMfeR(bars, barDates.indexOf(t.exitDate), t.dir, t.fill, t.risk);
         e5.trades.push(...ts);
@@ -593,7 +592,8 @@ async function main() {
     return;
   }
   if (e5) {
-    const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: sessionList[Math.floor(sessionList.length * 0.7)] ?? null };
+    // The newest 30% of exit B's trigger dates (the same cut for every variant), as E1
+    const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(e5.trades.filter((t) => t.population === E5_RUNS[0][0]).map((t) => t.scanId)) };
     const reportPath = `scripts/output/explore-e5-${e5.date}.md`;
     mkdirSync("scripts/output", { recursive: true });
     writeFileSync(reportPath, e5Lines(e5.trades, { hazard: e5.hazard, universe: uLine, date: e5.date, commit: e5.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));

@@ -281,15 +281,12 @@ export interface ExitExtras {
   /** 23h E5a (exploration): the add cap (default MAX_ADDS = 3); each add stays 50% of the current position. */
   maxAdds?: number;
   /**
-   * 23h E5b (exploration, Chris 2026-12-01): once the trade has 3 adds and its stop is at or beyond
-   * the weighted cost, it's held through events. In-hours events (FOMC) keep exit B's event rule
-   * (breakeven or the event-eve bar stop). Before an out-of-hours release, a bar stop is trailed on the
-   * two sessions before it (set at the closes of E−2 and E−1). The earnings rules (the E−2 / E−1 bar
-   * stop and the sale at the close of E−1) no longer apply. The 3R trail still does.
+   * 23h E5b (exploration; Chris's ruling, #149 review): once the trade has 3 adds and its stop is at or
+   * beyond the weighted cost, the earnings rules (the bar stop set at the closes of E−3 and E−2, and the
+   * sale at the close of E−1) no longer apply. Macro events follow exit B's event rule; the 3R trail
+   * still applies.
    */
   holdThroughEvents?: boolean;
-  /** 23h: bar indices whose close is the last before an out-of-hours event (E−1). */
-  outOfHoursBefore?: ReadonlySet<number>;
 }
 
 /**
@@ -491,13 +488,13 @@ export function simulateExitB(
   const eventTiers: EventTier[] = [];
   /** P3-0j: the rule that last set the stop, when it was an event or earnings rule. */
   let setBy: "event_stop" | "earnings_stop" | null = null;
+  const maxAdds = extra?.maxAdds ?? MAX_ADDS;
   const done = (j: number, exit: number, reason: ExitReason) =>
     finish(legs, dir, exit, baseRisk, {
       exitIndex: j, reason, holding: j - f, adds: legs.length - 1, addGapSkips, addCapReached: legs.length - 1 >= maxAdds, reached3R,
       ...(extra ? { eventTiers } : {}),
     });
   const stopReason = (): ExitReason => setBy ?? (trailed ? "trail_stop" : movedToBE ? "be_stop" : "stop");
-  const maxAdds = extra?.maxAdds ?? MAX_ADDS;
   /** 23i E6: the first bar that reached fill + 1 ATR14(D). */
   let reachedAtrAt: number | null = null;
   /** 23h E5b: 3 adds or more and the stop at or beyond the weighted cost. */
@@ -581,8 +578,6 @@ export function simulateExitB(
     }
     if (extra) {
       const barStop = dir === 1 ? b.low - (barFudge(atr[j]) ?? fudge) : b.high + (barFudge(atr[j]) ?? fudge);
-      // 23h E5b: a held trade trails a bar stop on the two sessions before an out-of-hours release
-      if (held() && (extra.outOfHoursBefore?.has(j) || extra.outOfHoursBefore?.has(j + 1))) tighten(barStop, "event_stop");
       if (extra.eventBefore?.has(j)) {
         const profit = dir * (b.close - fill);
         const a = atr[j];

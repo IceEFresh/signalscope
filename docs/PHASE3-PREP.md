@@ -1760,19 +1760,15 @@ Spec: docs/WORKFLOW.md 23g.
 
 ## 23h: exploration E5, more adds and holding capped trades through events (as built)
 
-Spec: docs/WORKFLOW.md 23h, with Chris's #149 answers (2026-12-01).
+Spec: docs/WORKFLOW.md 23h, with Chris's #149 rulings (2026-12-01).
 - **Run:** `simulate-aligned --years 5 --explore e5`. It first appends three `pending` rows (E5a, E5b, E5c). It then runs `p3k3_all` (P3-0k3 triggers and v2 size, stop entry, the 23e base gate) under exit B and each variant, and writes `scripts/output/explore-e5-<date>.md` and `-trades.csv`. The report uses the headline trades (ATR14 at D ≥ $1.50).
 - **Exit options (`ExitExtras`, absent = exit B as before):**
   - `maxAdds` (E5a: 5): adds at +2 ATR steps, each 50% of the current position as in exit B, with breakeven at weighted cost and the 3R trail.
-  - `holdThroughEvents` with `outOfHoursBefore` (E5b): once the trade has ≥ 3 adds and its stop is at or beyond the weighted cost, it's held through events.
-    - In-hours events (FOMC) keep exit B's event rule: breakeven, or the event-eve bar stop at ≥ 2R.
-    - Before an out-of-hours release, a bar stop is trailed on the two sessions before it (set at the closes of E−2 and E−1).
-    - The earnings rules (the E−2 / E−1 bar stop and the E−1 sale) don't apply.
-    - The 3R trail still does.
+  - `holdThroughEvents` (E5b; Chris's ruling on #149): once the trade has ≥ 3 adds and its stop is at or beyond the weighted cost, the earnings rules (the bar stop set at the closes of E−3 and E−2, and the sale at the close of E−1) don't apply. Macro events follow exit B's event rule, and the 3R trail still applies.
   - E5c sets both.
   - Matched controls use the same options.
 - **Report:**
-  - per run: trades, net and control expectancy, the paired mean vs exit B (whole, by half, newest 30%), and total R and R per month;
+  - per run: trades, net and control expectancy, the paired mean vs exit B (whole, by half, and the newest 30% of exit B's trigger dates via `heldOutFrom`), and total R and R per month;
   - the promotion-bar checks;
   - adds filled (0 to 5);
   - the exit-reason mix;

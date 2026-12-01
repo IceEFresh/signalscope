@@ -32,45 +32,35 @@ describe("23h E5b: holding a protected trade through events", () => {
   const q = climb(10);
   it("with 3 adds and the stop at or beyond breakeven, the earnings sale and bar stop don't apply; exit B still sells", () => {
     expect(run(q, { earningsAt: 7 })).toMatchObject({ reason: "earnings", exitIndex: 6 });
-    const held = run(q, { earningsAt: 7, holdThroughEvents: true, outOfHoursBefore: new Set() });
+    const held = run(q, { earningsAt: 7, holdThroughEvents: true });
     expect(held.reason).not.toBe("earnings");
     expect(held.exitIndex).toBeGreaterThan(6);
   });
 
   it("fewer than 3 adds: the earnings exit still applies", () => {
     const flat: Q[] = [[100, 101, 99.5, 100.5], [100.5, 102.5, 100, 102], ...Array.from({ length: 8 }, (): Q => [102, 102.5, 101.5, 102])];
-    expect(run(flat, { earningsAt: 7, holdThroughEvents: true, outOfHoursBefore: new Set() })).toMatchObject({ reason: "earnings", exitIndex: 6 });
+    expect(run(flat, { earningsAt: 7, holdThroughEvents: true })).toMatchObject({ reason: "earnings", exitIndex: 6 });
   });
 
-  it("in-hours events (FOMC) keep exit B's breakeven / bar stop for a held trade", () => {
+  it("macro events follow exit B's event rule for a held trade (the ≥ 2R bar stop included)", () => {
     const q2 = climb(10);
     q2[6] = [112, 122, 120, 121]; // profit ≥ 2R at the close before the event: exit B sets a bar stop at 120 − fudge
     q2[7] = [121, 121, 100, 101];
     const exitB = run(q2, { eventBefore: new Set([6]) });
-    const held = run(q2, { eventBefore: new Set([6]), holdThroughEvents: true, outOfHoursBefore: new Set() });
-    expect(held).toMatchObject({ reason: "event_stop", exitIndex: 7, exit: exitB.exit });
-  });
-
-  it("before an out-of-hours release a held trade trails a bar stop on the two sessions before it; exit B doesn't", () => {
-    const q2 = climb(10);
-    q2[6] = [110.5, 111, 108, 110]; // E−1 (the release opens bar 7): dips below bar 5's low − fudge, still above breakeven
-    const oob = new Set([6]);
-    const held = run(q2, { eventBefore: oob, holdThroughEvents: true, outOfHoursBefore: oob });
-    expect(held).toMatchObject({ reason: "event_stop", exitIndex: 6 });
-    expect(held.exit).toBeCloseTo(109.5 - 0.22, 9);
-    expect(run(q2, { eventBefore: oob }).exitIndex).not.toBe(6);
+    const held = run(q2, { eventBefore: new Set([6]), holdThroughEvents: true });
+    expect(held).toEqual(exitB);
+    expect(held).toMatchObject({ reason: "event_stop", exitIndex: 7 });
   });
 });
 
 describe("23h E5 options, pairing and peak size", () => {
   it("variants map to extras; controls get the same", () => {
-    const oob = new Set([3]);
-    expect(e5Extras("E5a", oob)).toEqual({ maxAdds: 5 });
-    expect(e5Extras("E5b", oob)).toEqual({ holdThroughEvents: true, outOfHoursBefore: oob });
-    expect(e5Extras("E5c", oob)).toMatchObject({ maxAdds: 5, holdThroughEvents: true });
-    const o = e5SimOptions({ size: () => 1 }, "E5a", oob) as unknown as { exit: () => unknown; controlExit: unknown };
+    expect(e5Extras("E5a")).toEqual({ maxAdds: 5 });
+    expect(e5Extras("E5b")).toEqual({ holdThroughEvents: true });
+    expect(e5Extras("E5c")).toEqual({ maxAdds: 5, holdThroughEvents: true });
+    const o = e5SimOptions({ size: () => 1 }, "E5a") as unknown as { exit: () => unknown; controlExit: unknown };
     expect(o.exit()).toEqual(o.controlExit);
-    expect(e5SimOptions({ size: () => 1 }, null, oob)).toEqual({ size: expect.any(Function) });
+    expect(e5SimOptions({ size: () => 1 }, null)).toEqual({ size: expect.any(Function) });
   });
 
   it("pairs by trade; peak shares and peak dollars over the initial risk", () => {

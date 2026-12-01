@@ -199,7 +199,8 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - Tests on fixtures: the index arithmetic (a member missing a bar is excluded that day, not zero), the 5-member minimum, the map being the single source (no other ETF list in `src/`).
 23p. **Event rule v2** (Chris, 2026-12-01: "Let's not mess with a profitable trade before these events. Our exit rules are sufficient... We should be more aggressive moving to break even before these events."). Build it before 23j.
    - **New rule.** At the close before every macro event (in-hours or out-of-hours), a trade whose close is beyond its fill moves its stop to breakeven: the fill, or the weighted cost after adds. The stop never loosens. There is no bar stop at ≥ 2R any more, and a trade not in profit keeps its stop. After the event, the trade is managed by exit B's own rules as before.
-   - **Unchanged:** the × 0.5 entry size for an out-of-hours event within 5 sessions, and the earnings rule (bar stop at the closes of E−3 and E−2, sold at the close of E−1). Chris, 2026-12-01: "the earnings exits I think are still wise. those gaps can be a killer. we can always get in again after".
+   - **No event half size** (Chris, 2026-12-01: "drop the half size for out of hours event unless it has been a proven risk mitigation strategy"). In the frozen 5-year `p3k3_all` run, event-halved trades (25,528) and full-size ones (27,903) had the same tails in R: stop-gap exits 12.6% vs 12.2%, losses of 1.5R or worse 1.54% vs 1.47%, and a 5th percentile of −1.15R for both. Their mean was −0.144R vs −0.185R. Halving cut dollars without cutting any gap risk per R, so the × 0.5 goes. The size is the p3k3 v2 layers only. The `event_half` column stays, as a descriptive flag.
+   - **Unchanged:** the earnings rule (bar stop at the closes of E−3 and E−2, sold at the close of E−1). Chris, 2026-12-01: "the earnings exits I think are still wise. those gaps can be a killer. we can always get in again after".
    - **Scope.** This becomes exit B's event rule for every research run and the live STP log. It is a scope decision, not a tested result. Like PR 1-0, it still gets an entry in `scripts/backtesting-experiments.md` that records what changed and why. Forward tests F1 and F2 keep the frozen b835d8b rule, because they're pre-registered. The frozen 5-year results stay as they are.
    - **Measurement, `--explore e10`** (2 tries, logged before the run): `p3k3_all` under the new exit B, paired by trade against (a) the old rule (bar stop at ≥ 2R, breakeven at ≥ 1 ATR) and (b) no event rule at all. Report the paired mean, total R, the exit-reason mix, and how many trades the new rule moved to breakeven and then stopped at breakeven.
    - **Trend-change study** (descriptive). For every FOMC, CPI, NFP and PPI date in the window: did SPY's weekly trend state (22u, close vs a rising 20-week SMA plus the monthly / rolling opens) flip within 5 and 20 sessions? Compare that with the same rate on non-event sessions. For each trade the old rule event-stopped: did the stock's HTF state flip, or the move end (mX / pmX), within 10 sessions of the exit? What was its best excursion in R over those 10 sessions?
@@ -214,6 +215,10 @@ Chris (2026-12-01) runs the NAS once, after 23o and 23p merge, with `run-next.sh
 - 23j also adds estimator (e) to E4: log its row and run it.
 - Update the `Send:` line at the top of the script with every new output file.
 - The 23o PR body lists every step in `run-after.sh`, in order, with the item it belongs to.
+
+### Pine strategy sync
+
+`docs/pine/stp-strategy.pine` is Chris's TradingView backtest of the same rules (Chris, 2026-12-01: "keep that strategy in sync with our work here"). Any PR that changes the default STP triggers, exit B, the event or earnings rules, or the p3k3 size updates that file in the same PR and bumps its `SYNC:` line. Exploration variants that don't change the defaults leave it alone. The reviewer pastes the new version into TradingView.
 
 ## Builder loop, for each item
 
