@@ -75,7 +75,8 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "fwd_butn_long" | "fwd_all" | "fwd_stop05"
   | "e1_exitB" | "e1_BE1" | "e1_BE2" | "e1_BE3" | "e1_BE1R" | "e1_BE2R" | "e1_BE3R"
   | `e2_${"primary" | "E2a" | "E2b" | "E2c"}_${"p3k4" | "move"}`
-  | "e4_p3k3_all";
+  | "e4_p3k3_all"
+  | "e5_exitB" | "e5_E5a" | "e5_E5b" | "e5_E5c";
 
 export interface SymbolInput {
   symbol: string;
@@ -211,6 +212,10 @@ export interface FunnelTrade extends Trade {
   wykShakeout?: boolean | null;
   wykSectorMoving?: boolean | null;
   wykRangeSessions?: number | null;
+  /** 23h: Σ shares × fill over every leg (the position's dollar cost at its peak). */
+  peakCost?: number;
+  /** 23h E5 descriptive (hindsight): best excursion from the fill in the 10 sessions after the exit, any exit reason. */
+  postExitMfeR10?: number | null;
   /** 23g E4 (measurement only): room to resistance in R at D under each estimator ("open_air": no level). */
   e4Room?: Record<"swing" | "high60" | "usual" | "high252", number | "open_air" | null>;
   /** 23c E1: this trade is the one re-entry of the setup with this key (pairKey of its first trade). */
@@ -280,7 +285,7 @@ export function funnelControl(
   mode: ControlMode = "after",
   exclude?: (k: number) => boolean,
   /** 23c: the trade's exit variant (an earlier breakeven), applied to the control too. */
-  controlExtra?: Pick<ExitExtras, "be">,
+  controlExtra?: Pick<ExitExtras, "be" | E5Keys>,
 ): { i: number; netR: number } | null {
   const pool: number[] = [];
   const range = controlPoolRange(c.setup.i, c.setup.type, bars.length, mode);
@@ -317,6 +322,9 @@ export interface FunnelCounts {
  * Steps 4–6 for one symbol, one population and one arm, one position per ticker.
  * P3-0k reuses it with its own membership and size (`opts`).
  */
+/** 23h E5 exit options a variant may set on a trade and its controls. */
+type E5Keys = "maxAdds" | "holdThroughEvents";
+
 /** 23c: the exits after which a setup may be re-entered once. */
 export const REENTRY_EXITS: ReadonlySet<ExitReason> = new Set<ExitReason>(["be_stop", "stop", "stop_gap"]);
 
@@ -333,9 +341,9 @@ export function simulateFunnelSymbol(
     /** P3-0k3: a per-trade add-quantity rule (the "build to layer size" variant), given the initial shares and the R unit. */
     addQty?: (c: Candidate, initialShares: number, risk: number) => ExitExtras["addQty"];
     /** P3-0k4 exit D: extra exit settings per trade (the move end and no 3R trail); null keeps exit B. */
-    exit?: (c: Candidate) => Pick<ExitExtras, "moveEndAt" | "moveEndStop" | "noTrail" | "trailRisk" | "be"> | null;
-    /** 23c: the exit variant the matched controls use too (an earlier breakeven). */
-    controlExit?: Pick<ExitExtras, "be">;
+    exit?: (c: Candidate) => Pick<ExitExtras, "moveEndAt" | "moveEndStop" | "noTrail" | "trailRisk" | "be" | E5Keys> | null;
+    /** 23c / 23h: the exit variant the matched controls use too. */
+    controlExit?: Pick<ExitExtras, "be" | E5Keys>;
     /**
      * 23c E1: one re-entry per setup after a `be_stop`, `stop` or `stop_gap` exit: the first trigger
      * in the same direction within `within` sessions of the exit bar that `ok` accepts (given the
@@ -417,7 +425,7 @@ export function simulateFunnelSymbol(
       variant: "calendar", swing: {}, layerMarket: layers.market, layerSector: layers.sector, layerIndustry: layers.industry,
       sizeMult: layers.sizeMult, sizeMultIndustry: layers.sizeMultIndustry, sizeMultOpens: layers.sizeMultOpens, sizeMultTrend: layers.sizeMultTrend,
       stockFactor: stock, sizeCombined: size, floorHit: stock * layers.sizeMult * (c.eventHalf ? 0.5 : 1) < 0.25, absFullFixedHalf: false,
-      finvizBase: c.gates.gateFinviz, finvizScreens: [], baseRisk, shares: x.shares, sharesAtExit: x.sharesAtExit, dollarGross: x.dollarGross, dollarNet: x.dollarNet,
+      finvizBase: c.gates.gateFinviz, finvizScreens: [], baseRisk, shares: x.shares, sharesAtExit: x.sharesAtExit, peakCost: x.peakCost, dollarGross: x.dollarGross, dollarNet: x.dollarNet,
       alignment: null, weekUsed: null, monthUsed: null, roomW: null, symbol, scanId: s.date, scanStart: new Date(`${s.date}T21:00:00Z`),
       fillDate, exitDate: dates[x.exitIndex] ?? "", dir: s.dir, type: s.type, firedRules: s.firedRules, entry: s.entry, fill: e.fill, stop: s.stop,
       exit: x.exit, risk: e.risk, grossR: x.grossR, netR: x.netR, reason: x.reason, holding: x.holding, adds: x.adds, addGapSkips: x.addGapSkips,

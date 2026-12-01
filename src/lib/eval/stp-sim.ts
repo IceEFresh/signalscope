@@ -272,6 +272,15 @@ export interface ExitExtras {
    * entry (shorts mirrored). The add-breakeven, trail, event and earnings rules are unchanged.
    */
   be?: BeRule;
+  /** 23h E5a (exploration): the add cap (default MAX_ADDS = 3); each add stays 50% of the current position. */
+  maxAdds?: number;
+  /**
+   * 23h E5b (exploration; Chris's ruling, #149 review): once the trade has 3 adds and its stop is at or
+   * beyond the weighted cost, the earnings rules (the bar stop set at the closes of E−3 and E−2, and the
+   * sale at the close of E−1) no longer apply. Macro events follow exit B's event rule; the 3R trail
+   * still applies.
+   */
+  holdThroughEvents?: boolean;
 }
 
 /**
@@ -361,6 +370,8 @@ export interface TradeExit {
   size: number;
   shares: number;
   sharesAtExit: number;
+  /** 23h: Σ shares × fill price over every leg: the position's dollar cost at its peak (adds are never sold early). */
+  peakCost: number;
   dollarGross: number;
   dollarNet: number;
 }
@@ -386,7 +397,7 @@ function finish(
   dir: Dir,
   exit: number,
   baseRisk: number,
-  base: Omit<TradeExit, "grossR" | "netR" | "initialUnitR" | "size" | "shares" | "sharesAtExit" | "dollarGross" | "dollarNet" | "exit" | "addPrices">,
+  base: Omit<TradeExit, "grossR" | "netR" | "initialUnitR" | "size" | "shares" | "sharesAtExit" | "dollarGross" | "dollarNet" | "exit" | "addPrices" | "peakCost">,
 ): TradeExit {
   const shares = legs[0].qty;
   const sharesAtExit = legs.reduce((sum, l) => sum + l.qty, 0);
@@ -395,7 +406,7 @@ function finish(
   const dollarNet = dollarGross - costs;
   const fill = legs[0].price;
   const initialUnitR = (shares * dir * (exit - fill) - COST_PER_LEG * shares * (fill + exit)) / baseRisk;
-  return { ...base, addPrices: legs.slice(1).map((l) => l.price), exit, grossR: dollarGross / baseRisk, netR: dollarNet / baseRisk, initialUnitR, size: sharesAtExit / shares, shares, sharesAtExit, dollarGross, dollarNet };
+  return { ...base, addPrices: legs.slice(1).map((l) => l.price), exit, grossR: dollarGross / baseRisk, netR: dollarNet / baseRisk, initialUnitR, size: sharesAtExit / shares, shares, sharesAtExit, peakCost: legs.reduce((sum, l) => sum + l.qty * l.price, 0), dollarGross, dollarNet };
 }
 
 /**
@@ -471,12 +482,15 @@ export function simulateExitB(
   const eventTiers: EventTier[] = [];
   /** P3-0j: the rule that last set the stop, when it was an event or earnings rule. */
   let setBy: "event_stop" | "earnings_stop" | null = null;
+  const maxAdds = extra?.maxAdds ?? MAX_ADDS;
   const done = (j: number, exit: number, reason: ExitReason) =>
     finish(legs, dir, exit, baseRisk, {
-      exitIndex: j, reason, holding: j - f, adds: legs.length - 1, addGapSkips, addCapReached: legs.length - 1 >= MAX_ADDS, reached3R,
+      exitIndex: j, reason, holding: j - f, adds: legs.length - 1, addGapSkips, addCapReached: legs.length - 1 >= maxAdds, reached3R,
       ...(extra ? { eventTiers } : {}),
     });
   const stopReason = (): ExitReason => setBy ?? (trailed ? "trail_stop" : movedToBE ? "be_stop" : "stop");
+  /** 23h E5b: 3 adds or more and the stop at or beyond the weighted cost. */
+  const held = () => extra?.holdThroughEvents === true && legs.length - 1 >= 3 && dir * (stop - avgCost()) >= -1e-9;
   const tighten = (c: number | null, by: "event_stop" | "earnings_stop") => {
     if (c != null && tighter(stop, c) === c && c !== stop) {
       stop = c;
@@ -500,7 +514,7 @@ export function simulateExitB(
     // Adds: stop-limit orders at successive 2R levels; a level the bar opened through is skipped.
     // Never on the entry day (Chris, §1e): from f+1 on, a level the fill bar already passed follows the gap rule.
     let pendingStop: number | null = null;
-    for (; j > f && legs.length - 1 < MAX_ADDS; ) {
+    for (; j > f && legs.length - 1 < maxAdds; ) {
       const level = fill + dir * nextAdd * addStep;
       if (b.open != null && (dir === 1 ? b.open > level : b.open < level)) {
         addGapSkips++;
@@ -516,8 +530,8 @@ export function simulateExitB(
       if (tighter(stop, be) === be && be !== stop) pendingStop = be;
     }
     if (dir === 1 ? b.high >= threeR : b.low <= threeR) reached3R = true;
-    // P3-0j: never hold through earnings: sold at the close of E−1
-    if (extra?.earningsAt != null && j === extra.earningsAt - 1) return done(j, b.close, "earnings");
+    // P3-0j: never hold through earnings: sold at the close of E−1 (23h E5b: unless the trade is held through events)
+    if (extra?.earningsAt != null && j === extra.earningsAt - 1 && !held()) return done(j, b.close, "earnings");
     if (j === f + EXIT_B_CAP) return done(j, b.close, "time_cap");
     // From the next bar: breakeven after adds, then the trail once 3R has been touched.
     if (pendingStop != null && tighter(stop, pendingStop) === pendingStop && pendingStop !== stop) {
@@ -553,7 +567,7 @@ export function simulateExitB(
         } else eventTiers.push("event_hold");
       }
       const E = extra.earningsAt;
-      if (E != null && j >= E - 3 && j < E - 1) tighten(barStop, "earnings_stop");
+      if (E != null && j >= E - 3 && j < E - 1 && !held()) tighten(barStop, "earnings_stop");
     }
   }
   return done(last, bars[last].close, "end_of_data");
