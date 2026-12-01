@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
-import { simulateExitB } from "@/lib/eval/stp-sim";
+import { EXIT_B_CAP, simulateExitB } from "@/lib/eval/stp-sim";
 import type { Candidate, FunnelTrade } from "@/lib/eval/funnel-sim";
 import {
   earningsCoverageNote,
@@ -107,7 +107,8 @@ describe("22z evaluation", () => {
 describe("22z review fixes (PHASE3-PREREG clarifications, 2026-11-30)", () => {
   it("matured trades only: a trigger counts once 60 sessions have passed to the look's last bar", () => {
     const sessions = Array.from({ length: 100 }, (_, k) => `2027-${String(1 + Math.floor(k / 28)).padStart(2, "0")}-${String(1 + (k % 28)).padStart(2, "0")}`);
-    expect(MATURE_SESSIONS).toBe(60);
+    expect(MATURE_SESSIONS).toBe(EXIT_B_CAP);
+    expect(EXIT_B_CAP).toBe(60);
     expect(maturedThrough(sessions, sessions[99])).toBe(sessions[39]);
     expect(maturedThrough(sessions, sessions[60])).toBe(sessions[0]);
     expect(maturedThrough(sessions, sessions[59])).toBeNull(); // fewer than 60 sessions in the look
@@ -141,6 +142,8 @@ describe("22z review fixes (PHASE3-PREREG clarifications, 2026-11-30)", () => {
     const stale = earningsCoverageNote({ symbols: 10, withFile: 9, oldestBuilt: "2027-02-01" }, "2027-03-01");
     expect(stale.warn).toBe(true);
     expect(stale.line).toContain("Rerun backfill-earnings");
+    expect(stale.line).toContain("Earnings coverage end: 2027-02-01");
+    expect(stale.coverageEnd).toBe("2027-02-01");
     const low = earningsCoverageNote({ symbols: 10, withFile: 7, oldestBuilt: "2027-03-02" }, "2027-03-01");
     expect(low.warn).toBe(true);
     expect(low.line).toContain("under 80% coverage");

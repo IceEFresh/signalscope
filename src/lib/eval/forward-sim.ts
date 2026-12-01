@@ -13,7 +13,7 @@
  * pairs (F2) and ≥ 3 calendar months since FORWARD_FROM; before that the look is INTERIM and can't
  * KEEP. KEEP also needs the metric positive in each half of the forward trades split by trigger date.
  */
-import { groupMetrics, type Dir } from "./stp-sim";
+import { EXIT_B_CAP, groupMetrics, type Dir } from "./stp-sim";
 import { pairKey, type Candidate, type FunnelTrade, type Population } from "./funnel-sim";
 
 export const FORWARD_FROM = "2026-12-01";
@@ -63,8 +63,8 @@ export function stop05Candidates<C extends Candidate>(cands: readonly C[], atr: 
   return out;
 }
 
-/** Exit B's 60-session time cap: a forward trigger counts once this many sessions have passed (PHASE3-PREREG, matured trades only). */
-export const MATURE_SESSIONS = 60;
+/** Exit B's time cap (EXIT_B_CAP, 60 sessions): a forward trigger counts once this many sessions have passed (PHASE3-PREREG, matured trades only). */
+export const MATURE_SESSIONS = EXIT_B_CAP;
 
 /**
  * The last trigger date that has matured on a look whose last bar is `asOf`: the session
@@ -91,15 +91,17 @@ export const EARNINGS_MIN_COVERAGE = 0.8;
  * once it's filed. Files built before the look's last session can miss a release near its end (the
  * trade isn't excluded and doesn't get the earnings exit). Warn on stale files or low coverage.
  */
-export function earningsCoverageNote(c: { symbols: number; withFile: number; oldestBuilt: string | null }, asOf: string): { line: string; warn: boolean } {
+export function earningsCoverageNote(c: { symbols: number; withFile: number; oldestBuilt: string | null }, asOf: string): { line: string; warn: boolean; coverageEnd: string | null } {
   const share = c.symbols ? c.withFile / c.symbols : 0;
-  const stale = c.oldestBuilt == null || c.oldestBuilt < asOf;
+  // The coverage end: the oldest file's build date (no release filed after it is known for that symbol)
+  const coverageEnd = c.oldestBuilt;
+  const stale = coverageEnd == null || coverageEnd < asOf;
   const low = share < EARNINGS_MIN_COVERAGE;
   const line =
-    `Earnings coverage: ${c.withFile}/${c.symbols} forward symbols (${(share * 100).toFixed(0)}%) have an EDGAR earnings file; oldest built ${c.oldestBuilt ?? "n/a"}, look ends ${asOf}.` +
-    (stale ? ` WARNING: files built before the look's last session can miss earnings filed since, so those triggers aren't excluded and lack the earnings exit. Rerun backfill-earnings first.` : "") +
+    `Earnings coverage end: ${coverageEnd ?? "n/a"} (the oldest EDGAR earnings file's build date); last bar ${asOf}. ${c.withFile}/${c.symbols} forward symbols (${(share * 100).toFixed(0)}%) have an earnings file.` +
+    (stale ? ` WARNING: the coverage end is older than the last bar, so earnings filed since are missing: those triggers aren't excluded and lack the earnings exit. Rerun backfill-earnings first.` : "") +
     (low ? ` WARNING: under ${(EARNINGS_MIN_COVERAGE * 100).toFixed(0)}% coverage: symbols without a file are never excluded for earnings (unknown is kept).` : "");
-  return { line, warn: stale || low };
+  return { line, warn: stale || low, coverageEnd };
 }
 
 /** Calendar months from FORWARD_FROM to `asOf` (YYYY-MM-DD), as a fraction. */
