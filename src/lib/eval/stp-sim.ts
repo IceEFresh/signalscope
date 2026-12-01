@@ -272,6 +272,12 @@ export interface ExitExtras {
    * entry (shorts mirrored). The add-breakeven, trail, event and earnings rules are unchanged.
    */
   be?: BeRule;
+  /**
+   * 23i E6 (exploration): structural breakeven. Once the trade has reached fill + 1 × ATR14(D), a later
+   * confirmed 3-bar fractal low above the fill (its low below both neighbours, confirmed at the next bar's
+   * close; shorts mirrored) moves the stop to the fill, live from the bar after confirmation; never loosens.
+   */
+  structuralBe?: boolean;
   /** 23h E5a (exploration): the add cap (default MAX_ADDS = 3); each add stays 50% of the current position. */
   maxAdds?: number;
   /**
@@ -489,6 +495,8 @@ export function simulateExitB(
       ...(extra ? { eventTiers } : {}),
     });
   const stopReason = (): ExitReason => setBy ?? (trailed ? "trail_stop" : movedToBE ? "be_stop" : "stop");
+  /** 23i E6: the first bar that reached fill + 1 ATR14(D). */
+  let reachedAtrAt: number | null = null;
   /** 23h E5b: 3 adds or more and the stop at or beyond the weighted cost. */
   const held = () => extra?.holdThroughEvents === true && legs.length - 1 >= 3 && dir * (stop - avgCost()) >= -1e-9;
   const tighten = (c: number | null, by: "event_stop" | "earnings_stop") => {
@@ -538,6 +546,21 @@ export function simulateExitB(
       stop = pendingStop;
       movedToBE = true;
       setBy = null;
+    }
+    // 23i E6: structural breakeven. Bar j confirms a fractal low at k = j − 1 (both neighbours inside the trade)
+    if (extra?.structuralBe) {
+      const atrD = atr[f - 1] ?? null;
+      if (reachedAtrAt == null && atrD != null && atrD > 0 && dir * ((dir === 1 ? b.high : b.low) - fill) >= atrD - 1e-12) reachedAtrAt = j;
+      const k = j - 1;
+      const lo = (x: DailyBar) => (dir === 1 ? x.low : x.high);
+      if (reachedAtrAt != null && k > reachedAtrAt && k - 1 >= f) {
+        const fractal = dir * (lo(bars[k - 1]) - lo(bars[k])) > 0 && dir * (lo(b) - lo(bars[k])) > 0;
+        if (fractal && dir * (lo(bars[k]) - fill) > 0 && tighter(stop, fill) === fill && fill !== stop) {
+          stop = fill;
+          movedToBE = true;
+          setBy = null;
+        }
+      }
     }
     // 23c E1: the earlier breakeven, from the next bar; never loosens a tighter stop
     if (extra?.be && beTriggered(extra.be, b, j, f, dir, fill, risk, atr[f - 1] ?? null) && tighter(stop, fill) === fill && fill !== stop) {

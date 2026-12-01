@@ -76,7 +76,8 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "e1_exitB" | "e1_BE1" | "e1_BE2" | "e1_BE3" | "e1_BE1R" | "e1_BE2R" | "e1_BE3R"
   | `e2_${"primary" | "E2a" | "E2b" | "E2c"}_${"p3k4" | "move"}`
   | "e4_p3k3_all"
-  | "e5_exitB" | "e5_E5a" | "e5_E5b" | "e5_E5c";
+  | "e5_exitB" | "e5_E5a" | "e5_E5b" | "e5_E5c"
+  | "e6_exitB" | "e6_E6" | "e6_E6R";
 
 export interface SymbolInput {
   symbol: string;
@@ -323,7 +324,7 @@ export interface FunnelCounts {
  * P3-0k reuses it with its own membership and size (`opts`).
  */
 /** 23h E5 exit options a variant may set on a trade and its controls. */
-type E5Keys = "maxAdds" | "holdThroughEvents";
+type E5Keys = "maxAdds" | "holdThroughEvents" | "structuralBe";
 
 /** 23c: the exits after which a setup may be re-entered once. */
 export const REENTRY_EXITS: ReadonlySet<ExitReason> = new Set<ExitReason>(["be_stop", "stop", "stop_gap"]);
