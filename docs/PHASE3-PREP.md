@@ -949,6 +949,13 @@ Same KEEP rule.
   - **Live keys (log only):** adds `move_htf_state`, `move_in_range` and `move_pause_warnings`. `p3k4_candidate` needs `move_in_range` false.
   - **Pine:** `docs/pine/stp-moves-p3k4.pine` is a visual aid only. It omits the F25/F22 breakout filter, the distribution end rule, pmX's trend condition and the U-turn trend / well-bid conditions. `moves.ts` is the reference.
 
+**Amendment, RSP/SPY breadth split (Chris, 2026-11-30). Descriptive only.** Cap-weighted vs equal-weight participation: when SPY rises while RSP/SPY falls, the rally is narrow (a few mega-caps) and most single names aren't setting up.
+- **Data:** RSP daily bars join the ETF fetch (`backfill-etf-bars/`), same window and warm-up as the other ETFs.
+- **Flag at D:** ratio = RSP close ÷ SPY close; `breadth_narrow` = ratio < its 20-session SMA **and** that SMA below its value 5 sessions earlier; `breadth_broad` = the mirror; otherwise `breadth_mixed`. Bars ≤ D only.
+- **Report:** every P3-0k3 / P3-0k4 / watch population split by `breadth_narrow` / `breadth_mixed` / `breadth_broad` at the trigger (R per trade, win rate, 3R-reached rate, n), long and short, held out and full. No gate and no KEEP verdict. If it separates results, Chris decides whether it becomes a market-layer rule, pre-registered for the live read.
+- **Live key (log-only):** `breadth_rsp_spy` (`narrow` / `mixed` / `broad`) and the ratio.
+- **Tests:** the narrow / broad / mixed edges; RSP missing on a date → null (not mixed); look-ahead (D+1 bars don't change D's flag).
+
 ## P3-0k5: 5-year backfill window (Chris, 2026-11-26)
 
 **Why:** P3-0k3 without the room gate gives 149 trades in 2 years, about 45 held out against the 100 KEEP needs. 5 years gives roughly 375 / 110 at the same rate, and enough completed moves per stock for the P3-0k4 profile.
