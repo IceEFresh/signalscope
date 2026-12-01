@@ -6,7 +6,7 @@ import { barDateOf } from "@/lib/harvester/universe/backfill";
 import { zigzag } from "@/lib/harvester/universe/swings";
 import { beTriggered, scanSymbol, simulateExitB, type ExitExtras } from "@/lib/eval/stp-sim";
 import { pairKey, REENTRY_EXITS, simulateFunnelSymbol, symbolCandidates, type FunnelTrade } from "@/lib/eval/funnel-sim";
-import { E1_TRIES, E1_VARIANTS, e1ExperimentRow, e1Row, e1Setups, e1SimOptions, e1TradesCsv, promotionBar, reentryOk } from "@/lib/eval/explore-e1";
+import { baseSideR, E1_TRIES, E1_VARIANTS, e1ExperimentRow, windowMonths, e1Row, e1Setups, e1SimOptions, e1TradesCsv, promotionBar, reentryOk } from "@/lib/eval/explore-e1";
 
 type Q = [number, number, number, number]; // open, high, low, close
 const mk = (q: readonly Q[]): DailyBar[] => q.map(([open, high, low, close], k) => ({ open, high, low, close, volume: 1e6, time: Date.UTC(2025, 0, 6 + k) / 1000 }));
@@ -139,6 +139,26 @@ describe("23c E1 scoring and the promotion bar", () => {
     const base = e1Setups([t("2022-01-03", -1, { population: "e1_exitB" }), t("2022-02-01", 0.5, { population: "e1_exitB" })]);
     const row = e1Row("BE1R", ss, base, { mid: "2022-01-15", heldFrom: "2022-02-01" });
     expect(row).toMatchObject({ pairs: 2, pairedMean: 1, pairedH1: 2, pairedH2: 0, pairedHeld: 0, reentries: 1, reentryRate: 1, reentryExp: 2 });
+  });
+
+  it("a re-entry whose trigger exit B also traded: exit B's side is its first trade plus that trade (any trigger type); system-level total R and R per month", () => {
+    const first = t("2022-01-03", -1, { reason: "stop" });
+    const re = t("2022-01-10", 2, { type: "inside", reentryOf: pairKey(first) });
+    const ss = e1Setups([first, re, t("2022-02-01", 0.5)]);
+    const b = (scanId: string, netR: number, extra: Partial<FunnelTrade> = {}) => t(scanId, netR, { population: "e1_exitB", ...extra });
+    // exit B: the same first trigger (−1), its own trade on the re-entry trigger (+0.5, type inside), and the later setup
+    const base = e1Setups([b("2022-01-03", -1, { reason: "stop" }), b("2022-01-10", 0.5, { type: "inside" }), b("2022-02-01", 0.5)]);
+    expect(baseSideR(ss[0], new Map(base.map((x) => [x.key, x])))).toEqual({ r: -0.5, withReentry: true });
+    const row = e1Row("BE1R", ss, base, { mid: "2022-01-15", heldFrom: "2022-02-01" }, windowMonths("2022-01-01", "2022-12-31"));
+    expect(row).toMatchObject({ pairs: 2, pairsWithBaseReentry: 1, pairedH1: 1.5, pairedH2: 0, totalR: 1.5 });
+    expect(row.pairedMean).toBeCloseTo(0.75, 12);
+    expect(row.rPerMonth).toBeCloseTo(1.5 / windowMonths("2022-01-01", "2022-12-31"), 12);
+    expect(windowMonths("2022-01-01", "2022-12-31")).toBeCloseTo(364 / (365.25 / 12), 9);
+    // exit B didn't take the re-entry trigger: its side is the first trade alone
+    const base2 = e1Setups([b("2022-01-03", -1, { reason: "stop" }), b("2022-02-01", 0.5)]);
+    expect(baseSideR(ss[0], new Map(base2.map((x) => [x.key, x])))).toEqual({ r: -1, withReentry: false });
+    // exit B didn't trade the first trigger: no pair
+    expect(baseSideR(ss[0], new Map())).toBeNull();
   });
 
   it("promotion bar: ≥ 300, exp > 0, ≥ 0.15R over control, both halves and the newest 30%, no year > half the R", () => {

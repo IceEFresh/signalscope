@@ -150,12 +150,37 @@ export interface E1Row {
   beRan3: number | null;
   beWithPath: number;
   bar: E1Bar;
+  /** Paired setups whose re-entry trigger exit B also traded as its own setup (both trades in exit B's side). */
+  pairsWithBaseReentry: number;
+  /** System level: total R over all the variant's trades, and per month of the window. */
+  totalR: number;
+  rPerMonth: number | null;
+}
+
+/** Calendar months between two YYYY-MM-DD dates (average month length). */
+export function windowMonths(from: string, to: string): number {
+  const d = (Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000;
+  return Number.isFinite(d) && d > 0 ? d / (365.25 / 12) : 0;
+}
+
+/**
+ * Exit B's side of a pair: its trade on the setup's first trigger, plus, when the variant re-entered,
+ * exit B's own trade on that re-entry trigger (same symbol, trigger date, direction, type) if exit B
+ * took it. Null when exit B didn't trade the first trigger.
+ */
+export function baseSideR(s: E1Setup, base: ReadonlyMap<string, E1Setup>): { r: number; withReentry: boolean } | null {
+  const first = base.get(s.key);
+  if (!first) return null;
+  const re = s.reentry ? base.get(pairKey(s.reentry)) : undefined;
+  return { r: first.r + (re?.r ?? 0), withReentry: re != null };
 }
 
 /** One variant's row against exit B on the same setups (the setups only exit B traded, or only the variant traded, are unpaired). */
-export function e1Row(variant: E1Variant, vs: readonly E1Setup[], base: readonly E1Setup[], cuts: E1Cuts): E1Row {
+export function e1Row(variant: E1Variant, vs: readonly E1Setup[], base: readonly E1Setup[], cuts: E1Cuts, months = 0): E1Row {
+  // Every exit-B setup is looked up, so a re-entry of another trigger type still finds exit B's trade
   const b = new Map(base.map((s) => [s.key, s]));
-  const pairs = vs.filter((s) => b.has(s.key)).map((s) => ({ scanId: s.scanId, diff: s.r - b.get(s.key)!.r }));
+  const sides = vs.map((s) => ({ s, side: baseSideR(s, b) })).filter((x) => x.side != null);
+  const pairs = sides.map(({ s, side }) => ({ scanId: s.scanId, diff: s.r - side!.r }));
   const pm = (ps: typeof pairs) => mean(ps.map((p) => p.diff));
   const trades = vs.flatMap((s) => (s.reentry ? [s.first, s.reentry] : [s.first]));
   const be = trades.filter((t) => t.reason === "be_stop");
@@ -180,6 +205,9 @@ export function e1Row(variant: E1Variant, vs: readonly E1Setup[], base: readonly
     beRan3: beP.length ? beP.filter((t) => t.path!.postStopMfeR10! >= 3).length / beP.length : null,
     beWithPath: beP.length,
     bar: promotionBar(vs, cuts),
+    pairsWithBaseReentry: sides.filter((x) => x.side!.withReentry).length,
+    totalR: sum(vs.map((s) => s.r)),
+    rPerMonth: months > 0 ? sum(vs.map((s) => s.r)) / months : null,
   };
 }
 
@@ -197,7 +225,7 @@ export function e1Lines(trades: readonly FunnelTrade[], meta: { date: string; co
     "",
     "Every P3-0k3 STP trigger (`p3k3_all`: rolling inside / U-turn, calendar mech1 / mech2), the P3-0k3 v2 size, stop entry, exit B with the event and earnings rules. Matched controls (after-trigger) use the same exit variant. Survivorship-biased (current members only).",
     "",
-    `Setup R = the first trade + its re-entry; paired against exit B on the same setup (symbol, trigger date, direction, trigger type). Halves split at ${meta.cuts.mid}; the newest 30% starts ${meta.cuts.heldFrom ?? "–"}.`,
+    `Setup R = the first trade + its re-entry. Paired against exit B's trade on the same first trigger (symbol, trigger date, direction, trigger type) plus, for a setup with a re-entry, exit B's own trade on the re-entry trigger when exit B took it. Total R and R per month sum every trade of the run over the same window and candidate set (the system-level comparison). Halves split at ${meta.cuts.mid}; the newest 30% starts ${meta.cuts.heldFrom ?? "–"}.`,
     "",
     "Columns: BE exits = share of the variant's trades (re-entries included) that exited at breakeven; re-entry rate = re-entries / first trades that ended be_stop, stop or stop_gap; BE ran 3R = share of BE exits whose post_stop_mfe_r_10 (23a, hindsight) reached 3R.",
     "",
@@ -207,21 +235,25 @@ export function e1Lines(trades: readonly FunnelTrade[], meta: { date: string; co
     ["p3k3_all, butn long", isButnLong],
   ] as const) {
     // A setup belongs to the subset by its first trade; its re-entry can be any trigger type
-    const sub = (p: Population) => e1Setups(trades.filter((t) => t.population === p && t.arm === "stop")).filter((x) => pick(x.first));
-    const base = sub(E1_BASE);
+    const all = (p: Population) => e1Setups(trades.filter((t) => t.population === p && t.arm === "stop"));
+    const sub = (p: Population) => all(p).filter((x) => pick(x.first));
+    const baseAll = all(E1_BASE);
+    const base = baseAll.filter((x) => pick(x.first));
     const bs = slice(base);
+    const months = windowMonths(meta.from, meta.to);
+    const baseTotal = sum(base.map((s) => s.r));
     out.push(
       `## ${label}`,
       "",
-      `Exit B as run: ${bs.n} setups, net exp ${f(bs.exp)}R, control ${f(bs.control)}R (n ${bs.nControl}). Unpaired setups: a variant's shorter holds free triggers exit B skipped as overlapping, and a re-entry uses a trigger exit B trades as its own setup.`,
+      `Exit B as run: ${bs.n} setups, net exp ${f(bs.exp)}R, control ${f(bs.control)}R (n ${bs.nControl}); total R ${f(baseTotal, 1)} over ${months.toFixed(1)} months, ${months > 0 ? f(baseTotal / months, 2) : "–"} R per month. A setup with a re-entry is paired with exit B's first trade plus exit B's own trade on the re-entry trigger, when exit B took it. Unpaired setups: a variant's shorter holds free triggers exit B skipped as overlapping, and a re-entry uses a trigger exit B trades as its own setup.`,
       "",
-      "| variant | setups | net exp R | control R | pairs | paired mean R | half 1 | half 2 | newest 30% | BE exits | re-entry rate | re-entries | re-entry exp R | BE ran 3R (n) | promotion bar |",
-      "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+      "| variant | setups | net exp R | control R | total R | R per month | pairs | pairs with exit B's re-entry trade | paired mean R | half 1 | half 2 | newest 30% | BE exits | re-entry rate | re-entries | re-entry exp R | BE ran 3R (n) | promotion bar |",
+      "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     );
-    const rows = E1_VARIANTS.map((v) => e1Row(v, sub(E1_POP[v]), base, meta.cuts));
+    const rows = E1_VARIANTS.map((v) => e1Row(v, sub(E1_POP[v]), baseAll, meta.cuts, months));
     for (const r of rows)
       out.push(
-        `| ${r.variant} | ${r.setups} | ${f(r.exp)} | ${f(r.control)} | ${r.pairs} | ${f(r.pairedMean)} | ${f(r.pairedH1)} | ${f(r.pairedH2)} | ${f(r.pairedHeld)} | ${pct(r.beShare)} | ${pct(r.reentryRate)} | ${r.reentries} | ${f(r.reentryExp)} | ${pct(r.beRan3)} (${r.beWithPath}) | ${r.bar.pass ? "PASS" : "fail"} |`,
+        `| ${r.variant} | ${r.setups} | ${f(r.exp)} | ${f(r.control)} | ${f(r.totalR, 1)} | ${f(r.rPerMonth, 2)} | ${r.pairs} | ${r.pairsWithBaseReentry} | ${f(r.pairedMean)} | ${f(r.pairedH1)} | ${f(r.pairedH2)} | ${f(r.pairedHeld)} | ${pct(r.beShare)} | ${pct(r.reentryRate)} | ${r.reentries} | ${f(r.reentryExp)} | ${pct(r.beRan3)} (${r.beWithPath}) | ${r.bar.pass ? "PASS" : "fail"} |`,
       );
     out.push("", "| variant | " + rows[0].bar.checks.map((c) => c.label).join(" | ") + " |", "|---|" + rows[0].bar.checks.map(() => "---").join("|") + "|");
     for (const r of rows) out.push(`| ${r.variant} | ${r.bar.checks.map((c) => (c.ok ? "yes" : "no")).join(" | ")} |`);
