@@ -115,7 +115,7 @@ Chris is the decision-maker. Questions either session can't answer go to him.
 23i. **Exploration E6: structural breakeven (Order Flow Masterclass module 3).** The stop moves to the entry once the trade has (1) reached entry + 1 ATR14(D) and then (2) pulled back and printed a confirmed 3-bar fractal low above the entry (the low below both neighbours, confirmed on the close of the next bar). Live from the bar after confirmation; never loosens; the other exit B rules are unchanged. Two variants: E6 and E6R (E6 plus E1's single re-entry rule), scored per setup as 23c. The count of tries is 2.
 
 23j. **HTF assessment features** (log only; Chris, 2026-12-01). Our timeframes are the course's shifted up one level: the course uses 5 m / 60 m / 1 D, we use 1 D (entry) / 1 W (trend) / 1 M (order flow). This item applies the stock tools to higher timeframes and to the stock's context.
-   - **Series:** the stock, its industry ETF, its sector ETF, and SPY / QQQ / DIA.
+   - **Series:** the stock, its industry ETF, its sector ETF, and SPY / QQQ / DIA / IWM.
    - **Timeframes:** daily, weekly and monthly.
    - **What to compute** on each series and timeframe, causally at D, using completed weekly and monthly bars plus only the current period's open:
      - the MA stack: 10 / 20 / 50 / 200, and each one's slope;
@@ -195,6 +195,7 @@ Chris is the decision-maker. Questions either session can't answer go to him.
      - Real twins where they exist: SPY/RSP, QQQ/QQEW, XLK/RSPT, XLF/RSPF, XLV/RSPH, XLI/RSPN, XLP/RSPS, XLU/RSPU, XLB/RSPM, XLY/RSPD, XLRE/RSPR, XLC/RSPC, XLE/RSPG (added to the ETF fetch).
      - For the other cap-weighted ETFs (SMH, SOXX, GDX, IBB…), the synthetic equal-weighted index of its industries is the twin.
      - The SPDR industry ETFs (XBI, XME, XOP…) are already modified equal-weight; they get the synthetic index as a twin too.
+   - **Size rotation** (Chris, 2026-12-01: "monitor for rotation from large cap to smaller names"). IWM ÷ SPY as a ratio with the same 22x rule: `small_state` = `small_leading` / `mixed` / `large_leading`, plus the ratio's distance from its 20 SMA, on every trade. IWM is already in `MACRO_ETFS`, so no new fetch is needed. Descriptive only; testing it as a gate is its own logged try.
    - Tests on fixtures: the index arithmetic (a member missing a bar is excluded that day, not zero), the 5-member minimum, the map being the single source (no other ETF list in `src/`).
 ### NAS batch (23f to 23o)
 
