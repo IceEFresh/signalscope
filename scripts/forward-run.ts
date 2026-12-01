@@ -32,7 +32,7 @@ import { p3kCandidates } from "@/lib/eval/aligned-sim";
 import { p3k3Trigger } from "@/lib/eval/aligned-v2-sim";
 import { alignedTradesCsv } from "@/lib/eval/aligned-report";
 import { BREADTH_ETF } from "@/lib/eval/breadth";
-import { earningsCoverageNote, FORWARD_FROM, forwardLines, fwdSimOptions, maturedThrough, stop05Candidates, type FwdPopulation } from "@/lib/eval/forward-sim";
+import { earningsCoverageNote, earningsFileCoverageEnd, FORWARD_FROM, forwardLines, fwdSimOptions, maturedThrough, stop05Candidates, type FwdPopulation } from "@/lib/eval/forward-sim";
 
 const BARS_DIR = "scripts/output/backfill-bars";
 const EARNINGS_DIR = "scripts/output/backfill-earnings";
@@ -68,7 +68,7 @@ export async function runForward(argv: readonly string[]): Promise<void> {
   const trades: FunnelTrade[] = [];
   let used = 0;
   // Earnings coverage of the forward look (EDGAR dates arrive only once filed)
-  const earn = { symbols: 0, withFile: 0, oldestBuilt: null as string | null };
+  const earn = { symbols: 0, withFile: 0, oldestFetched: null as string | null, unknownFetched: 0 };
   for (const symbol of symbols) {
     let bars: DailyBar[];
     try {
@@ -83,9 +83,10 @@ export async function runForward(argv: readonly string[]): Promise<void> {
     earn.symbols++;
     if (efJson) {
       earn.withFile++;
-      const built = (efJson as { builtAt?: unknown }).builtAt;
-      const d = typeof built === "string" ? built.slice(0, 10) : null;
-      if (d == null || earn.oldestBuilt == null || d < earn.oldestBuilt) earn.oldestBuilt = d ?? "unknown";
+      // When the filings were fetched, not when the file was built (a cached rerun restamps builtAt)
+      const d = earningsFileCoverageEnd(efJson);
+      if (d == null) earn.unknownFetched++;
+      else if (earn.oldestFetched == null || d < earn.oldestFetched) earn.oldestFetched = d;
     }
     const input: SymbolInput = {
       symbol,

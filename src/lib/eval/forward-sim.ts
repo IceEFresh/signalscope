@@ -91,15 +91,26 @@ export const EARNINGS_MIN_COVERAGE = 0.8;
  * once it's filed. Files built before the look's last session can miss a release near its end (the
  * trade isn't excluded and doesn't get the earnings exit). Warn on stale files or low coverage.
  */
-export function earningsCoverageNote(c: { symbols: number; withFile: number; oldestBuilt: string | null }, asOf: string): { line: string; warn: boolean; coverageEnd: string | null } {
+/**
+ * An earnings file's coverage end: when its filings were actually fetched (`filingsFetchedAt`,
+ * YYYY-MM-DD), not `builtAt`, which a rerun served from the raw cache stamps with the run time.
+ * A file without the field (written before this) is unknown: null.
+ */
+export function earningsFileCoverageEnd(json: unknown): string | null {
+  const v = (json as { filingsFetchedAt?: unknown } | null)?.filingsFetchedAt;
+  return typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null;
+}
+
+export function earningsCoverageNote(c: { symbols: number; withFile: number; oldestFetched: string | null; unknownFetched?: number }, asOf: string): { line: string; warn: boolean; coverageEnd: string | null } {
   const share = c.symbols ? c.withFile / c.symbols : 0;
-  // The coverage end: the oldest file's build date (no release filed after it is known for that symbol)
-  const coverageEnd = c.oldestBuilt;
+  // The coverage end: the oldest filings fetch among the files (no release filed after it is known for that symbol);
+  // any file with an unknown fetch time makes it unknown
+  const coverageEnd = c.unknownFetched ? null : c.oldestFetched;
   const stale = coverageEnd == null || coverageEnd < asOf;
   const low = share < EARNINGS_MIN_COVERAGE;
   const line =
-    `Earnings coverage end: ${coverageEnd ?? "n/a"} (the oldest EDGAR earnings file's build date); last bar ${asOf}. ${c.withFile}/${c.symbols} forward symbols (${(share * 100).toFixed(0)}%) have an earnings file.` +
-    (stale ? ` WARNING: the coverage end is older than the last bar, so earnings filed since are missing: those triggers aren't excluded and lack the earnings exit. Rerun backfill-earnings first.` : "") +
+    `Earnings coverage end: ${coverageEnd ?? "unknown"} (the oldest time the EDGAR filings were fetched${c.unknownFetched ? `; ${c.unknownFetched} files have no fetch time: rebuilt before 22z` : ""}); last bar ${asOf}. ${c.withFile}/${c.symbols} forward symbols (${(share * 100).toFixed(0)}%) have an earnings file.` +
+    (stale ? ` WARNING: the coverage end is older than the last bar (or unknown), so earnings filed since are missing: those triggers aren't excluded and lack the earnings exit. Rerun backfill-earnings --refresh first.` : "") +
     (low ? ` WARNING: under ${(EARNINGS_MIN_COVERAGE * 100).toFixed(0)}% coverage: symbols without a file are never excluded for earnings (unknown is kept).` : "");
   return { line, warn: stale || low, coverageEnd };
 }

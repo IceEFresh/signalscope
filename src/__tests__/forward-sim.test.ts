@@ -1,9 +1,14 @@
 import { describe, it, expect } from "vitest";
 import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { EXIT_B_CAP, simulateExitB } from "@/lib/eval/stp-sim";
+import { mkdtempSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { trackedEarningsCache } from "@/lib/harvester/history-fs";
 import type { Candidate, FunnelTrade } from "@/lib/eval/funnel-sim";
 import {
   earningsCoverageNote,
+  earningsFileCoverageEnd,
   evaluateF1,
   evaluateF2,
   MATURE_SESSIONS,
@@ -138,15 +143,67 @@ describe("22z review fixes (PHASE3-PREREG clarifications, 2026-11-30)", () => {
   });
 
   it("earnings coverage: warns when files predate the look's last session or cover under 80% of forward symbols", () => {
-    expect(earningsCoverageNote({ symbols: 10, withFile: 9, oldestBuilt: "2027-03-02" }, "2027-03-01")).toMatchObject({ warn: false });
-    const stale = earningsCoverageNote({ symbols: 10, withFile: 9, oldestBuilt: "2027-02-01" }, "2027-03-01");
+    expect(earningsCoverageNote({ symbols: 10, withFile: 9, oldestFetched: "2027-03-02" }, "2027-03-01")).toMatchObject({ warn: false });
+    const stale = earningsCoverageNote({ symbols: 10, withFile: 9, oldestFetched: "2027-02-01" }, "2027-03-01");
     expect(stale.warn).toBe(true);
     expect(stale.line).toContain("Rerun backfill-earnings");
     expect(stale.line).toContain("Earnings coverage end: 2027-02-01");
     expect(stale.coverageEnd).toBe("2027-02-01");
-    const low = earningsCoverageNote({ symbols: 10, withFile: 7, oldestBuilt: "2027-03-02" }, "2027-03-01");
+    const low = earningsCoverageNote({ symbols: 10, withFile: 7, oldestFetched: "2027-03-02" }, "2027-03-01");
     expect(low.warn).toBe(true);
     expect(low.line).toContain("under 80% coverage");
-    expect(earningsCoverageNote({ symbols: 5, withFile: 0, oldestBuilt: null }, "2027-03-01").warn).toBe(true);
+    expect(earningsCoverageNote({ symbols: 5, withFile: 0, oldestFetched: null }, "2027-03-01").warn).toBe(true);
+  });
+});
+
+describe("22z review: the earnings coverage end is when the filings were fetched, not builtAt", () => {
+  const dir = () => mkdtempSync(join(tmpdir(), "earn-raw-"));
+  const old = new Date("2026-11-20T12:00:00Z");
+  const now = new Date("2027-03-02T12:00:00Z");
+
+  it("a cache hit keeps the raw file's (fetch) time; a fresh fetch is now; the oldest of an issuer's files wins", () => {
+    const d = dir();
+    writeFileSync(join(d, "CIK0000000001.json"), JSON.stringify({ filings: {} }));
+    utimesSync(join(d, "CIK0000000001.json"), old, old);
+    const t = trackedEarningsCache(d, false, now);
+    expect(t.cache.read("CIK0000000001.json")).toEqual({ filings: {} });
+    t.cache.write("CIK0000000001-submissions-001.json", { filings: [] }); // a page fetched now
+    expect(t.fetchedAt("CIK0000000001")).toBe(old.toISOString());
+    expect(t.fetchedAt("CIK0000000002")).toBeNull();
+    t.cache.write("CIK0000000002.json", {});
+    expect(t.fetchedAt("CIK0000000002")).toBe(now.toISOString());
+  });
+
+  it("a cached rerun without --refresh still warns: the file's builtAt is new but its filings are old", () => {
+    const d = dir();
+    writeFileSync(join(d, "CIK0000000001.json"), "{}");
+    utimesSync(join(d, "CIK0000000001.json"), old, old);
+    const t = trackedEarningsCache(d, false, now);
+    t.cache.read("CIK0000000001.json");
+    const file = { builtAt: now.toISOString(), filingsFetchedAt: t.fetchedAt("CIK0000000001") };
+    const end = earningsFileCoverageEnd(file);
+    expect(end).toBe("2026-11-20");
+    const note = earningsCoverageNote({ symbols: 1, withFile: 1, oldestFetched: end }, "2027-03-01");
+    expect(note.warn).toBe(true);
+    expect(note.line).toContain("Earnings coverage end: 2026-11-20");
+    expect(note.line).toContain("backfill-earnings --refresh");
+  });
+
+  it("--refresh ignores the cache, so the rerun's filings are fetched now and the look doesn't warn", () => {
+    const d = dir();
+    writeFileSync(join(d, "CIK0000000001.json"), "{}");
+    utimesSync(join(d, "CIK0000000001.json"), old, old);
+    const t = trackedEarningsCache(d, true, now);
+    expect(t.cache.read("CIK0000000001.json")).toBeNull();
+    t.cache.write("CIK0000000001.json", {});
+    const end = earningsFileCoverageEnd({ filingsFetchedAt: t.fetchedAt("CIK0000000001") });
+    expect(earningsCoverageNote({ symbols: 1, withFile: 1, oldestFetched: end }, "2027-03-01").warn).toBe(false);
+  });
+
+  it("a file without filingsFetchedAt (built before this fix) is unknown and warns, whatever its builtAt", () => {
+    expect(earningsFileCoverageEnd({ builtAt: "2027-03-05T00:00:00Z" })).toBeNull();
+    const note = earningsCoverageNote({ symbols: 2, withFile: 2, oldestFetched: "2027-03-05", unknownFetched: 1 }, "2027-03-01");
+    expect(note).toMatchObject({ warn: true, coverageEnd: null });
+    expect(note.line).toContain("Earnings coverage end: unknown");
   });
 });

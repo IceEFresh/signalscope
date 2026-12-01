@@ -1636,7 +1636,11 @@ Spec: PHASE3-PREREG "Forward tests F1 and F2" (Chris, 2026-11-30).
   - `fwd_stop05` (F2): the same candidates with the stop moved 0.5 × ATR14(D) further out. Shares follow from the fixed dollar risk, so the dollar risk is unchanged; a missing ATR14(D) means no variant.
 - **F2's 3R trail trigger** (PHASE3-PREREG clarification, 2026-11-30) stays at exit B's price, 3 × the original (narrower) risk from the entry. Each variant candidate carries `trailRisk` (the original entry − stop), passed through the new optional `ExitExtras.trailRisk`; unset, every other run uses the trade's own risk as before.
 - **Matured trades only** (clarification, 2026-11-30): a forward look counts triggers dated at least `EXIT_B_CAP` (60) sessions before its last bar (`maturedThrough`). Newer ones are listed as maturing and count toward nothing: not the tables, not the verdicts, not the 150 minimum. The backfill run counts every trade.
-- **Earnings coverage end:** EDGAR dates arrive only once the 8-K is filed, so the forward report prints the coverage end, the oldest earnings file's `builtAt` date, beside the last bar. It warns (console and report) when the coverage end is older than the last bar, and also when under 80% of forward symbols have a file.
+- **Earnings coverage end:** EDGAR dates arrive only once the 8-K is filed, so the forward report prints the coverage end beside the last bar. It warns (console and report) when the coverage end is older than the last bar or unknown, and also when under 80% of forward symbols have a file.
+  - The coverage end is the oldest `filingsFetchedAt` among the earnings files, not `builtAt`: a rerun served from the raw cache stamps `builtAt` with the run time even though its filings are old.
+  - `backfill-earnings` records `filingsFetchedAt` per symbol through `trackedEarningsCache` (`history-fs.ts`): the oldest fetch time among the issuer's `CIK…` submissions files used, which is a cached file's modification time, or now for a fresh fetch.
+  - A file written before this fix has no fetch time, so it counts as unknown and warns.
+  - **Before each forward look, run `backfill-earnings --refresh`.**
 - **Evaluation:**
   - F1: net exp > 0 and above its control, in the whole window and both halves.
   - F2: pairs of (variant R − exit B R) matched on symbol, trigger date, direction and type. The mean must be > 0 whole, in both halves, for longs and for shorts.
