@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+echo "[nas] run-2026-12-01.sh is superseded: it built the wrong image (docker compose build skips the harvest profile). Use scripts/nas/run-next.sh."; exit 1
 # Unattended NAS run, 2026-12-01. Run from the repo root on the NAS, after #128, #129 and #130 are merged:
 #
 #   git pull && nohup bash scripts/nas/run-2026-12-01.sh > scripts/output/run-2026-12-01.log 2>&1 &
