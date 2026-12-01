@@ -1,7 +1,241 @@
 {
   "about": "P3-0j scheduled US macro releases. One row per release: event (FOMC, CPI, PPI, NFP, PCE, GDP_ADV, RETAIL), date (YYYY-MM-DD), time (ET, HH:MM) and the official page it was read from (federalreserve.gov, bls.gov, bea.gov, census.gov). Actual release dates, including the late-2025 shutdown reschedules. Weekly jobless claims are excluded. Keep at least 60 days ahead; the harvest health report warns otherwise.",
-  "updated": "2026-11-30",
+  "updated": "2026-12-01",
   "events": [
+    {
+      "event": "FOMC",
+      "date": "2016-11-02",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2016.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2016-12-14",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2016.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2017-02-01",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2017.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2017-03-15",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2017.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2017-05-03",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2017.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2017-06-14",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2017.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2017-07-26",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2017.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2017-09-20",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2017.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2017-11-01",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2017.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2017-12-13",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2017.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2018-01-31",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2018.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2018-03-21",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2018.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2018-05-02",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2018.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2018-06-13",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2018.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2018-08-01",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2018.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2018-09-26",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2018.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2018-11-08",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2018.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2018-12-19",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2018.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2019-01-30",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2019.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2019-03-20",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2019.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2019-05-01",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2019.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2019-06-19",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2019.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2019-07-31",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2019.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2019-09-18",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2019.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2019-10-30",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2019.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2019-12-11",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2019.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2020-01-29",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2020.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2020-04-29",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2020.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2020-06-10",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2020.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2020-07-29",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2020.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2020-09-16",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2020.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2020-11-05",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2020.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2020-12-16",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomchistorical2020.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2021-01-27",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2021-03-17",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2021-04-28",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2021-06-16",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2021-07-28",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+    },
+    {
+      "event": "FOMC",
+      "date": "2021-09-22",
+      "time": "14:00",
+      "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+    },
     {
       "event": "FOMC",
       "date": "2021-11-03",
@@ -1611,5 +1845,5 @@
       "source": "https://www.bls.gov/schedule/news_release/ppi.htm"
     }
   ],
-  "coverage": "FOMC 2021-11-03 to 2027-11-17 (statement days; the 2025-08-22 notation vote and the 2027-10-27 strategy-only meeting are excluded). CPI, PPI and NFP 2021-11 to 2027-12, actual dates including the 2025 and 2026 lapse reschedules (canceled Oct 2025 CPI/NFP/PPI have no row); 2021-11 to 2024-11 read from the BLS archived-release file names (release date in the name) and the Fed's FOMC calendar. PCE, GDP_ADV and RETAIL not yet added."
+  "coverage": "FOMC 2016-11-02 to 2027-11-17 (scheduled statement days; 2016-11 to 2021-09 read from the Fed's FOMC historical pages and calendar, with the unscheduled 2019-10-04, 2020-03-03 and 2020-03-15 actions, the cancelled 2020-03-17/18 meeting and the 2020 notation votes excluded as not known in advance; the 2025-08-22 notation vote and the 2027-10-27 strategy-only meeting are excluded). CPI, PPI and NFP 2021-11 to 2027-12, actual dates including the 2025 and 2026 lapse reschedules (canceled Oct 2025 CPI/NFP/PPI have no row); 2021-11 to 2024-11 read from the BLS archived-release file names (release date in the name) and the Fed's FOMC calendar. PCE, GDP_ADV and RETAIL not yet added. CPI, PPI and NFP for 2016-11 to 2021-10 (the vault years) come from scripts/capture-bls-dates.ts (BLS archived-release index pages) and are not in yet."
 }
