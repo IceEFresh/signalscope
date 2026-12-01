@@ -98,13 +98,14 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - Every trade records `in_old_universe`, so results can be split by the old and new symbol sets.
    - Tests on fixtures: the directory parser and the exclusions, and the base screen at the 1M / $5 / $1.50 boundaries.
 23f. **Illiquid vs universe report** (log only). From the live DB: every ticker surfaced by social, insider, congressional or volume-spike sources, split by stage FILTERED / `illiquid` vs in-universe. Show forward 5-, 10- and 20-session returns from the next open, by source, with counts. Answers whether the PR 1-0 universe filtered out real opportunities. No backfill: live rows only, with the date range stated.
-23g. **Exploration E4: room calibration** (needs 23a). For every `p3k3_all` trade, compute the room to resistance in R under four estimators, all from bars ≤ D:
+23g. **Exploration E4: room calibration** (needs 23a). For every `p3k3_all` trade, compute the room to resistance in R under five estimators, all from bars ≤ D:
    - (a) the nearest confirmed swing high (k = 2) above the entry (shorts mirrored);
    - (b) the 60-session high;
    - (c) the usual move remaining (median completed move × ATR − (entry − move low), as P3-0l);
    - (d) the 252-session high.
+   - (e) the nearest active bearish fair value gap above the entry, daily or weekly (23j definition; needs 23j).
 
-   Open air (no level above) is reported as its own bucket. For each estimator, bucket the predicted room (< 1, 1–2, 2–3, 3–5, ≥ 5 R, open air) and show per bucket: trades, the share whose `mfe_r` reached 3R, median `mfe_r` and expectancy, plus the Spearman correlation of predicted room with `mfe_r`. Measurement only, no gate. The count of tries is 4; choosing one as a gate later is its own logged try.
+   Open air (no level above) is reported as its own bucket. For each estimator, bucket the predicted room (< 1, 1–2, 2–3, 3–5, ≥ 5 R, open air) and show per bucket: trades, the share whose `mfe_r` reached 3R, median `mfe_r` and expectancy, plus the Spearman correlation of predicted room with `mfe_r`. Measurement only, no gate. The count of tries is 5; choosing one as a gate later is its own logged try.
 23h. **Exploration E5: more adds, and holding capped trades through events.** Three variants, paired by trade against exit B on `p3k3_all`, each logged before the run:
    - **E5a:** up to 5 adds (+2, +4, +6, +8, +10 ATR, 50% of the initial size each, the same breakeven-at-weighted-cost and trail rules);
    - **E5b:** once a trade has 3 adds and its stop is at or beyond breakeven, the in-hours event rule and the earnings exit don't apply. The trail still does.
@@ -127,9 +128,12 @@ Chris is the decision-maker. Questions either session can't answer go to him.
      - the RS line vs SPY and vs the sector ETF, with new-high flags for the RS line and for price;
      - the 26-week RS percentile across the research universe;
      - the sector's rank of 11 over 1 week, 1 month and 1 quarter.
+     - **fair value gaps** (Chris, 2026-12-01), daily and weekly, stock only. A bullish FVG forms at bar t when low[t] > high[t−2] and the gap is ≥ 0.25 ATR of that timeframe; the zone is [high[t−2], low[t]]. Bearish is the mirror. A gap is *active* until a close beyond its far side, which invalidates it. A low inside the zone without such a close marks it *tested*, and it stays active. Gaps older than 60 bars drop off. Columns:
+       - the nearest active bullish FVG below the close and the nearest active bearish FVG above it, each as distance in ATR, height in ATR, age in bars and times tested;
+       - `fvg_hold_bull` / `fvg_hold_bear`: the bar's low (high) entered an active gap in the last 3 bars, and no close went beyond its far side.
    - Written to the trades CSV as columns (prefix `d_`, `w_`, `m_`; `sec_`, `ind_`, `mkt_`).
    - No population, gate or score changes. Tests on fixtures: weekly and monthly bar building (calendar week / month, a month that starts midweek resets the week as the course says), no look-ahead (changing bars after D leaves every column unchanged), and each detector on the weekly series.
-23k. **Exploration E3: trend and context decomposition** (Chris, 2026-12-01; needs 23e and 23j). Base: every BUTN long passing the 23e base screen with earnings ≤ 5 excluded (the F1 rule on the backfill). Each test is the base plus one condition, alone, scored against the bare base and its matched control. Each is logged before the run. The count of tries is 10.
+23k. **Exploration E3: trend and context decomposition** (Chris, 2026-12-01; needs 23e and 23j). Base: every BUTN long passing the 23e base screen with earnings ≤ 5 excluded (the F1 rule on the backfill). Each test is the base plus one condition, alone, scored against the bare base and its matched control. Each is logged before the run. The count of tries is 11.
    - **E3-1:** close above the calendar monthly and weekly opens.
    - **E3-2:** close above the rolling 20 and 5 opens.
    - **E3-3:** daily 20 SMA > 50 SMA.
@@ -140,6 +144,7 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **E3-8:** weekly trend. The weekly 10 SMA above the weekly 20 SMA, both rising.
    - **E3-9:** HTF trigger. A weekly BUTN, an inside-week breakout or a weekly mech1 / mech2 in the last 2 completed weeks.
    - **E3-10:** sector in sync. The sector ETF passes E3-1 and E3-8 on its own bars.
+   - **E3-11:** fair value gap hold. `fvg_hold_bull` is true on the daily or weekly series at D (23j definition).
 
    Also reported, descriptive only: every 23j column as a split on the base (quintiles or states), so the next round of hypotheses comes from these columns, not from re-cutting the tested conditions.
 ## Builder loop, for each item
