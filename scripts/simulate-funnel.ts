@@ -14,6 +14,7 @@
 //     harvester npx tsx scripts/simulate-funnel.ts
 // Options: --years 2, --dry-run (summary only).
 
+import { RESEARCH_SCREEN_BASE } from "@/lib/harvester/universe/finviz-screens";
 import "dotenv/config";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -89,7 +90,8 @@ async function main() {
     console.warn(`[funnel] no sector/industry profiles (${err instanceof Error ? err.message : err}); sector layers count as mixed`);
   }
 
-  const ctx: FunnelContext = { sessions: allSessions, events, regime: spyRegimeByDate(spy) };
+  // 23e: research datasets gate every trade and matched control on the research base screen at D
+  const ctx: FunnelContext = { sessions: allSessions, events, regime: spyRegimeByDate(spy), researchBase: RESEARCH_SCREEN_BASE };
   const symbols = readdirSync(BARS_DIR).filter((f) => f.endsWith(".json") && f !== `${BENCHMARK_SYMBOL}.json`).map((f) => f.replace(/\.json$/, "")).sort();
   const inputs: SymbolInput[] = [];
   const cands: Candidate[] = [];
@@ -141,7 +143,7 @@ async function main() {
       const r = simulateFunnelSymbol(input, mine, p, a, ctx);
       trades.push(...r.trades);
       const c = (counts[`${p} / ${a}`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
-      for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
+      for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] = (c[k] ?? 0) + (r.counts[k] ?? 0);
     }
   }
   const results = evaluateFunnel(trades);

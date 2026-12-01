@@ -12,7 +12,7 @@
  * Scoring is per setup: setup R = the first trade + its re-entry, paired with exit B's trade on the
  * same setup (symbol, trigger date, direction, trigger type).
  */
-import type { Dir, ExitExtras, BeRule } from "./stp-sim";
+import { isHeadline, type Dir, type ExitExtras, type BeRule } from "./stp-sim";
 import { funnelTradesCsv } from "./funnel-report";
 import { pairKey, REENTRY_EXITS, type Candidate, type FunnelTrade, type Population } from "./funnel-sim";
 
@@ -220,10 +220,11 @@ const f = (x: number | null, d = 3) => (x == null ? "–" : x.toFixed(d));
 const pct = (x: number | null) => (x == null ? "–" : `${(x * 100).toFixed(1)}%`);
 
 /** The E1 report (markdown lines). */
-export function e1Lines(trades: readonly FunnelTrade[], meta: { date: string; commit: string; from: string; to: string; symbols: number; cuts: E1Cuts; logRows: string }): string[] {
+export function e1Lines(trades: readonly FunnelTrade[], meta: { date: string; commit: string; from: string; to: string; symbols: number; cuts: E1Cuts; logRows: string; universe?: string }): string[] {
   const out: string[] = [
     `# Exploration E1: earlier breakeven + one re-entry (${meta.date}, ${meta.commit})`,
     "",
+    ...(meta.universe ? [meta.universe, ""] : []),
     `Exploration on the 5-year backfill (PHASE3-PREREG "Research protocol"; docs/WORKFLOW.md 23c). Triggers ${meta.from} to ${meta.to}, ${meta.symbols} symbols. The ${E1_TRIES} variants were logged in scripts/backtesting-experiments.md before this run (${meta.logRows}). Count of tries: ${E1_TRIES}.`,
     "",
     "Every P3-0k3 STP trigger (`p3k3_all`: rolling inside / U-turn, calendar mech1 / mech2), the P3-0k3 v2 size, stop entry, exit B with the event and earnings rules. Matched controls (after-trigger) use the same exit variant. Survivorship-biased (current members only).",
@@ -234,8 +235,9 @@ export function e1Lines(trades: readonly FunnelTrade[], meta: { date: string; co
     "",
   ];
   for (const [label, pick] of [
-    ["p3k3_all", () => true],
-    ["p3k3_all, butn long", isButnLong],
+    ["p3k3_all (headline: ATR14 at D ≥ $1.50)", (t: FunnelTrade) => isHeadline(t)],
+    ["p3k3_all, butn long (headline: ATR14 at D ≥ $1.50)", (t: FunnelTrade) => isHeadline(t) && isButnLong(t)],
+    ["split: p3k3_all, ATR14 at D $1.00–$1.50", (t: FunnelTrade) => !isHeadline(t)],
   ] as const) {
     // A setup belongs to the subset by its first trade; its re-entry can be any trigger type
     const all = (p: Population) => e1Setups(trades.filter((t) => t.population === p && t.arm === "stop"));

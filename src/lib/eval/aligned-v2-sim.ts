@@ -4,7 +4,7 @@
  * the P3-0k candidates (triggers, R/R, optimal entry, earnings, layers) and the P3-0j simulator.
  */
 import { barDateOf } from "@/lib/harvester/universe/backfill";
-import { screensOn } from "@/lib/harvester/universe/finviz-screens";
+import { researchScreensOn } from "@/lib/harvester/universe/finviz-screens";
 import { swingProfile } from "@/lib/harvester/universe/swings";
 import { BASE_RISK_DOLLARS, atrSeries, groupMetrics, initialShares, stoppedEarly, type Dir, type GroupMetrics } from "./stp-sim";
 import { forDir, type AlignState } from "./aligned";
@@ -79,7 +79,7 @@ export function p3k3Candidates(
     const i = c.setup.i;
     const dir = c.dir;
     const ma = maOrderAt(closes, i, dir);
-    const sc = screensOn(bars, i, atr);
+    const sc = researchScreensOn(bars, i, atr);
     const screenIds = passingNamedScreens(sc, dir);
     const monthlyR20Green = monthlyAndRolling20Green(bars, i, dir);
     const industryV2 = industryAt(c.date, dir);

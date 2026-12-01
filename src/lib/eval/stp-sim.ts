@@ -13,7 +13,7 @@ import { barDateOf, windowStart } from "@/lib/harvester/universe/backfill";
 import { computeStpRolling, ROLLING_WINDOWS, type RollingWindows } from "@/lib/harvester/universe/stp-rolling";
 import { SWING_KS, swingEntry, zigzag, type Pivot } from "@/lib/harvester/universe/swings";
 import { pyramidLayers, type LayerState, type PyramidInputs } from "@/lib/harvester/universe/pyramid";
-import { BACKFILL_SCREEN_TESTS, passingScreens, screensOn, type ScreenId } from "@/lib/harvester/universe/finviz-screens";
+import { BACKFILL_SCREEN_TESTS, passingScreens, researchScreensOn, type ScreenId } from "@/lib/harvester/universe/finviz-screens";
 import { timeSplit, walkForwardFolds, FOLDS_REQUIRED, MIN_FOLD_ROWS, MIN_HELDOUT_ROWS, WALK_FORWARD_FOLDS } from "./rules";
 
 export const SIM_VERSION = 1;
@@ -317,6 +317,16 @@ export function tradePath(bars: readonly DailyBar[], f: number, exitIndex: numbe
 }
 
 export const PATH_CSV_COLS = ["atr_entry", "risk_atr", "mfe_r", "mae_r", "bars_to_mfe", "post_stop_mfe_r_10"] as const;
+/**
+ * 23e: ATR14 at D ≥ $1.50, the headline subset. The research base admits ATR ≥ $1.00, so the
+ * $1.00–$1.50 slice is a split of the same run, not a rerun. null without ATR.
+ */
+export const atrGe150 = (p: TradePath | undefined): boolean | null => (p?.atrEntry == null ? null : p.atrEntry >= 1.5 - 1e-9);
+/** The headline filter: a trade with ATR14 at D ≥ $1.50. */
+export const isHeadline = (t: { path?: TradePath }) => atrGe150(t.path) === true;
+/** 23e columns appended after the 23a path columns. */
+export const UNIVERSE_CSV_COLS = ["in_old_universe", "atr_ge_1_50"] as const;
+export const universeCsvCells = (t: { inOldUniverse?: boolean | null; path?: TradePath }) => [t.inOldUniverse, atrGe150(t.path)];
 export const pathCsvCells = (p: TradePath | undefined) => [p?.atrEntry, p?.riskAtr, p?.mfeR, p?.maeR, p?.barsToMfe, p?.postStopMfeR10];
 
 export type BeRule = "BE1" | "BE2" | "BE3";
@@ -811,6 +821,8 @@ export interface Trade extends EntryLocation {
   regime: "spy_above_sma20" | "spy_below_sma20" | null;
   /** 23a trade path (log only; never feeds a rule): see tradePath. */
   path?: TradePath;
+  /** 23e: the symbol was in the PR 1-0 universe (null: unknown; unset on runs that don't record it). */
+  inOldUniverse?: boolean | null;
   quarter: string;
 }
 
@@ -905,7 +917,7 @@ export function simulateSymbol(
     const control = matchedControl(s, bars, closes, info, rule, CONTROL_SEED, atr, baseRisk);
     const controlW = matchedControl(s, bars, closes, info, rule, CONTROL_SEED, atr, baseRisk, "window");
     if (!control) counts.noControl++;
-    const screen = screensOn(bars, s.i, atr);
+    const screen = researchScreensOn(bars, s.i, atr);
     trades.push({
       stockFactor: stock,
       sizeCombined: size,

@@ -4,7 +4,8 @@
  * on D leads to an STP entry on D+1.
  *
  * Definitions on bar D:
- * - base: 3-month average volume > 2M shares and ATR14 > $1.50 (dollars, not %);
+ * - base: 3-month average volume > 2M shares and ATR14 > $1.50 (dollars, not %); research datasets
+ *   (23e) use RESEARCH_SCREEN_BASE instead: price ≥ $5, average volume ≥ 1M, ATR14 ≥ $1.00;
  * - change from open = (close − open) / open: u > 0, u1 ≥ 1%, u2 ≥ 2% (d mirrored);
  * - relvol = volume D / 3-month average volume;
  * - perf 1 wk / 4 wk = close D vs the close 5 / 20 sessions earlier;
@@ -22,6 +23,33 @@ import { sma } from "./bar-features";
 export const AVG_VOL_SESSIONS = 63;
 export const MIN_AVG_VOLUME = 2_000_000;
 export const MIN_ATR_DOLLARS = 1.5;
+
+/** The base filter every screen requires. */
+export interface ScreenBase {
+  minAvgVolume: number;
+  minAtr: number;
+  /** Close on D at least this (0 = no floor). */
+  minPrice: number;
+  /** true: ≥ at each cutoff; false: > (the Finviz-style live filter). */
+  inclusive: boolean;
+}
+/** Live (stp-live keys, finviz_base): 3-month average volume > 2M and ATR14 > $1.50. Unchanged. */
+export const LIVE_SCREEN_BASE: ScreenBase = { minAvgVolume: MIN_AVG_VOLUME, minAtr: MIN_ATR_DOLLARS, minPrice: 0, inclusive: false };
+/**
+ * 23e research datasets (Chris, 2026-12-01; #139 review): price ≥ $5, 63-session average volume ≥ 1M,
+ * ATR14 ≥ $1.00. Headline results use the ATR14 ≥ $1.50 subset (`atr_ge_1_50`); $1.00–$1.50 is a split.
+ */
+export const RESEARCH_SCREEN_BASE: ScreenBase = { minAvgVolume: 1_000_000, minAtr: 1, minPrice: 5, inclusive: true };
+/** 23e headline subset: ATR14 at D ≥ $1.50 (Chris's primary cutoff). */
+export const HEADLINE_MIN_ATR = MIN_ATR_DOLLARS;
+
+/** The base filter on bar i (bars ≤ i only; the average volume excludes D); null without 63 prior bars or an ATR. */
+export function baseScreenOn(bars: readonly DailyBar[], i: number, atr: ReadonlyArray<number | null>, cfg: ScreenBase = LIVE_SCREEN_BASE): boolean | null {
+  if (i < AVG_VOL_SESSIONS || i >= bars.length || atr[i] == null) return null;
+  const avgVol = bars.slice(i - AVG_VOL_SESSIONS, i).reduce((s, x) => s + x.volume, 0) / AVG_VOL_SESSIONS;
+  const ge = (v: number, min: number) => (cfg.inclusive ? v >= min - 1e-9 : v > min);
+  return ge(avgVol, cfg.minAvgVolume) && ge(atr[i]!, cfg.minAtr) && (cfg.minPrice <= 0 || bars[i].close >= cfg.minPrice - 1e-9);
+}
 
 export type ScreenId =
   | "F01" | "F02" | "F03" | "F04" | "F05" | "F06" | "F07" | "F08" | "F09" | "F10" | "F11" | "F12" | "F13" | "F14"
@@ -57,14 +85,14 @@ const ALL_IDS = Object.keys(SCREEN_DIRS) as ScreenId[];
  * Screens on bar i using bars[0..i] only. `atr` is a Wilder ATR14 series aligned to bars
  * (any causal series, e.g. atrSeries from stp-sim).
  */
-export function screensOn(bars: readonly DailyBar[], i: number, atr: ReadonlyArray<number | null>, extras: ScreenExtras = {}): ScreenResult {
+export function screensOn(bars: readonly DailyBar[], i: number, atr: ReadonlyArray<number | null>, extras: ScreenExtras = {}, cfg: ScreenBase = LIVE_SCREEN_BASE): ScreenResult {
   const none = Object.fromEntries(ALL_IDS.map((id) => [id, null])) as Record<ScreenId, null>;
   if (i < AVG_VOL_SESSIONS || i >= bars.length || bars[i].open == null || atr[i] == null) return { base: null, screens: none };
   const b = bars[i];
   const open = b.open!;
   const closes = bars.slice(0, i + 1).map((x) => x.close);
   const avgVol = bars.slice(i - AVG_VOL_SESSIONS, i).reduce((s, x) => s + x.volume, 0) / AVG_VOL_SESSIONS;
-  const base = avgVol > MIN_AVG_VOLUME && atr[i]! > MIN_ATR_DOLLARS;
+  const base = baseScreenOn(bars, i, atr, cfg) === true;
 
   const chg = (b.close - open) / open;
   const relvol = avgVol > 0 ? b.volume / avgVol : null;
@@ -139,3 +167,7 @@ export const passingScreens = (r: ScreenResult): ScreenId[] => ALL_IDS.filter((i
 export const BACKFILL_SCREEN_TESTS: ReadonlyArray<{ id: ScreenId; dir: 1 | -1 }> = ALL_IDS.filter(
   (id) => !EARNINGS_SCREENS.includes(id) && !SHORT_FLOAT_SCREENS.includes(id),
 ).flatMap((id) => (SCREEN_DIRS[id] === "both" ? [{ id, dir: 1 as const }, { id, dir: -1 as const }] : [{ id, dir: SCREEN_DIRS[id] === "long" ? (1 as const) : (-1 as const) }]));
+
+/** 23e: the screens on research datasets (backfill, exploration, vault), with the research base filter. */
+export const researchScreensOn = (bars: readonly DailyBar[], i: number, atr: ReadonlyArray<number | null>, extras: ScreenExtras = {}): ScreenResult =>
+  screensOn(bars, i, atr, extras, RESEARCH_SCREEN_BASE);

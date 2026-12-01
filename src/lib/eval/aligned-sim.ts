@@ -4,7 +4,7 @@
  * after-trigger matched control) with P3-0k's own membership and size.
  */
 import { barDateOf } from "@/lib/harvester/universe/backfill";
-import { screensOn } from "@/lib/harvester/universe/finviz-screens";
+import { researchScreensOn } from "@/lib/harvester/universe/finviz-screens";
 import { swingEntry } from "@/lib/harvester/universe/swings";
 import { outOfHoursWithin } from "@/lib/harvester/macro-calendar";
 import { atrSeries, type Dir, type Setup } from "./stp-sim";
@@ -81,7 +81,7 @@ export function p3kCandidates(
     const rr = riskReward(bars, closes, s.i, s.dir, s.entry, s.stop, atr[s.i], pivots);
     const opt = optimalEntry(bars, closes, s.i, s.dir, s.entry, s.stop, atr[s.i], pivots);
     const earnings5 = earningsWithin(date, earnings, ctx.sessions, undefined, input.earningsFrom);
-    const finviz = screensOn(bars, s.i, atr).base === true;
+    const finviz = researchScreensOn(bars, s.i, atr).base === true;
     const l = layerStates(layers, date, s.dir);
     const p3k: P3kGates = {
       finviz,

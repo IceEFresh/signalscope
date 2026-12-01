@@ -5,7 +5,7 @@
  */
 import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { barDateOf } from "@/lib/harvester/universe/backfill";
-import { screensOn } from "@/lib/harvester/universe/finviz-screens";
+import { researchScreensOn, screensOn } from "@/lib/harvester/universe/finviz-screens";
 import type { Pivot } from "@/lib/harvester/universe/swings";
 import { WATCH_SESSIONS } from "@/lib/harvester/watchlist";
 import { p3kLayerSize } from "./aligned";
@@ -63,7 +63,7 @@ export function watchCandidates(stp: readonly P3k4Candidate[], chop: readonly P3
 /** Per-symbol caches shared by every watch run. */
 export function watchCache(ctx: WatchCtx) {
   const scr = new Map<number, ReturnType<typeof screensOn>["screens"]>();
-  const screens = (k: number) => scr.get(k) ?? scr.set(k, screensOn(ctx.bars, k, ctx.inp.atr).screens).get(k)!;
+  const screens = (k: number) => scr.get(k) ?? scr.set(k, researchScreensOn(ctx.bars, k, ctx.inp.atr).screens).get(k)!;
   const rr = new Map<P3k4Candidate, UsualRR>();
   const usual = (c: P3k4Candidate) => rr.get(c) ?? rr.set(c, usualMoveRR(ctx.inp, ctx.det, c.setup.i, c.dir, c.setup.entry, c.setup.stop)).get(c)!;
   const all = [...ctx.windows.insider, ...ctx.windows.congress, ...ctx.windows.volspike];

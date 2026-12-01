@@ -5,7 +5,7 @@
 import { STP_TRIGGER_DEF } from "@/lib/harvester/universe/stp";
 import { SURVIVORSHIP_NOTE } from "./report";
 import {
-  BASE_RISK_DOLLARS, COST_ROUND_TRIP, CONTROL_SEED, EXIT_RULES, MAX_ADDS, PATH_CSV_COLS, pathCsvCells,
+  BASE_RISK_DOLLARS, COST_ROUND_TRIP, CONTROL_SEED, EXIT_RULES, MAX_ADDS, PATH_CSV_COLS, pathCsvCells, UNIVERSE_CSV_COLS, universeCsvCells,
   type ExitRule, type GroupMetrics, type GroupResult, type Overlap, type PortfolioStats, type SymbolCounts, type Trade,
 } from "./stp-sim";
 
@@ -234,11 +234,11 @@ const csvCell = (v: unknown) => {
 export function tradesCsv(trades: readonly Trade[]): string {
   const cols = ["variant", "symbol", "trigger_date", "fill_date", "exit_date", "direction", "type", "fired_rules", "entry", "fill", "stop", "exit", "risk", "r_gross", "r_net", "exit_reason", "holding", "adds", "add_cap_reached", "size_at_exit", "shares", "shares_at_exit", "base_risk", "dollar_net", "size_mult", "stock_factor", "size_combined", "floor_hit", "abs_full_fixed_half",
     "layer_market", "layer_sector", "layer_industry", "size_mult_industry", "size_mult_opens", "size_mult_trend",
-    "finviz_base", "finviz_screens", "k1.5_rally_used", "k1.5_room_3r", "k2_rally_used", "k2_room_3r", "k3_rally_used", "k3_room_3r", "reached_3r", "initial_unit_r_net", "control_r_net", "htf_alignment", "week_used", "month_used", "room_w", "regime", "quarter", ...PATH_CSV_COLS];
+    "finviz_base", "finviz_screens", "k1.5_rally_used", "k1.5_room_3r", "k2_rally_used", "k2_room_3r", "k3_rally_used", "k3_room_3r", "reached_3r", "initial_unit_r_net", "control_r_net", "htf_alignment", "week_used", "month_used", "room_w", "regime", "quarter", ...PATH_CSV_COLS, ...UNIVERSE_CSV_COLS];
   const rows = trades.map((t) =>
     [t.variant, t.symbol, t.scanId, t.fillDate, t.exitDate, t.dir === 1 ? "long" : "short", t.type, t.firedRules.join(" "), t.entry, t.fill, t.stop, t.exit, t.risk, t.grossR, t.netR, t.reason, t.holding, t.adds, t.addCapReached, t.size, t.shares, t.sharesAtExit, t.baseRisk, t.dollarNet, t.sizeMult, t.stockFactor, t.sizeCombined, t.floorHit, t.absFullFixedHalf,
       t.layerMarket, t.layerSector, t.layerIndustry, t.sizeMultIndustry, t.sizeMultOpens, t.sizeMultTrend,
-      t.finvizBase, t.finvizScreens.join(" "), t.swing["1.5"]?.rallyUsed, t.swing["1.5"]?.room3R, t.swing["2"]?.rallyUsed, t.swing["2"]?.room3R, t.swing["3"]?.rallyUsed, t.swing["3"]?.room3R, t.reached3R, t.initialUnitR, t.controlNetR, t.alignment, t.weekUsed, t.monthUsed, t.roomW, t.regime, t.quarter, ...pathCsvCells(t.path)]
+      t.finvizBase, t.finvizScreens.join(" "), t.swing["1.5"]?.rallyUsed, t.swing["1.5"]?.room3R, t.swing["2"]?.rallyUsed, t.swing["2"]?.room3R, t.swing["3"]?.rallyUsed, t.swing["3"]?.room3R, t.reached3R, t.initialUnitR, t.controlNetR, t.alignment, t.weekUsed, t.monthUsed, t.roomW, t.regime, t.quarter, ...pathCsvCells(t.path), ...universeCsvCells(t)]
       .map(csvCell)
       .join(","),
   );

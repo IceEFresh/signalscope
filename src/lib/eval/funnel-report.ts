@@ -3,7 +3,7 @@
  */
 import { STP_TRIGGER_DEF } from "@/lib/harvester/universe/stp";
 import { SURVIVORSHIP_NOTE } from "./report";
-import { BASE_RISK_DOLLARS, CONTROL_SEED, groupMetrics, PATH_CSV_COLS, pathCsvCells, portfolioStats, type GroupMetrics } from "./stp-sim";
+import { BASE_RISK_DOLLARS, CONTROL_SEED, groupMetrics, PATH_CSV_COLS, pathCsvCells, portfolioStats, UNIVERSE_CSV_COLS, universeCsvCells, type GroupMetrics } from "./stp-sim";
 import { controlSplitLines, outlierLines } from "./stp-sim-report";
 import { FUNNEL_TOP, RR_MIN, RR_MIN_COUNTERTREND } from "./funnel";
 import type { ComparisonResult, FunnelCounts, FunnelTrade, Population } from "./funnel-sim";
@@ -182,10 +182,10 @@ const csvCell = (v: unknown) => {
 
 export function funnelTradesCsv(trades: readonly FunnelTrade[]): string {
   const cols = ["population", "arm", "symbol", "trigger_date", "fill_date", "exit_date", "direction", "type", "rank", "rr", "rr_level", "open_air", "countertrend", "event_half", "event_tiers", "earnings_session", "earnings_soon", "earnings_unknown",
-    "entry", "fill", "stop", "exit", "risk", "r_net", "exit_reason", "holding", "adds", "add_cap_reached", "size_combined", "base_risk", "shares", "shares_at_exit", "dollar_net", "layer_market", "layer_sector", "control_r_net", ...PATH_CSV_COLS];
+    "entry", "fill", "stop", "exit", "risk", "r_net", "exit_reason", "holding", "adds", "add_cap_reached", "size_combined", "base_risk", "shares", "shares_at_exit", "dollar_net", "layer_market", "layer_sector", "control_r_net", ...PATH_CSV_COLS, ...UNIVERSE_CSV_COLS];
   const rows = trades.map((t) =>
     [t.population, t.arm, t.symbol, t.scanId, t.fillDate, t.exitDate, t.dir === 1 ? "long" : "short", t.type, t.rank, t.rr, t.rrLevel, t.openAir, t.countertrend, t.eventHalf, t.eventTiers.join(" "), t.earningsSession, t.earningsSoon, t.earningsUnknown,
-      t.entry, t.fill, t.stop, t.exit, t.risk, t.netR, t.reason, t.holding, t.adds, t.addCapReached, t.sizeCombined, t.baseRisk, t.shares, t.sharesAtExit, t.dollarNet, t.layerMarket, t.layerSector, t.controlNetR, ...pathCsvCells(t.path)]
+      t.entry, t.fill, t.stop, t.exit, t.risk, t.netR, t.reason, t.holding, t.adds, t.addCapReached, t.sizeCombined, t.baseRisk, t.shares, t.sharesAtExit, t.dollarNet, t.layerMarket, t.layerSector, t.controlNetR, ...pathCsvCells(t.path), ...universeCsvCells(t)]
       .map(csvCell)
       .join(","),
   );
@@ -199,4 +199,24 @@ export function funnelExperimentRow(results: readonly ComparisonResult[], meta: 
     `P3-0j SELECTION FUNNEL, backfill, exit B + event and earnings rules: ${meta.trades} trades across populations and arms, ${results.length} pre-registered comparisons. ` +
     `${keep.length} KEEP, ${n("DROP")} DROP, ${n("INSUFFICIENT")} INSUFFICIENT. Pullback-entry KEEPs are provisional (proposed after P3-0i). Survivorship-biased (current members only). Report: ${meta.reportPath}.`;
   return `| ${meta.number} | ${meta.date} | ${meta.commit} | n/a | n/a | n/a | ${results.length} | STP selection funnel (prereg) | ${keep.length ? "keep" : "discard"} | ${cell(keep.map((r) => r.id).join(" ") || "none")} | n/a | n/a | n/a | ${cell(desc)} |`;
+}
+
+/**
+ * 23e: the ATR split. Headline results use trades with ATR14 at D ≥ $1.50; the research base admits
+ * ATR ≥ $1.00, so the $1.00–$1.50 slice is shown here per population (stop arm), beside the headline.
+ */
+export function atrSplitLines(headline: readonly FunnelTrade[], split: readonly FunnelTrade[]): string[] {
+  const pops = [...new Set([...headline, ...split].filter((t) => t.arm === "stop").map((t) => t.population))].sort();
+  const cell = (ts: readonly FunnelTrade[]) => {
+    const m = groupMetrics(ts);
+    return `${m.trades} | ${m.expectancy == null ? "–" : m.expectancy.toFixed(3)} | ${m.controlExpectancy == null ? "–" : m.controlExpectancy.toFixed(3)}`;
+  };
+  return [
+    "## 23e ATR split: ATR14 at D ≥ $1.50 (headline) vs $1.00–$1.50",
+    "",
+    "| population (stop arm) | trades ≥ $1.50 | net exp R | control exp R | trades $1.00–$1.50 | net exp R | control exp R |",
+    "|---|---|---|---|---|---|---|",
+    ...pops.map((p) => `| ${p} | ${cell(headline.filter((t) => t.population === p && t.arm === "stop"))} | ${cell(split.filter((t) => t.population === p && t.arm === "stop"))} |`),
+    "",
+  ];
 }
