@@ -450,5 +450,7 @@ Three data sets with three jobs. A rule is never confirmed on the data it was fo
 
 **Candidate budget:** at most 3 candidates in the vault per calendar quarter, and the forward-test slots in use at once are capped at 4 (F1 and F2 count).
 
+**Research universe (Chris, 2026-12-01):** exploration and vault datasets use the 23e base screen (price ≥ $5, 63-session average volume ≥ 1M shares, ATR14 ≥ $1.50) on every listed common stock, not the PR 1-0 universe. The vault must use the same symbol rule as the exploration it confirms. Results from before 23e are labelled "old universe". F1 and F2 run on the live bar store and are unchanged.
+
 ## When to run
 Once there are about 6 weeks of post-1-0 scans with 7-day returns (`docs/PHASE3-PREP.md`). Earlier runs will mostly return INSUFFICIENT, but they're still logged.

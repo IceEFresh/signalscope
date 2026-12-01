@@ -91,6 +91,28 @@ Chris is the decision-maker. Questions either session can't answer go to him.
      - trades and matched controls for two bases: (1) `p3k4` with every existing P3-0k4 gate, and (2) the move gate alone on every STP trigger (`p3k3_all` base, earnings ≤ 5 excluded);
      - each by half and for the newest 30%, plus the `pauses_so_far` and `move_used` breakdowns.
    - Judged against the promotion bar. The count of tries is 6 (3 variants × 2 bases). No change to the primary detector, P3-0k4, F1 or F2.
+23e. **Research universe and base screen** (Chris, 2026-12-01). Research datasets only: the live harvest universe (PR 1-0) and live labels are unchanged.
+   - **Base screen:** price ≥ $5, 63-session average volume ≥ 1M shares, ATR14 ≥ $1.50, all evaluated per session on bars ≤ D (`MIN_AVG_VOLUME` → 1,000,000 for the research `screensOn`; add the price floor). Record `atr_ge_1` on every trade, so the $1.00 ATR variant is a split, not a rerun.
+   - **Symbol list:** replace "today's universe members" with every common stock in the Nasdaq Trader symbol directory (NYSE, Nasdaq, NYSE American; ETFs, funds, warrants, units, rights and preferreds excluded) that passed the base screen on at least one session in the window. Delisted names are still missing: record the count and the survivorship note.
+   - **Data:** backfill bars, earnings, Form 4, FINRA and House PTRs for the added symbols. This is additive: existing cache files are kept, for both the 5-year window and the vault (`--from` / `--to`). Show the symbol count before and after, and the NAS runtime and peak memory of a 5-year `simulate-aligned` run. If the heap won't fit in 6 GB, process symbols in batches instead of raising the heap.
+   - Every trade records `in_old_universe`, so results can be split by the old and new symbol sets.
+   - Tests on fixtures: the directory parser and the exclusions, and the base screen at the 1M / $5 / $1.50 boundaries.
+23f. **Illiquid vs universe report** (log only). From the live DB: every ticker surfaced by social, insider, congressional or volume-spike sources, split by stage FILTERED / `illiquid` vs in-universe. Show forward 5-, 10- and 20-session returns from the next open, by source, with counts. Answers whether the PR 1-0 universe filtered out real opportunities. No backfill: live rows only, with the date range stated.
+23g. **Exploration E4: room calibration** (needs 23a). For every `p3k3_all` trade, compute the room to resistance in R under four estimators, all from bars ≤ D:
+   - (a) the nearest confirmed swing high (k = 2) above the entry (shorts mirrored);
+   - (b) the 60-session high;
+   - (c) the usual move remaining (median completed move × ATR − (entry − move low), as P3-0l);
+   - (d) the 252-session high.
+
+   Open air (no level above) is reported as its own bucket. For each estimator, bucket the predicted room (< 1, 1–2, 2–3, 3–5, ≥ 5 R, open air) and show per bucket: trades, the share whose `mfe_r` reached 3R, median `mfe_r` and expectancy, plus the Spearman correlation of predicted room with `mfe_r`. Measurement only, no gate. The count of tries is 4; choosing one as a gate later is its own logged try.
+23h. **Exploration E5: more adds, and holding capped trades through events.** Three variants, paired by trade against exit B on `p3k3_all`, each logged before the run:
+   - **E5a:** up to 5 adds (+2, +4, +6, +8, +10 ATR, 50% of the initial size each, the same breakeven-at-weighted-cost and trail rules);
+   - **E5b:** once a trade has 3 adds and its stop is at or beyond breakeven, the in-hours event rule and the earnings exit don't apply. The trail still does.
+   - **E5c:** both.
+
+   Report: paired mean, total R and R per month, the add-count table, the exit-reason mix, and the peak position size (× initial shares and × initial risk dollars). Judged against the promotion bar.
+23i. **Exploration E6: structural breakeven (Order Flow Masterclass module 3).** The stop moves to the entry once the trade has (1) reached entry + 1 ATR14(D) and then (2) pulled back and printed a confirmed 3-bar fractal low above the entry (the low below both neighbours, confirmed on the close of the next bar). Live from the bar after confirmation; never loosens; the other exit B rules are unchanged. Two variants: E6 and E6R (E6 plus E1's single re-entry rule), scored per setup as 23c. The count of tries is 2.
+
 ## Builder loop, for each item
 
 1. Branch from the latest `main`: `plan/<item-id>-<slug>`.
