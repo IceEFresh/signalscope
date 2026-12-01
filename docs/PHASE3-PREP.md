@@ -1667,3 +1667,23 @@ Spec: docs/WORKFLOW.md 23c (Chris, 2026-11-30). Exploration on the 5-year backfi
 - **Scoring:** a setup's R is the first trade plus its re-entry. Each variant is paired with exit B's trade on the first trade's key (symbol, trigger date, direction, type), plus, for a setup with a re-entry, exit B's own trade on the re-entry trigger when exit B took it (#130 review). The report also gives total R and R per month over every trade of exit B and of each variant, on the same window and candidate set: the system-level comparison. The butn long subset is chosen by the first trade, so a re-entry can be any trigger type. Halves split at the middle session of the window; the newest 30% uses the exit-B trigger dates. The promotion bar counts setups and compares them with the summed matched controls.
 - **Proof of no change:** on the 2-year sample, the default run's trades CSV is byte-identical to the 23a head (6d1daee), so exit B, F1, F2 and every population are unchanged.
 
+## 23d: exploration E2, move detector variants (as built)
+
+Spec: docs/WORKFLOW.md 23d (Chris, 2026-11-30). Exploration on the 5-year backfill under PHASE3-PREREG "Research protocol".
+- **Run:** `simulate-aligned --years 5 --explore e2`. It first appends six `pending` rows to `scripts/backtesting-experiments.md`: E2a, E2b and E2c, each × base 1 and base 2. Then it runs the primary detector (the reference) and the three variants, and writes `scripts/output/explore-e2-<date>.md` and `-trades.csv`. No other population, report or log row is produced in this mode.
+- **Detector options (`MoveOptions`, absent = primary):**
+  - `pullbackPauses` (E2a): the U-turn, saturation, mX/pmX, failed-breakout, distribution and exhaustion rules never end a move. A bar where any of them fires adds one pause warning. An armed mX/pmX level, a distribution level and an exhaustion bar stop are used up when they log; a failed breakout logs once per move. The move ends only on structure, with no 20 SMA condition, or on the weekly HTF close.
+  - `htfStart: false` (E2b): an HTF flip doesn't start a move. Daily starts still need the HTF state, and keep the HTF anchor.
+  - E2c sets both.
+- **Bases:**
+  - Base 1: `p3k4` with every existing P3-0k4 gate, `p3k4SimOptions`.
+  - Base 2: the move gate alone on every `p3k3_all` trigger: no earnings ≤ 5, the close outside an active trading range, and `move.pass` (active, profile, pauses so far 1 or 2, move used ≤ 0.5), at the P3-0k3 v2 size.
+  - The Livermore leaders rule keeps its primary-detector pass 1.
+- **Report:**
+  - per detector: the profile, start and end mixes, gate-by-gate counts for both bases, and the SPY moves from 2025-11;
+  - per base: trades against matched controls whole, by half (at the middle session), for the newest 30% (the last 30% of sessions, one cut for all), and long and short;
+  - total R and R per month;
+  - the promotion-bar check for each try;
+  - the pauses-so-far and move-used breakdowns.
+- **Proof of no change:** on the 2-year sample, the default run's trades CSV is byte-identical to the 23c head. The `primary` rows of the E2 report reproduce the main run's P3-0k4 profile and gate counts.
+

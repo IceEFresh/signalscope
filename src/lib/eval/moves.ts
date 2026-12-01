@@ -77,6 +77,16 @@ export interface MoveOptions {
   endSaturation: boolean;
   /** Wyckoff: a distribution range within 1 ATR of the move high, then a close below its low (shorts: accumulation). */
   endDistribution: boolean;
+  /**
+   * 23d E2a (exploration): pullbacks are pauses. The U-turn, saturation, mX/pmX (fire or an armed level
+   * broken), failed-breakout, distribution and exhaustion rules never end a move; a bar on which any
+   * of them fires logs one pause warning (an armed level is used up when it logs). The move ends only
+   * on structure (a lower swing high, then a close beyond the last confirmed swing low, whatever the
+   * 20 SMA) or the weekly HTF close. Absent / false: primary.
+   */
+  pullbackPauses?: boolean;
+  /** 23d E2b (exploration): false = an HTF flip alone doesn't start a move; the first daily start while the HTF state holds does. Absent / true: primary. */
+  htfStart?: boolean;
 }
 
 export const MOVE_PRIMARY: MoveOptions = { htf: true, htfMonthly: true, endWeekly: true, dailyEnds: "below_sma20", endExhaustion: "bar_stop", rangeAtr: RANGE_ATR, breakoutFilter: true, endUturn: true, endMx: "arm", endStructure: true, endFailedBreakout: true, endSaturation: true, endDistribution: true };
@@ -288,6 +298,7 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
   let distLevel: number | null = null; // Wyckoff: the low of a distribution range near the move high (long)
   let lowerEnd = false; // a lower confirmed swing high inside the move (long)
   let prevEndPivotInMove: Pivot | null = null;
+  let failedLogged = false; // E2a: a failed breakout logs one pause per move
 
   const finish = (t: number, type: MoveEndType) => {
     const mv = m!;
@@ -341,34 +352,69 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
       let end: MoveEndType | null = null;
       // Exhaustion bar stop: a bar trading through the armed level ends the move (a stop, not a close rule)
       const exhHit = opts.endExhaustion === "bar_stop" && exhStop != null && dir * (lo(t) - exhStop) < 0;
-      if (opts.endUturn && (triggersOn.get(t) ?? []).some((s) => s.type === endUturn && s.dir === -dir)) end = "uturn_volume";
-      if (!end && opts.endSaturation && saturationAt(bars, atr, t, dir, prevExtreme)) end = "saturation";
-      if (!end && opts.endMx === "arm" && armed != null && dir * (closes[t] - armed) < 0) end = "mx_break";
-      if (!end && opts.endMx === "fire" && mxPmxFires(bars, closes, t, dir)) end = "mx_break";
-      const lastStart = newPivots.filter((p) => p.kind === startKind).at(-1) ?? lastStartPivot;
-      if (!end && opts.endStructure && lowerEnd && lastStart && dir * (closes[t] - lastStart.price) < 0) end = "structure";
-      if (!end && opts.endFailedBreakout && mv.startType === "breakout" && mv.rangeEdge != null && dir * (closes[t] - mv.rangeEdge) < 0) end = "failed_breakout";
-      if (opts.endDistribution && inp.wyckoff) {
-        // A distribution range (shorts: accumulation) ending at t−1 whose high sits within 1 ATR of the move high arms its low
-        const w = inp.wyckoff[t];
-        const opp = dir === 1 ? w?.dist : w?.acc;
-        const a = atr[t];
-        if (opp && a != null && Math.abs((dir === 1 ? opp.high : opp.low) - prevExtreme) <= DIST_NEAR_ATR * a + 1e-12) distLevel = dir === 1 ? opp.low : opp.high;
-        if (!end && distLevel != null && dir * (closes[t] - distLevel) < 0) end = "distribution";
-      }
-      if (!end && (opts.endExhaustion === "daily" || opts.endExhaustion === "any") && exhaustionAt(bars, closes, atr, t, dir)) end = "exhaustion";
-      if (end && opts.htf) {
-        // HTF: a daily end rule ends the move only on a close beyond the daily 20 SMA; otherwise a pause warning
-        const s20 = sma(closes, 20, t);
-        const beyond = s20 != null && dir * (closes[t] - s20) < 0;
-        const any = opts.dailyEnds === "any" || (end === "exhaustion" && opts.endExhaustion === "any");
-        if (opts.dailyEnds === "off" || !(any || beyond)) {
-          if (opts.dailyEnds !== "off") mv.pauseWarnings++;
-          end = null;
+      if (opts.pullbackPauses) {
+        // 23d E2a: the pullback rules log a pause; only structure and the weekly HTF close end the move
+        let pause = false;
+        if (opts.endUturn && (triggersOn.get(t) ?? []).some((s) => s.type === endUturn && s.dir === -dir)) pause = true;
+        if (opts.endSaturation && saturationAt(bars, atr, t, dir, prevExtreme)) pause = true;
+        if (opts.endMx === "arm" && armed != null && dir * (closes[t] - armed) < 0) {
+          pause = true;
+          armed = null;
         }
+        if (opts.endMx === "fire" && mxPmxFires(bars, closes, t, dir)) pause = true;
+        if (opts.endFailedBreakout && !failedLogged && mv.startType === "breakout" && mv.rangeEdge != null && dir * (closes[t] - mv.rangeEdge) < 0) {
+          pause = true;
+          failedLogged = true;
+        }
+        if (opts.endDistribution && inp.wyckoff) {
+          const w = inp.wyckoff[t];
+          const opp = dir === 1 ? w?.dist : w?.acc;
+          const a = atr[t];
+          if (opp && a != null && Math.abs((dir === 1 ? opp.high : opp.low) - prevExtreme) <= DIST_NEAR_ATR * a + 1e-12) distLevel = dir === 1 ? opp.low : opp.high;
+          if (distLevel != null && dir * (closes[t] - distLevel) < 0) {
+            pause = true;
+            distLevel = null;
+          }
+        }
+        if ((opts.endExhaustion === "daily" || opts.endExhaustion === "any") && exhaustionAt(bars, closes, atr, t, dir)) pause = true;
+        if (exhHit) {
+          pause = true;
+          exhStop = null;
+        }
+        if (pause) mv.pauseWarnings++;
+        const lastStartP = newPivots.filter((p) => p.kind === startKind).at(-1) ?? lastStartPivot;
+        if (opts.endStructure && lowerEnd && lastStartP && dir * (closes[t] - lastStartP.price) < 0) end = "structure";
+        if (!end && opts.htf && opts.endWeekly && isWeekEnd(bars, t) && !htfOn(t)) end = "weekly";
+      } else {
+        if (opts.endUturn && (triggersOn.get(t) ?? []).some((s) => s.type === endUturn && s.dir === -dir)) end = "uturn_volume";
+        if (!end && opts.endSaturation && saturationAt(bars, atr, t, dir, prevExtreme)) end = "saturation";
+        if (!end && opts.endMx === "arm" && armed != null && dir * (closes[t] - armed) < 0) end = "mx_break";
+        if (!end && opts.endMx === "fire" && mxPmxFires(bars, closes, t, dir)) end = "mx_break";
+        const lastStart = newPivots.filter((p) => p.kind === startKind).at(-1) ?? lastStartPivot;
+        if (!end && opts.endStructure && lowerEnd && lastStart && dir * (closes[t] - lastStart.price) < 0) end = "structure";
+        if (!end && opts.endFailedBreakout && mv.startType === "breakout" && mv.rangeEdge != null && dir * (closes[t] - mv.rangeEdge) < 0) end = "failed_breakout";
+        if (opts.endDistribution && inp.wyckoff) {
+          // A distribution range (shorts: accumulation) ending at t−1 whose high sits within 1 ATR of the move high arms its low
+          const w = inp.wyckoff[t];
+          const opp = dir === 1 ? w?.dist : w?.acc;
+          const a = atr[t];
+          if (opp && a != null && Math.abs((dir === 1 ? opp.high : opp.low) - prevExtreme) <= DIST_NEAR_ATR * a + 1e-12) distLevel = dir === 1 ? opp.low : opp.high;
+          if (!end && distLevel != null && dir * (closes[t] - distLevel) < 0) end = "distribution";
+        }
+        if (!end && (opts.endExhaustion === "daily" || opts.endExhaustion === "any") && exhaustionAt(bars, closes, atr, t, dir)) end = "exhaustion";
+        if (end && opts.htf) {
+          // HTF: a daily end rule ends the move only on a close beyond the daily 20 SMA; otherwise a pause warning
+          const s20 = sma(closes, 20, t);
+          const beyond = s20 != null && dir * (closes[t] - s20) < 0;
+          const any = opts.dailyEnds === "any" || (end === "exhaustion" && opts.endExhaustion === "any");
+          if (opts.dailyEnds === "off" || !(any || beyond)) {
+            if (opts.dailyEnds !== "off") mv.pauseWarnings++;
+            end = null;
+          }
+        }
+        if (!end && exhHit) end = "exhaustion";
+        if (!end && opts.htf && opts.endWeekly && isWeekEnd(bars, t) && !htfOn(t)) end = "weekly";
       }
-      if (!end && exhHit) end = "exhaustion";
-      if (!end && opts.htf && opts.endWeekly && isWeekEnd(bars, t) && !htfOn(t)) end = "weekly";
       if (end) finish(t, end);
       else {
         if (opts.endMx === "arm") {
@@ -381,7 +427,7 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
     } else {
       // Starts, in priority order
       let start: { type: MoveStartType; bar: number; rangeEdge: number | null } | null = null;
-      if (htf && htfOn(t) && !htfOn(t - 1)) start = { type: "htf", bar: t, rangeEdge: null };
+      if (htf && opts.htfStart !== false && htfOn(t) && !htfOn(t - 1)) start = { type: "htf", bar: t, rangeEdge: null };
       // HTF: the daily start rules count only on a session where the HTF state is in the move's direction
       const dailyOk = !htf || htfOn(t);
       if (!start && dailyOk) for (const p of newPivots)
@@ -426,6 +472,7 @@ export function detectMoves(inp: MoveInputs, dir: Dir, opts: MoveOptions = MOVE_
           exhStop = null;
           lowerEnd = false;
           prevEndPivotInMove = null;
+          failedLogged = false;
         }
       }
     }
