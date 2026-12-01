@@ -962,6 +962,16 @@ Same KEEP rule.
 - **Report:** every P3-0k3 / P3-0k4 / watch population split by `breadth_narrow` / `breadth_mixed` / `breadth_broad` at the trigger (R per trade, win rate, 3R-reached rate, n), long and short, held out and full. No gate and no KEEP verdict. If it separates results, Chris decides whether it becomes a market-layer rule, pre-registered for the live read.
 - **Live key (log-only):** `breadth_rsp_spy` (`narrow` / `mixed` / `broad`) and the ratio.
 - **Tests:** the narrow / broad / mixed edges; RSP missing on a date → null (not mixed); look-ahead (D+1 bars don't change D's flag).
+- **As built (22x PR):**
+  - **Flag:** `src/lib/eval/breadth.ts`. `breadthSeries(spy, rsp)` gives the flag on every SPY session, `breadthToday` the last one.
+    - Both inequalities are strict, so flat is mixed.
+    - The flag needs 25 consecutive sessions with both closes (the 20-session SMA and its value 5 sessions earlier). A gap anywhere in them gives null, not mixed.
+  - **Data:** `simulate-stp` adds RSP to the ETF fetch (`backfill-etf-bars/RSP.json`). It isn't a layer.
+  - **Report:** `simulate-aligned` tags every trade with `breadth` from its trigger date and adds a "RSP/SPY breadth split" section. Three families: P3-0k3 (`P3K3_RUNS`), P3-0k4 (`p3k4`, the extra runs, `p3k4_wyk` and its exit D) and the watch populations (each source, pooled, exit D).
+    - Rows are population × direction × narrow / mixed / broad / n/a, with trades, exp R, win and 3R, full and held out. The held-out cut is the newest 30% of that family's trades.
+    - The section header counts the window's sessions by flag. A missing RSP file prints a warning and the split shows n/a.
+  - **Live:** the harvest fetches RSP's daily chart (one request) and adds it to the bar store. It computes the flag once per run from SPY's and RSP's histories and logs it (`[breadth]`).
+    - Keys on stock rows (log only): `breadth_rsp_spy` (narrow / mixed / broad / null) and `breadth_rsp_spy_ratio`.
 
 ## P3-0k5: 5-year backfill window (Chris, 2026-11-26)
 
