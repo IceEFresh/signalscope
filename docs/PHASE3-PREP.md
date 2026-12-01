@@ -1731,3 +1731,17 @@ Spec: docs/WORKFLOW.md 23e and PHASE3-PREREG "Research universe" (Chris, 2026-12
   - `simulate-stp` (P3-0i, its own sim) leaves `in_old_universe` blank and isn't gated.
 - **NAS:** `scripts/nas/run-23e.sh` builds the 5-year and the vault research universes and backfills their sources. It then runs a 5-year `--dry-run` for the runtime and peak-memory line. Batching waits for that number (agreed in the #139 review).
 
+## 23f: illiquid vs universe report (as built, log only)
+
+Spec: docs/WORKFLOW.md 23f.
+- **Script:** `scripts/illiquid-report.ts` reads the live DB read-only. It takes every `ValidatedTicker` row with `inUniverse` set (PR 1-0 on) and the signals of its scan for that symbol. Charts come from Yahoo, cached in `scripts/output/illiquid-bars/`. It writes `scripts/output/illiquid-vs-universe-<date>.md` and `-rows.csv`, and writes nothing to the DB.
+- **Sides:** a row is illiquid when it's `FILTERED` with `filterReason` "illiquid", and universe when `inUniverse` is true. Other filtered rows (P&D) are counted and left out.
+- **Source groups:** social (Reddit, StockTwits, X), insider (SEC Form 4), congressional (PTRs) and volume spike. A row with several counts in each. Rows with none of these are counted and left out.
+- **Returns:**
+  - Entry is the open of the first session that opens after the row was created; a scan before 09:30 ET enters at that day's open.
+  - A k-session return (k = 5, 10, 20) is the close of the k-th session (the entry session counts as 1) ÷ the entry open − 1.
+  - Unfinished windows are reported as maturing and not averaged.
+  - Excess is against SPY over the same window.
+- **Two views:** every row, and the first appearance per symbol, because the same ticker surfaces on many scans.
+- **NAS:** run with `--refresh` on later looks so recent windows mature.
+
