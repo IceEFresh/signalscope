@@ -148,8 +148,7 @@ describe("sign of strength (p3k4_wyk)", () => {
 
   it("size is fixed at 0.25 (the event halving floors back to 0.25); membership skips the MA / opens / screen / optimal / pauses gates", () => {
     expect(WYK_SIZE).toBe(0.25);
-    expect(wykSize({ eventHalf: false } as never)).toBe(0.25);
-    expect(wykSize({ eventHalf: true } as never)).toBe(0.25);
+    expect(wykSize()).toBe(0.25); // fixed 0.25; 23p: no event half size
     const c = (over: Partial<P3k4Candidate>) =>
       ({ setup: { type: "wyk_sos" }, dir: 1, v2: { ma: false, opens: false, screens: false, optimal: false, earnings: true, rr: true }, rs20: null, leaders: { count: null, block: false, neutral: true }, wyk: { all: true }, ...over }) as unknown as P3k4Candidate;
     expect(p3k4WykMember(c({}))).toBe(true);

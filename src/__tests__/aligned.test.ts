@@ -130,12 +130,11 @@ describe("optimal entry", () => {
 
 describe("size", () => {
   it("halves per mixed, against or missing layer, × 0.5 for an event, floor 0.25", () => {
-    expect(p3kSize(["aligned", "aligned", "aligned"], false)).toBe(1);
-    expect(p3kSize(["aligned", "mixed", "aligned"], false)).toBe(0.5);
-    expect(p3kSize(["against", "mixed", "aligned"], false)).toBe(0.25);
-    expect(p3kSize(["against", "mixed", null], false)).toBe(0.25);
-    expect(p3kSize(["aligned", "aligned", "aligned"], true)).toBe(0.5);
-    expect(p3kSize(["aligned", "mixed", "aligned"], true)).toBe(0.25);
+    expect(p3kSize(["aligned", "aligned", "aligned"])).toBe(1);
+    expect(p3kSize(["aligned", "mixed", "aligned"])).toBe(0.5);
+    expect(p3kSize(["against", "mixed", "aligned"])).toBe(0.25);
+    expect(p3kSize(["against", "mixed", null])).toBe(0.25);
+    expect(p3kSize(["aligned", "aligned", "aligned"])).toBe(1); // 23p: no event half size
   });
 });
 

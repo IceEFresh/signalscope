@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # NAS run after run-next.sh: rebuilds the harvester image (so it has the code merged since run-next
 # started), then runs the 23f illiquid vs universe report (live DB read-only, Yahoo charts; log only) and
-# the 23g E4 room calibration, the 23h E5 adds / events exploration and the 23i E6 structural breakeven
-# (5-year, on the 23e research universe run-next.sh built; each logs its rows first).
+# the 23g E4 room calibration, the 23h E5 adds / events exploration, the 23i E6 structural breakeven and the
+# 23p E10 event rule v2 measurement (5-year, on the 23e research universe run-next.sh built; each logs its rows first).
 # If an older copy of this script is already waiting, stop it BEFORE git pull (bash reads a script as it runs):
 #   pkill -f run-after.sh
 # Safe to start while run-next.sh is running: it waits. From the repo root on the NAS:
 #
 #   git pull && nohup bash scripts/nas/run-after.sh > scripts/output/run-after.log 2>&1 &
 #
-# Send: this log, scripts/output/illiquid-vs-universe-*.md, explore-e4-*.md, explore-e5-*.md and explore-e6-*.md.
+# Send: this log, scripts/output/illiquid-vs-universe-*.md, explore-e4-*.md, explore-e5-*.md, explore-e6-*.md and explore-e10-*.md.
 set -u
 cd "$(dirname "$0")/../.."
 OUT="$PWD/scripts/output"
@@ -18,6 +18,7 @@ OUT="$PWD/scripts/output"
 [ -e src/lib/eval/explore-e4.ts ] || { echo "[after] 23g isn't on this checkout (git pull). Stopping."; exit 1; }
 [ -e src/lib/eval/explore-e5.ts ] || { echo "[after] 23h isn't on this checkout (git pull). Stopping."; exit 1; }
 [ -e src/lib/eval/explore-e6.ts ] || { echo "[after] 23i isn't on this checkout (git pull). Stopping."; exit 1; }
+[ -e src/lib/eval/explore-e10.ts ] || { echo "[after] 23p isn't on this checkout (git pull). Stopping."; exit 1; }
 while pgrep -f "run-next.sh" > /dev/null; do
   echo "[after] $(date -Is) waiting for run-next.sh to finish"
   sleep 600
@@ -27,7 +28,7 @@ COMMIT=$(git rev-parse --short HEAD)
 echo "[after] $(date -Is) commit $COMMIT, docker compose --profile harvest build"
 docker ps -aq --filter "name=_signalscope-migrate-1" | xargs -r docker rm -f > /dev/null
 docker compose --profile harvest build || { echo "[after] build failed. Stopping."; exit 1; }
-docker compose --profile harvest run --rm --no-deps harvester sh -c 'test -e scripts/illiquid-report.ts && test -e src/lib/eval/explore-e4.ts && test -e src/lib/eval/explore-e5.ts && test -e src/lib/eval/explore-e6.ts' \
+docker compose --profile harvest run --rm --no-deps harvester sh -c 'test -e scripts/illiquid-report.ts && test -e src/lib/eval/explore-e4.ts && test -e src/lib/eval/explore-e5.ts && test -e src/lib/eval/explore-e6.ts && test -e src/lib/eval/explore-e10.ts' \
   || { echo "[after] the harvester image doesn't have this checkout's code. Stopping."; exit 1; }
 
 echo "[after] $(date -Is) START 23f illiquid vs universe report"
@@ -59,4 +60,12 @@ docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
   harvester npx tsx scripts/simulate-aligned.ts --years 5 --explore e6
 rc=$?
 if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E6"; else echo "[after] $(date -Is) FAIL  E6 (exit $rc)"; fi
-echo "[after] $(date -Is) DONE. Send this log, scripts/output/illiquid-vs-universe-*.md, explore-e4-*.md, explore-e5-*.md and explore-e6-*.md."
+
+echo "[after] $(date -Is) START 23p E10 event rule v2 (5-year)"
+docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
+  -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
+  -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT="$COMMIT" \
+  harvester npx tsx scripts/simulate-aligned.ts --years 5 --explore e10
+rc=$?
+if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E10"; else echo "[after] $(date -Is) FAIL  E10 (exit $rc)"; fi
+echo "[after] $(date -Is) DONE. Send this log, scripts/output/illiquid-vs-universe-*.md, explore-e4-*.md, explore-e5-*.md, explore-e6-*.md and explore-e10-*.md."

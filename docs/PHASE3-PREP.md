@@ -1791,3 +1791,20 @@ Spec: docs/WORKFLOW.md 23i (Order Flow Masterclass module 3).
 - **Scoring:** per setup and paired against exit B, with the E1 report. `e1Lines` now takes a `SetupExploration` spec (title, item, tries, base, variants); with no spec, E1's output is byte-identical.
 - **Proof of no change:** the 2-year default trades CSV and the E1 report are byte-identical before and after.
 
+## 23p: event rule v2 (as built)
+
+Spec: docs/WORKFLOW.md 23p (Chris, 2026-12-01). It's a scope decision, not a tested result, and has experiment-log row 29.
+- **Exit B's event rule** (`ExitExtras.eventRule`, default `v2`): at the close before every macro event (in-hours or out-of-hours), a close beyond the fill moves the stop to breakeven (the fill, or the size-weighted cost after adds). A trade not in profit keeps its stop, and the stop never loosens. There's no bar stop at ≥ 2R. After the event, exit B's own rules manage the trade.
+  - `v1` keeps the P3-0j tiers (bar stop at ≥ 2R, breakeven at ≥ 1 ATR14). Forward tests F1 and F2 use it on their trades and controls (`fwdSimOptions`), because they're pre-registered.
+  - `off` turns the rule off (E10's comparison).
+- **No event half size:** the ×0.5 is gone from `p3k3Size`, `p3kSize`, `funnelSize`, `convictionSize`, the watch size and `wykSize`, so live and research sizes are the layers only. `event_half` stays a descriptive flag (live key and trades CSV).
+- **Unchanged:** the earnings rule (bar stop at the closes of E−3 and E−2, sold at the close of E−1). The frozen 5-year results stay as they are.
+- **`--explore e10`:** two tries, logged before the run. It runs `p3k3_all` under v2, v1 and off (controls on the same rule) and reports:
+  - the paired mean of v2 vs each, by half and for the newest 30%;
+  - total R and R per month;
+  - the exit-reason mix;
+  - how many trades v2 moved to breakeven and then stopped there;
+  - the trend-change study: SPY's 22u weekly state flipping within 5 and 20 sessions after FOMC / CPI / NFP / PPI sessions vs other sessions, and, for every trade v1 event-stopped, whether the stock's HTF state left the trade's direction or its move ended (and on an mX / pmX break) within 10 sessions, plus its best excursion in R.
+- **Effect on the 2-year default run:** 1,075 → 1,112 trades (all populations; shorter holds free overlapping triggers).
+- **Pine:** `docs/pine/stp-strategy.pine` doesn't model macro events, so only its `SYNC:` line changes; it already had no event half size.
+

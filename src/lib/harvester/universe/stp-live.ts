@@ -231,10 +231,9 @@ export function liveStpKeys(bars: readonly DailyBar[], stp: StpResult | undefine
     out.align_sector = code(at(L.sector));
     const mkt = marketAlignment(L.market.map((m) => (at(m)?.complete ? at(m)!.state : null)));
     out.align_market = mkt == null ? null : mkt === "aligned" ? "long" : mkt === "against" ? "short" : "mixed";
-    const halfP3k = out.event_half === true;
     const sizeFor = (d: 1 | -1) => {
       const l = layerStates(L, date ?? "", d);
-      return date ? p3kSize([l.industry, l.sector, l.market], halfP3k) : null;
+      return date ? p3kSize([l.industry, l.sector, l.market]) : null;
     };
     out.p3k_size_long = sizeFor(1);
     out.p3k_size_short = sizeFor(-1);
@@ -270,7 +269,7 @@ export function liveStpKeys(bars: readonly DailyBar[], stp: StpResult | undefine
       const size3 = (d: 1 | -1) => {
         if (!date || !sb.length) return null;
         const l = layerStates(L, date, d);
-        return p3k3Size({ monthlyR20Green: monthlyAndRolling20Green(sb, st, d), sector: l.sector, market: l.market, industry: indAt(d) }, halfP3k);
+        return p3k3Size({ monthlyR20Green: monthlyAndRolling20Green(sb, st, d), sector: l.sector, market: l.market, industry: indAt(d) });
       };
       out.p3k3_size_long = size3(1);
       out.p3k3_size_short = size3(-1);
@@ -424,7 +423,7 @@ export function liveStpKeys(bars: readonly DailyBar[], stp: StpResult | undefine
       }
       const cv = convictionAt({ bars: sb, atr: inpW.atr, d: st, dir: wd, windowStart: hitAt >= 0 ? hitAt : st - WATCH_SESSIONS, chop: e.type === CHOP_BRK, sectorHtf: sectorH, sectorRs: sRs });
       out.watch_conviction = cv.score;
-      out.watch_size = convictionSize(cv.score, out.event_half === true);
+      out.watch_size = convictionSize(cv.score);
       out.watch_size_layer = sizeFor(wd);
       return { ready: rrOk(u) && ctx.earnings5 !== true, e };
     };

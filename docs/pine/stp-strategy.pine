@@ -3,7 +3,7 @@
 // Mirrors SignalScope's research rules (docs/STP-SIGNALS.md, src/lib/eval/stp-sim.ts simulateExitB,
 // src/lib/eval/aligned-v2*.ts). Keep the two in sync: when an exit or trigger rule changes in SignalScope,
 // change it here and bump SYNC.
-// SYNC: signalscope main 2026-12-01 (exit B, rolling inside / U-turn v2058, calendar mech1 / mech2, p3k3 v2 size)
+// SYNC: signalscope 23p 2026-12-01 (exit B with event rule v2 (not modelled: no calendar), no event half size, rolling inside / U-turn v2058, calendar mech1 / mech2, p3k3 v2 size)
 // Daily charts only.
 //
 // Not modelled here (SignalScope has them, Pine can't see them):

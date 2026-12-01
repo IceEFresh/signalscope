@@ -219,7 +219,8 @@ export const p3k4BrkMember = (c: P3k4Candidate) => brkBase(c) && c.brk?.all === 
 /** Sign of strength (p3k4_wyk): the filters, RS20, leaders, no earnings ≤ 5, R/R ≥ 3; not the MA/opens/screen/optimal/pauses gates. */
 export const p3k4WykMember = (c: P3k4Candidate) => c.setup.type === "wyk_sos" && c.wyk?.all === true && c.v2.earnings && c.v2.rr && livermore(c);
 /** Wyckoff size: fixed 0.25 of the base (Chris), × 0.5 for an out-of-hours event, floored at 0.25. */
-export const wykSize = (c: Candidate) => Math.max(MIN_SIZE, WYK_SIZE * (c.eventHalf ? 0.5 : 1));
+/** Fixed 0.25. 23p (Chris, 2026-12-01): no out-of-hours event half size; `event_half` stays a descriptive flag. */
+export const wykSize = () => Math.max(MIN_SIZE, WYK_SIZE);
 
 export function p3k4WykSimOptions(exitD = false) {
   const base = p3k4SimOptions();

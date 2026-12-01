@@ -73,10 +73,9 @@ describe("macro calendar", () => {
   });
 
   it("size: 0.5 for the event, and 0.5 × 0.25 still floors at 0.25", () => {
-    expect(funnelSize(1, 1, true)).toBe(0.5);
-    expect(funnelSize(1, 1, false)).toBe(1);
-    expect(funnelSize(0.5, 0.5, true)).toBe(0.25);
-    expect(funnelSize(1, 0.25, true)).toBe(0.25);
+    expect(funnelSize(1, 1)).toBe(1); // 23p: no event half size
+    expect(funnelSize(0.5, 0.5)).toBe(0.25);
+    expect(funnelSize(1, 0.25)).toBe(0.25);
   });
 
   it("the stop rule is set at the close of the session before the event, in-hours and out-of-hours alike", () => {
@@ -117,11 +116,11 @@ describe("gates", () => {
   it("counter-trend short size: strong uptrend with market and sector disagreeing → 0.25; sector agreeing → 0.5", () => {
     const stock = stockFactor(1, 1, -1); // uptrend opens and MAs, short
     expect(stock).toBe(0.5);
-    expect(funnelSize(stock, sizeMult("disagree", "disagree"), false)).toBe(0.25);
-    expect(funnelSize(stock, sizeMult("disagree", "agree"), false)).toBe(0.25);
-    expect(funnelSize(stockFactor(1, -1, -1), sizeMult("disagree", "agree"), false)).toBe(0.25);
+    expect(funnelSize(stock, sizeMult("disagree", "disagree"))).toBe(0.25);
+    expect(funnelSize(stock, sizeMult("disagree", "agree"))).toBe(0.25);
+    expect(funnelSize(stockFactor(1, -1, -1), sizeMult("disagree", "agree"))).toBe(0.25);
     // the MAs agreeing with the short (stock factor still 0.5 unless opens agree too) with an agreeing sector
-    expect(funnelSize(0.5, sizeMult("agree", "agree"), false)).toBe(0.5);
+    expect(funnelSize(0.5, sizeMult("agree", "agree"))).toBe(0.5);
   });
 });
 
@@ -228,23 +227,44 @@ describe("exit rules: event stop and earnings", () => {
   const dip = (c: number): [number, number, number, number] => [c, c, 50, 51]; // trades down through any stop above 50
   const day1 = (c: number): [number, number, number, number] => [c - 1, c + 0.5, c - 1.5, c];
 
-  it("profit at 2R → bar stop; just under 2R → breakeven", () => {
-    const at2R = run([[100, 100.5, 99.5, 100], day1(120), dip(120)], { eventBefore: new Set([1]) });
+  // P3-0j v1 tiers (kept for F1 / F2 and E10's comparison)
+  const v1 = (s: number[]) => ({ eventBefore: new Set(s), eventRule: "v1" as const });
+  it("v1: profit at 2R → bar stop; just under 2R → breakeven", () => {
+    const at2R = run([[100, 100.5, 99.5, 100], day1(120), dip(120)], v1([1]));
     expect(at2R).toMatchObject({ reason: "event_stop", eventTiers: ["event_bar"] });
     expect(at2R.exit).toBeCloseTo(118.5 - 0.22, 9);
-    const under = run([[100, 100.5, 99.5, 100], day1(119.99), dip(119.99)], { eventBefore: new Set([1]) });
+    const under = run([[100, 100.5, 99.5, 100], day1(119.99), dip(119.99)], v1([1]));
     expect(under).toMatchObject({ reason: "event_stop", exit: 100, eventTiers: ["event_be"] });
   });
 
-  it("profit at 1 ATR → breakeven; just under 1 ATR → stop left as is", () => {
-    expect(run([[100, 100.5, 99.5, 100], day1(102), dip(102)], { eventBefore: new Set([1]) })).toMatchObject({ exit: 100, eventTiers: ["event_be"] });
-    expect(run([[100, 100.5, 99.5, 100], day1(101.99), dip(101.99)], { eventBefore: new Set([1]) })).toMatchObject({ reason: "stop", exit: 90, eventTiers: ["event_hold"] });
+  it("v1: profit at 1 ATR → breakeven; just under 1 ATR → stop left as is", () => {
+    expect(run([[100, 100.5, 99.5, 100], day1(102), dip(102)], v1([1]))).toMatchObject({ exit: 100, eventTiers: ["event_be"] });
+    expect(run([[100, 100.5, 99.5, 100], day1(101.99), dip(101.99)], v1([1]))).toMatchObject({ reason: "stop", exit: 90, eventTiers: ["event_hold"] });
   });
 
-  it("never loosens: a later breakeven-tier event keeps the tighter bar stop", () => {
-    const x = run([[100, 100.5, 99.5, 100], day1(121), [121, 121.5, 119.7, 119.8], dip(119.8)], { eventBefore: new Set([1, 2]) });
+  it("v1 never loosens: a later breakeven-tier event keeps the tighter bar stop", () => {
+    const x = run([[100, 100.5, 99.5, 100], day1(121), [121, 121.5, 119.7, 119.8], dip(119.8)], v1([1, 2]));
     expect(x.eventTiers).toEqual(["event_bar", "event_be"]);
     expect(x.exit).toBeCloseTo(119.5 - 0.22, 9);
+  });
+
+  // 23p event rule v2 (the default): any profit at the close before an event → breakeven; no bar stop
+  it("v2: a trade in profit by any amount moves to breakeven; a ≥ 2R trade gets breakeven, not a bar stop", () => {
+    expect(run([[100, 100.5, 99.5, 100], day1(100.01), dip(100.01)], { eventBefore: new Set([1]) })).toMatchObject({ reason: "event_stop", exit: 100, eventTiers: ["event_be"] });
+    expect(run([[100, 100.5, 99.5, 100], day1(125), dip(125)], { eventBefore: new Set([1]) })).toMatchObject({ reason: "event_stop", exit: 100, eventTiers: ["event_be"] });
+  });
+
+  it("v2: a trade not in profit keeps its stop; the stop never loosens", () => {
+    expect(run([[100, 100.5, 99.5, 100], day1(100), dip(100)], { eventBefore: new Set([1]) })).toMatchObject({ reason: "stop", exit: 90, eventTiers: ["event_hold"] });
+    // an earnings bar stop above the fill set before the event isn't loosened back to breakeven
+    const x = run([[100, 100.5, 99.5, 100], day1(110), [110, 111, 109.5, 110.5], dip(110)], { eventBefore: new Set([2]), earningsAt: 5 });
+    expect(x.exit).toBeGreaterThan(100);
+  });
+
+  it("v2 leaves the earnings rule unchanged; eventRule off disables the event rule", () => {
+    const q: Array<[number, number, number, number]> = [[100, 100.5, 99.5, 100], day1(105), [105, 106, 104.5, 105.5], [105.5, 106, 105, 105.5], [105.5, 106, 105, 105.5], [105.5, 106, 105, 105.5]];
+    expect(run(q, { earningsAt: 5 })).toMatchObject({ reason: "earnings", exitIndex: 4 });
+    expect(run([[100, 100.5, 99.5, 100], day1(110), dip(110)], { eventBefore: new Set([1]), eventRule: "off" })).toMatchObject({ reason: "stop", exit: 90 });
   });
 
   it("without extras the rules are off (P3-0i unchanged)", () => {

@@ -26,8 +26,6 @@ export const LEVEL_LOOKBACK = 250;
 export const LEVEL_SWING_K = 2;
 /** No own earnings on any of this many sessions after D. */
 export const EARNINGS_GATE_SESSIONS = 5;
-/** An out-of-hours macro event within 5 sessions halves the size. */
-export const EVENT_SIZE_MULT = 0.5;
 
 export type RrLevel = "swing" | "sma20" | "sma50" | "sma200" | "week_open" | "month_open" | "extreme20" | "extreme60" | "open_air";
 
@@ -185,4 +183,5 @@ export function limitEntryOnNextBar(next: DailyBar | undefined, dir: Dir, limit:
 }
 
 /** §5: stock factor × pyramid × 0.5 with an out-of-hours event within 5 sessions, floored at 0.25. */
-export const funnelSize = (stock: number, pyramid: number, eventHalf: boolean) => Math.max(MIN_SIZE, stock * pyramid * (eventHalf ? EVENT_SIZE_MULT : 1));
+/** 23p (Chris, 2026-12-01): no out-of-hours event half size; `event_half` stays a descriptive flag. */
+export const funnelSize = (stock: number, pyramid: number) => Math.max(MIN_SIZE, stock * pyramid);
