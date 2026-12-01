@@ -196,6 +196,16 @@ Chris is the decision-maker. Questions either session can't answer go to him.
      - For the other cap-weighted ETFs (SMH, SOXX, GDX, IBB…), the synthetic equal-weighted index of its industries is the twin.
      - The SPDR industry ETFs (XBI, XME, XOP…) are already modified equal-weight; they get the synthetic index as a twin too.
    - Tests on fixtures: the index arithmetic (a member missing a bar is excluded that day, not zero), the 5-member minimum, the map being the single source (no other ETF list in `src/`).
+### NAS batch (23f to 23o)
+
+Chris (2026-12-01) runs the NAS once, after 23o merges, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:
+- Every item from 23h to 23o that needs data or a run adds its step to `scripts/nas/run-after.sh`, in item order, after the steps already there. Don't add new NAS scripts and don't touch the superseded ones.
+- Each step logs its experiment rows first, prints `OK` or `FAIL <item>` with the real exit code, and doesn't stop later steps when it fails. Data steps (backfills, FINRA, EDGAR shares outstanding, ETF and twin bars) run before the simulations that need them.
+- Add the item's file to the script's `test -e` check on the checkout and on the harvester image.
+- 23j also adds estimator (e) to E4: log its row and run it.
+- Update the `Send:` line at the top of the script with every new output file.
+- The 23o PR body lists every step in `run-after.sh`, in order, with the item it belongs to.
+
 ## Builder loop, for each item
 
 1. Branch from the latest `main`: `plan/<item-id>-<slug>`.
