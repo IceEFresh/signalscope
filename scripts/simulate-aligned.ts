@@ -11,7 +11,7 @@
 //     -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
 //     -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT=$(git rev-parse --short HEAD) \
 //     harvester npx tsx scripts/simulate-aligned.ts
-// Options: --years 2, --dry-run (summary only).
+// Options: --years 2, --dry-run (summary only), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts).
 
 import "dotenv/config";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -27,6 +27,7 @@ import { zigzag } from "@/lib/harvester/universe/swings";
 import { earningsFromFile, earningsSessionsFromFile, egopSessionsFromFile } from "@/lib/harvester/edgar-earnings";
 import { calendarCoverage, calendarExpiry, macroCalendar, type MacroEvent } from "@/lib/harvester/macro-calendar";
 import { commitId } from "@/lib/eval/commit";
+import { runForward } from "./forward-run";
 import { lastExperimentNumber } from "@/lib/eval/report";
 import { scanSymbol, spyRegimeByDate } from "@/lib/eval/stp-sim";
 import { LEVEL_SWING_K } from "@/lib/eval/funnel";
@@ -122,6 +123,8 @@ function historyCoverageLines(windowStart: string, events: readonly MacroEvent[]
 }
 
 async function main() {
+  // 22z: forward tests F1 / F2 and the one descriptive F2 run on the backfill; nothing below runs
+  if (process.argv.includes("--forward") || process.argv.includes("--stop05-backfill")) return runForward(process.argv);
   const years = Number(arg("--years") ?? 2);
   const dryRun = process.argv.includes("--dry-run");
   if (!existsSync(BARS_DIR)) throw new Error(`${BARS_DIR} not found: run scripts/backfill-snapshot.ts first`);

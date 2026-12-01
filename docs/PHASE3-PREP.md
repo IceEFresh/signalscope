@@ -1619,3 +1619,25 @@ Log only. No score, stage or label changes. No new dependencies.
 ## Not in scope
 - Changing any rule or score. That's Phase 3 proper, one PR per rule, after the harness runs on real data.
 - 2d (paid options flow). It's decided by the harness results.
+
+## 22z: forward tests F1 / F2 (as built)
+
+Spec: PHASE3-PREREG "Forward tests F1 and F2" (Chris, 2026-11-30).
+- **Code:** `src/lib/eval/forward-sim.ts` holds the populations, the F2 variant, evaluation and report. `scripts/forward-run.ts` is the runner. `simulate-aligned --forward` and `--stop05-backfill` hand off to it before any other code runs, so the normal run is unchanged: its trades CSV is byte-identical before and after on the 2-year sample, SHA-256 `fd28e054…`.
+- **`--forward`:**
+  - Bars come from the live bar store (`BAR_STORE_DIR`, default `data/bar-store`), stocks only: the layer ETFs, SPY and RSP are excluded. Triggers are dated from 2026-12-01 to the last stored session.
+  - Earnings dates come from `scripts/output/backfill-earnings`, so rerun `backfill-earnings` before a forward look to pick up new dates.
+  - `--from` overrides the start for a dry look only, and prints a warning that the look isn't a forward-test result.
+  - Writes `scripts/output/forward-<date>.md` and `-trades.csv`. No experiment-log row and no other population.
+- **`--stop05-backfill --years 5`:** the one descriptive F2 run on the frozen backfill (`fwd_all` and `fwd_stop05`). Writes `scripts/output/stop05-backfill-<date>.md`, labelled DESCRIPTIVE, with no verdict.
+- **Populations:** all of them use the P3-0k3 trigger set (`p3kCandidates` with `p3k3Trigger`, as `p3k3_all`) with no gates. Earnings within 5 sessions are excluded (unknown earnings are kept). Stop entry, exit B with the event and earnings rules, a fixed size of 1.0, and after-trigger controls.
+  - `fwd_butn_long` (F1): butn, long.
+  - `fwd_all`: every trigger, both directions.
+  - `fwd_stop05` (F2): the same candidates with the stop moved 0.5 × ATR14(D) further out. Shares follow from the fixed dollar risk, so the dollar risk is unchanged; a missing ATR14(D) means no variant.
+- **F2's 3R trail trigger** stays at 3 × the trade's own R. With the wider stop that R is larger, so the trail starts later in price. That is the exit-B rule applied as is, and a reading to confirm.
+- **Evaluation:**
+  - F1: net exp > 0 and above its control, in the whole window and both halves.
+  - F2: pairs of (variant R − exit B R) matched on symbol, trigger date, direction and type. The mean must be > 0 whole, in both halves, for longs and for shorts.
+  - Halves are split by trigger date, with an odd middle trade going to the first half.
+  - Below 150 trades / pairs or 3 calendar months since 2026-12-01 the result is INTERIM and can't KEEP. The report counts unpaired trades.
+

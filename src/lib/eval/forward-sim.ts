@@ -1,0 +1,203 @@
+/**
+ * 22z: forward tests F1 and F2 (docs/PHASE3-PREREG.md "Forward tests F1 and F2", Chris 2026-11-30).
+ * Defined after the 5-year backfill was read, so they're judged only on triggers dated from
+ * FORWARD_FROM on, from the live harvest's bar store. Pure.
+ *
+ * F1 `fwd:butn:vs-control:long`: every butn long (v2058), no Finviz / alignment / move / R/R /
+ *   optimal-entry gate; excluded: earnings within 5 sessions (and the one-position-open skip).
+ * F2 `fwd:stop05:paired`: the same trades as `p3k3_all` (every P3-0k3 STP trigger, both
+ *   directions, the F1 rules otherwise) with the initial stop 0.5 × ATR14(D) further from the entry;
+ *   shares follow from the fixed dollar risk, so the dollar risk is unchanged. Paired by trade.
+ *
+ * No held-out split: every forward trade is out of sample. A verdict needs ≥ 150 trades (F1) or
+ * pairs (F2) and ≥ 3 calendar months since FORWARD_FROM; before that the look is INTERIM and can't
+ * KEEP. KEEP also needs the metric positive in each half of the forward trades split by trigger date.
+ */
+import { groupMetrics, type Dir } from "./stp-sim";
+import { pairKey, type Candidate, type FunnelTrade, type Population } from "./funnel-sim";
+
+export const FORWARD_FROM = "2026-12-01";
+export const FORWARD_MIN_N = 150;
+export const FORWARD_MIN_MONTHS = 3;
+export const STOP05_ATR = 0.5;
+
+export const FWD_POPS = ["fwd_butn_long", "fwd_all", "fwd_stop05"] as const satisfies readonly Population[];
+export type FwdPopulation = (typeof FWD_POPS)[number];
+
+/** F1 rules: no gates; earnings within 5 sessions excluded (unknown earnings is not excluded). */
+const f1Rules = (c: Candidate) => c.earnings5 !== true;
+
+export const fwdMember: Record<FwdPopulation, (c: Candidate) => boolean> = {
+  fwd_butn_long: (c) => f1Rules(c) && c.setup.type === "butn" && c.dir === 1,
+  fwd_all: (c) => f1Rules(c),
+  fwd_stop05: (c) => f1Rules(c),
+};
+
+/** simulateFunnelSymbol options: membership and a fixed size 1.0 (R is the measure; one dollar risk for every trade and both F2 arms). */
+export function fwdSimOptions(p: FwdPopulation) {
+  return { member: fwdMember[p], size: () => 1 };
+}
+
+/** F2's variant: each candidate's initial stop moved 0.5 × ATR14(D) further from the entry (entry, fudge and everything else unchanged). */
+export function stop05Candidates<C extends Candidate>(cands: readonly C[], atr: ReadonlyArray<number | null>): C[] {
+  const out: C[] = [];
+  for (const c of cands) {
+    const a = atr[c.setup.i];
+    if (a == null || !(a > 0)) continue; // no ATR at D: no variant (and no pair)
+    out.push({ ...c, setup: { ...c.setup, stop: c.setup.stop - c.dir * STOP05_ATR * a } });
+  }
+  return out;
+}
+
+/** Calendar months from FORWARD_FROM to `asOf` (YYYY-MM-DD), as a fraction. */
+export function forwardMonths(asOf: string, from = FORWARD_FROM): number {
+  const a = new Date(`${from}T12:00:00Z`);
+  const b = new Date(`${asOf}T12:00:00Z`);
+  const whole = (b.getUTCFullYear() - a.getUTCFullYear()) * 12 + (b.getUTCMonth() - a.getUTCMonth());
+  return Math.max(0, whole + (b.getUTCDate() - a.getUTCDate()) / 31);
+}
+
+/** Split by trigger date (scanId), the older half first; an odd middle trade goes to the first half. */
+export function halves<T extends { scanId: string }>(xs: readonly T[]): [T[], T[]] {
+  const s = [...xs].sort((a, b) => a.scanId.localeCompare(b.scanId));
+  const cut = Math.ceil(s.length / 2);
+  return [s.slice(0, cut), s.slice(cut)];
+}
+
+export type ForwardVerdict = "KEEP" | "DROP" | "INTERIM";
+
+export interface ForwardResult {
+  id: string;
+  label: string;
+  n: number;
+  months: number;
+  verdict: ForwardVerdict;
+  reason: string;
+  /** F1: net exp R and control exp R; F2: mean paired difference. Whole window, then each half. */
+  whole: { value: number | null; control: number | null };
+  half1: { value: number | null; control: number | null; n: number };
+  half2: { value: number | null; control: number | null; n: number };
+  /** F2 only: mean paired difference for longs and shorts. */
+  long?: { value: number | null; n: number };
+  short?: { value: number | null; n: number };
+}
+
+const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
+const pos = (v: number | null) => v != null && v > 0;
+const beats = (v: number | null, c: number | null) => v != null && c != null && v > 0 && v > c;
+
+/** F1: fwd_butn_long vs its after-trigger matched control. */
+export function evaluateF1(trades: readonly FunnelTrade[], asOf: string): ForwardResult {
+  const ts = trades.filter((t) => t.population === "fwd_butn_long" && t.arm === "stop");
+  const m = (xs: readonly FunnelTrade[]) => {
+    const g = groupMetrics(xs);
+    return { value: g.expectancy, control: g.controlExpectancy, n: g.trades };
+  };
+  const [h1, h2] = halves(ts);
+  const whole = m(ts);
+  const a = m(h1);
+  const b = m(h2);
+  const months = forwardMonths(asOf);
+  const base = { id: "fwd:butn:vs-control:long", label: "F1: butn long (no gates; earnings ≤ 5 excluded) vs its after-trigger matched control", n: whole.n, months, whole, half1: a, half2: b };
+  if (whole.n < FORWARD_MIN_N || months < FORWARD_MIN_MONTHS)
+    return { ...base, verdict: "INTERIM", reason: `interim: ${whole.n} trades (need ${FORWARD_MIN_N}) over ${months.toFixed(1)} months (need ${FORWARD_MIN_MONTHS}); can't KEEP` };
+  const ok = beats(whole.value, whole.control) && beats(a.value, a.control) && beats(b.value, b.control);
+  return { ...base, verdict: ok ? "KEEP" : "DROP", reason: ok ? "net exp > 0 and above its control in the whole window and both halves" : "net exp not > 0 and above its control in the whole window and both halves" };
+}
+
+/** F2 pairs: R of the stop-0.5-ATR variant minus R of the same trade under exit B as run. */
+export function stop05Pairs(trades: readonly FunnelTrade[]): Array<{ scanId: string; dir: Dir; diff: number }> {
+  const base = new Map<string, FunnelTrade>();
+  for (const t of trades) if (t.population === "fwd_all" && t.arm === "stop") base.set(pairKey(t), t);
+  const out: Array<{ scanId: string; dir: Dir; diff: number }> = [];
+  for (const t of trades) {
+    if (t.population !== "fwd_stop05" || t.arm !== "stop") continue;
+    const b = base.get(pairKey(t));
+    if (b) out.push({ scanId: t.scanId, dir: t.dir, diff: t.netR - b.netR });
+  }
+  return out;
+}
+
+/** F2: the paired mean in the whole window, both halves, and longs and shorts separately. */
+export function evaluateF2(trades: readonly FunnelTrade[], asOf: string): ForwardResult {
+  const pairs = stop05Pairs(trades);
+  const [h1, h2] = halves(pairs);
+  const L = pairs.filter((p) => p.dir === 1);
+  const S = pairs.filter((p) => p.dir === -1);
+  const v = (xs: readonly { diff: number }[]) => mean(xs.map((x) => x.diff));
+  const months = forwardMonths(asOf);
+  const base = {
+    id: "fwd:stop05:paired",
+    label: "F2: stop 0.5 × ATR14 further out (same dollar risk) minus exit B as run, paired by trade",
+    n: pairs.length,
+    months,
+    whole: { value: v(pairs), control: null },
+    half1: { value: v(h1), control: null, n: h1.length },
+    half2: { value: v(h2), control: null, n: h2.length },
+    long: { value: v(L), n: L.length },
+    short: { value: v(S), n: S.length },
+  };
+  if (pairs.length < FORWARD_MIN_N || months < FORWARD_MIN_MONTHS)
+    return { ...base, verdict: "INTERIM", reason: `interim: ${pairs.length} pairs (need ${FORWARD_MIN_N}) over ${months.toFixed(1)} months (need ${FORWARD_MIN_MONTHS}); can't KEEP` };
+  const ok = pos(base.whole.value) && pos(base.half1.value) && pos(base.half2.value) && pos(base.long.value) && pos(base.short.value);
+  return { ...base, verdict: ok ? "KEEP" : "DROP", reason: ok ? "paired mean > 0 in the whole window, both halves, longs and shorts" : "paired mean not > 0 in all of: whole window, both halves, longs, shorts" };
+}
+
+const r3 = (v: number | null | undefined) => (v == null ? "n/a" : v.toFixed(3));
+const pct = (v: number | null) => (v == null ? "n/a" : `${(v * 100).toFixed(1)}%`);
+
+/** The forward report (mode "forward") or the one descriptive F2 run on the frozen backfill (mode "backfill"). */
+export function forwardLines(trades: readonly FunnelTrade[], meta: { mode: "forward" | "backfill"; date: string; commit: string; asOf: string; from: string; symbols: number; sessions: number }): string[] {
+  const pick = (p: FwdPopulation) => trades.filter((t) => t.population === p && t.arm === "stop");
+  const row = (label: string, ts: readonly FunnelTrade[]) => {
+    const g = groupMetrics(ts);
+    return `| ${label} | ${g.trades} | ${r3(g.expectancy)} | ${pct(g.winRate)} | ${pct(g.reached3RRate)} | ${g.controls} | ${r3(g.controlExpectancy)} |`;
+  };
+  const head = ["| group | trades | net exp R | win | reached 3R | controls | control exp R |", "|---|---|---|---|---|---|---|"];
+  const pairs = stop05Pairs(trades);
+  const pairRow = (label: string, ps: ReadonlyArray<{ diff: number }>) => `| ${label} | ${ps.length} | ${r3(mean(ps.map((p) => p.diff)))} | ${pct(ps.length ? ps.filter((p) => p.diff > 0).length / ps.length : null)} |`;
+  const fwd = meta.mode === "forward";
+  const out: string[] = [
+    fwd
+      ? `# Forward tests F1 / F2: triggers from ${meta.from} to ${meta.asOf}, ${meta.date} (${meta.commit})`
+      : `# F2 on the frozen 5-year backfill (DESCRIPTIVE, no verdict), ${meta.date} (${meta.commit})`,
+    "",
+    fwd
+      ? "Pre-registered in PHASE3-PREREG \"Forward tests F1 and F2\" (Chris, 2026-11-30). Bars from the live harvest's bar store; every trade is out of sample (no held-out split). Until ≥ 150 trades / pairs and ≥ 3 months since 2026-12-01 every look is INTERIM and can't KEEP."
+      : "PHASE3-PREREG allows the F2 variant to be run once on the frozen 5-year backfill as a descriptive check. It was defined after reading that backfill, so this can't produce a KEEP. The verdict comes only from the forward window.",
+    "",
+    `${meta.symbols} symbols, ${meta.sessions} sessions. Stop entry, exit B with the event and earnings rules, P3-0k3 fill and fudge rules, fixed size 1.0 (R is the measure). Controls: after-trigger matched (seed 20261125).`,
+    "",
+    ...head,
+    ...(fwd ? [row("F1 population: butn long (fwd_butn_long)", pick("fwd_butn_long"))] : []),
+    row("all P3-0k3 triggers, exit B as run (fwd_all)", pick("fwd_all")),
+    row("all P3-0k3 triggers, stop 0.5 ATR wider (fwd_stop05)", pick("fwd_stop05")),
+    row("fwd_all, long", pick("fwd_all").filter((t) => t.dir === 1)),
+    row("fwd_all, short", pick("fwd_all").filter((t) => t.dir === -1)),
+    "",
+    "| F2 pairs (variant R − exit B R) | pairs | mean diff R | variant better |",
+    "|---|---|---|---|",
+    pairRow("all", pairs),
+    pairRow("long", pairs.filter((p) => p.dir === 1)),
+    pairRow("short", pairs.filter((p) => p.dir === -1)),
+    ...halves(pairs).map((h, k) => pairRow(k === 0 ? "first half (older triggers)" : "second half (newer triggers)", h)),
+    "",
+    `Unpaired: ${pick("fwd_all").length - pairs.length} exit-B trades and ${pick("fwd_stop05").length - pairs.length} variant trades have no partner (the one-position-open skip differs when the wider stop holds a trade longer, a variant share count rounds to 0, or ATR14(D) is missing). Pairs match on symbol, trigger date, direction and trigger type.`,
+    "",
+  ];
+  if (fwd) {
+    const res = [evaluateF1(trades, meta.asOf), evaluateF2(trades, meta.asOf)];
+    out.push(
+      `**Forward verdicts (${res.map((r) => `${r.id} ${r.verdict}`).join(", ")}).**`,
+      "",
+      "| test | verdict | n | months | whole | whole control | half 1 | half 2 | long | short | reason |",
+      "|---|---|---|---|---|---|---|---|---|---|---|",
+      ...res.map(
+        (r) =>
+          `| ${r.label} | ${r.verdict} | ${r.n} | ${r.months.toFixed(1)} | ${r3(r.whole.value)} | ${r3(r.whole.control)} | ${r3(r.half1.value)} (n ${r.half1.n}) | ${r3(r.half2.value)} (n ${r.half2.n}) | ${r.long ? `${r3(r.long.value)} (n ${r.long.n})` : "–"} | ${r.short ? `${r3(r.short.value)} (n ${r.short.n})` : "–"} | ${r.reason} |`,
+      ),
+      "",
+    );
+  }
+  return out;
+}
