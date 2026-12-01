@@ -388,5 +388,17 @@ Spec: `docs/PHASE3-PREP.md` §P3-0k4, §P3-0k5. Set by Chris on 2026-11-26 after
 
 - **U-turn trend on rolling opens only (Chris, 2026-11-30, before any P3-0k4 / 5-year run):** butn/brutn require the rolling 5/20-open trend 3 bars back (≥ 1 / ≤ −1); the calendar week/month alternative is dropped. Applies to every population using U-turns.
 
+- **RSP/SPY breadth split (Chris, 2026-11-30, before any 5-year run), spec §P3-0k4 "RSP/SPY breadth split":** descriptive only. Every P3-0k3, P3-0k4 and watch population is split narrow / mixed / broad / n/a at the trigger. No gate, no comparison, no KEEP. A pattern in this split can only become a gate through a new amendment, tested on later data.
+- **Removed U-turns (22w), descriptive only:** the U-turns the old calendar-or-rolling rule admitted and the rolling-only rule rejects (`p3k3_uturn_removed`, `p3k3_uturn_removed_all`) are reported for context. They are not comparisons and can't reverse the 22w change within this run.
+
+## Freeze before the 5-year run (Chris, 2026-11-30)
+
+Written before any 5-year `simulate-aligned` run.
+- **Frozen code:** the `main` commit after item 22y merges. The run must record it: pass `-e GIT_COMMIT=$(git rev-parse --short HEAD)` to `docker compose run`, so the report header shows that commit and not `unknown`. A report showing `unknown` or another commit isn't the pre-registered run.
+- **Frozen comparisons:** the comparisons listed in this file as of that commit, and nothing else. Every number in the report that isn't one of them is descriptive.
+- **Frozen data:** the 5-year backfill (snapshot, ETFs including RSP, earnings, Form 4, FINRA, House PTR) as fetched before the run. Refetching or extending it after seeing results makes the rerun a new run, reported separately.
+- **After the run:** any change to a rule, gate, threshold, end rule, trigger definition or population, for any reason, makes every comparison it touches provisional. The change is written here, dated, before the rerun. The first run's report is kept, not overwritten.
+- **Allowed without breaking the freeze:** report formatting, crash fixes that don't change any trade (shown by an identical trades CSV on the frozen data), and new descriptive sections.
+
 ## When to run
 Once there are about 6 weeks of post-1-0 scans with 7-day returns (`docs/PHASE3-PREP.md`). Earlier runs will mostly return INSUFFICIENT, but they're still logged.
