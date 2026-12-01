@@ -32,7 +32,7 @@ import { p3kCandidates } from "@/lib/eval/aligned-sim";
 import { p3k3Trigger } from "@/lib/eval/aligned-v2-sim";
 import { alignedTradesCsv } from "@/lib/eval/aligned-report";
 import { BREADTH_ETF } from "@/lib/eval/breadth";
-import { FORWARD_FROM, forwardLines, fwdSimOptions, stop05Candidates, type FwdPopulation } from "@/lib/eval/forward-sim";
+import { earningsCoverageNote, FORWARD_FROM, forwardLines, fwdSimOptions, maturedThrough, stop05Candidates, type FwdPopulation } from "@/lib/eval/forward-sim";
 
 const BARS_DIR = "scripts/output/backfill-bars";
 const EARNINGS_DIR = "scripts/output/backfill-earnings";
@@ -67,6 +67,8 @@ export async function runForward(argv: readonly string[]): Promise<void> {
   const noLayers = { industry: null, sector: null, market: [null, null, null] };
   const trades: FunnelTrade[] = [];
   let used = 0;
+  // Earnings coverage of the forward look (EDGAR dates arrive only once filed)
+  const earn = { symbols: 0, withFile: 0, oldestBuilt: null as string | null };
   for (const symbol of symbols) {
     let bars: DailyBar[];
     try {
@@ -78,6 +80,13 @@ export async function runForward(argv: readonly string[]): Promise<void> {
     used++;
     const ef = join(EARNINGS_DIR, `${symbol}.json`);
     const efJson = existsSync(ef) ? (JSON.parse(readFileSync(ef, "utf8")) as unknown) : null;
+    earn.symbols++;
+    if (efJson) {
+      earn.withFile++;
+      const built = (efJson as { builtAt?: unknown }).builtAt;
+      const d = typeof built === "string" ? built.slice(0, 10) : null;
+      if (d == null || earn.oldestBuilt == null || d < earn.oldestBuilt) earn.oldestBuilt = d ?? "unknown";
+    }
     const input: SymbolInput = {
       symbol,
       bars,
@@ -90,7 +99,7 @@ export async function runForward(argv: readonly string[]): Promise<void> {
     // The P3-0k3 trigger set (rolling inside / U-turn, calendar mech1 / mech2), as p3k3_all
     const cands = p3kCandidates(input, noLayers, ctx, undefined, p3k3Trigger);
     const wide = stop05Candidates(cands, atrSeries(bars));
-    const runs: Array<[FwdPopulation, typeof cands]> =
+    const runs: Array<[FwdPopulation, readonly (typeof cands)[number][]]> =
       mode === "forward" ? [["fwd_butn_long", cands], ["fwd_all", cands], ["fwd_stop05", wide]] : [["fwd_all", cands], ["fwd_stop05", wide]];
     for (const [p, cs] of runs) trades.push(...simulateFunnelSymbol(input, cs, p, "stop", ctx, fwdSimOptions(p)).trades);
   }
@@ -98,7 +107,10 @@ export async function runForward(argv: readonly string[]): Promise<void> {
   const commit = commitId();
   mkdirSync("scripts/output", { recursive: true });
   const base = mode === "forward" ? `scripts/output/forward-${date}` : `scripts/output/stop05-backfill-${date}`;
-  writeFileSync(`${base}.md`, forwardLines(trades, { mode, date, commit, asOf, from, symbols: used, sessions: sessionList.length }).join("\n"));
+  const through = mode === "forward" ? maturedThrough(allSessions, asOf) : null;
+  const ec = mode === "forward" ? earningsCoverageNote(earn, asOf) : null;
+  if (ec?.warn) console.warn(`[forward] ${ec.line}`);
+  writeFileSync(`${base}.md`, forwardLines(trades, { mode, date, commit, asOf, from, symbols: used, sessions: sessionList.length, maturedThrough: through, earningsLine: ec?.line }).join("\n"));
   writeFileSync(`${base}-trades.csv`, alignedTradesCsv(trades));
   console.log(`[${mode === "forward" ? "forward" : "stop05-backfill"}] ${used} symbols, ${sessionList.length} sessions ${sessionList[0] ?? "-"}..${asOf}, ${trades.length} trades. Report: ${base}.md`);
 }

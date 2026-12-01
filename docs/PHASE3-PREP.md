@@ -1634,7 +1634,9 @@ Spec: PHASE3-PREREG "Forward tests F1 and F2" (Chris, 2026-11-30).
   - `fwd_butn_long` (F1): butn, long.
   - `fwd_all`: every trigger, both directions.
   - `fwd_stop05` (F2): the same candidates with the stop moved 0.5 × ATR14(D) further out. Shares follow from the fixed dollar risk, so the dollar risk is unchanged; a missing ATR14(D) means no variant.
-- **F2's 3R trail trigger** stays at 3 × the trade's own R. With the wider stop that R is larger, so the trail starts later in price. That is the exit-B rule applied as is, and a reading to confirm.
+- **F2's 3R trail trigger** (PHASE3-PREREG clarification, 2026-11-30) stays at exit B's price, 3 × the original (narrower) risk from the entry. Each variant candidate carries `trailRisk` (the original entry − stop), passed through the new optional `ExitExtras.trailRisk`; unset, every other run uses the trade's own risk as before.
+- **Matured trades only** (clarification, 2026-11-30): a forward look counts triggers dated at least 60 sessions (the exit-B cap) before its last bar (`maturedThrough`). Newer ones are listed as maturing and count toward nothing: not the tables, not the verdicts, not the 150 minimum. The backfill run counts every trade.
+- **Earnings coverage warning:** EDGAR dates arrive only once the 8-K is filed. The forward look reports the share of forward symbols with an earnings file and the oldest `builtAt`, and warns (console and report) when files predate the look's last session or cover under 80% of symbols.
 - **Evaluation:**
   - F1: net exp > 0 and above its control, in the whole window and both halves.
   - F2: pairs of (variant R − exit B R) matched on symbol, trigger date, direction and type. The mean must be > 0 whole, in both halves, for longs and for shorts.

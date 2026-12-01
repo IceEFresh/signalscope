@@ -1,8 +1,14 @@
 import { describe, it, expect } from "vitest";
+import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
+import { simulateExitB } from "@/lib/eval/stp-sim";
 import type { Candidate, FunnelTrade } from "@/lib/eval/funnel-sim";
 import {
+  earningsCoverageNote,
   evaluateF1,
   evaluateF2,
+  MATURE_SESSIONS,
+  maturedThrough,
+  splitMatured,
   FORWARD_FROM,
   forwardLines,
   forwardMonths,
@@ -37,6 +43,9 @@ describe("22z populations", () => {
     const [l, s] = stop05Candidates([cand("butn", 1), cand("brutn", -1)], atr);
     expect(l.setup).toMatchObject({ entry: 100, stop: 98 });
     expect(s.setup).toMatchObject({ entry: 100, stop: 102 });
+    expect([l.trailRisk, s.trailRisk]).toEqual([1, 1]); // exit B's original risk (100 − 99), for the 3R trail trigger
+    expect(fwdSimOptions("fwd_stop05").exit!(l)).toEqual({ trailRisk: 1 });
+    expect("exit" in fwdSimOptions("fwd_all")).toBe(false);
     expect(stop05Candidates([cand("butn", 1, false, 3)], [null, null, null, null])).toEqual([]);
   });
 });
@@ -83,7 +92,7 @@ describe("22z evaluation", () => {
 
   it("reports: the forward one carries verdicts; the backfill one is labelled descriptive with no verdict or F1 row", () => {
     const ts = [trade("fwd_all", "2026-12-02", -1), trade("fwd_stop05", "2026-12-02", -0.5), trade("fwd_butn_long", "2026-12-02", 0.4)];
-    const meta = { date: "2026-12-05", commit: "abc", asOf: "2026-12-04", from: FORWARD_FROM, symbols: 1, sessions: 3 };
+    const meta = { date: "2026-12-05", commit: "abc", asOf: "2026-12-04", from: FORWARD_FROM, symbols: 1, sessions: 3, maturedThrough: "2026-12-02" };
     const f = forwardLines(ts, { ...meta, mode: "forward" }).join("\n");
     expect(f).toContain("fwd:butn:vs-control:long INTERIM");
     expect(f).toContain("fwd:stop05:paired INTERIM");
@@ -92,5 +101,49 @@ describe("22z evaluation", () => {
     expect(b).toContain("DESCRIPTIVE, no verdict");
     expect(b).not.toContain("Forward verdicts");
     expect(b).not.toContain("fwd_butn_long");
+  });
+});
+
+describe("22z review fixes (PHASE3-PREREG clarifications, 2026-11-30)", () => {
+  it("matured trades only: a trigger counts once 60 sessions have passed to the look's last bar", () => {
+    const sessions = Array.from({ length: 100 }, (_, k) => `2027-${String(1 + Math.floor(k / 28)).padStart(2, "0")}-${String(1 + (k % 28)).padStart(2, "0")}`);
+    expect(MATURE_SESSIONS).toBe(60);
+    expect(maturedThrough(sessions, sessions[99])).toBe(sessions[39]);
+    expect(maturedThrough(sessions, sessions[60])).toBe(sessions[0]);
+    expect(maturedThrough(sessions, sessions[59])).toBeNull(); // fewer than 60 sessions in the look
+    const { matured, maturing } = splitMatured([{ scanId: sessions[39] }, { scanId: sessions[40] }], sessions[39]);
+    expect([matured.length, maturing.length]).toEqual([1, 1]);
+    expect(splitMatured([{ scanId: sessions[0] }], null).maturing).toHaveLength(1);
+  });
+
+  it("maturing trades count toward nothing: not the tables, not the verdicts, not the 150 minimum", () => {
+    const old = trade("fwd_butn_long", "2026-12-02", 0.4);
+    const young = trade("fwd_butn_long", "2027-02-20", 5);
+    const text = forwardLines([old, young], { mode: "forward", date: "d", commit: "c", asOf: "2027-03-01", from: FORWARD_FROM, symbols: 1, sessions: 60, maturedThrough: "2026-12-05" }).join("\n");
+    expect(text).toContain("| F1 population: butn long (fwd_butn_long) | 1 | 0.400 |");
+    expect(text).toContain("Maturing, not counted: 1 F1");
+    expect(text).toContain("butn long (no gates; earnings ≤ 5 excluded) vs its after-trigger matched control | INTERIM | 1 |");
+  });
+
+  it("F2 trail: with trailRisk the 3R trigger stays at exit B's price (3 × the original risk), not 3 × the wider risk", () => {
+    // Fill 100; original risk 1 (stop 99), variant risk 2 (stop 98). Bar 2 reaches 103.5: 3R for exit B, 1.75R for the variant.
+    const bars: DailyBar[] = [[100, 100, 100], [100.5, 99.5, 100], [103.5, 101, 103], [103.6, 102.5, 103], ...Array(10).fill([103.6, 102.6, 103])].map(([high, low, close], k) => ({ open: close, high, low, close, volume: 1e6, time: k }));
+    const closes = bars.map((b) => b.close);
+    const atr = bars.map(() => 2);
+    const plain = simulateExitB(bars, closes, atr, 1, 1, 100, 2, 98, 0.22, "inside", 200, 4, 3, { noTrail: false });
+    const kept = simulateExitB(bars, closes, atr, 1, 1, 100, 2, 98, 0.22, "inside", 200, 4, 3, { trailRisk: 1 });
+    expect(plain.reached3R).toBe(false); // 3 × 2 = 106 never touched
+    expect(kept.reached3R).toBe(true); // 3 × 1 = 103 touched on bar 2
+  });
+
+  it("earnings coverage: warns when files predate the look's last session or cover under 80% of forward symbols", () => {
+    expect(earningsCoverageNote({ symbols: 10, withFile: 9, oldestBuilt: "2027-03-02" }, "2027-03-01")).toMatchObject({ warn: false });
+    const stale = earningsCoverageNote({ symbols: 10, withFile: 9, oldestBuilt: "2027-02-01" }, "2027-03-01");
+    expect(stale.warn).toBe(true);
+    expect(stale.line).toContain("Rerun backfill-earnings");
+    const low = earningsCoverageNote({ symbols: 10, withFile: 7, oldestBuilt: "2027-03-02" }, "2027-03-01");
+    expect(low.warn).toBe(true);
+    expect(low.line).toContain("under 80% coverage");
+    expect(earningsCoverageNote({ symbols: 5, withFile: 0, oldestBuilt: null }, "2027-03-01").warn).toBe(true);
   });
 });

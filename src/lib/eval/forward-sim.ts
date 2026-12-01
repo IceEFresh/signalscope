@@ -33,20 +33,73 @@ export const fwdMember: Record<FwdPopulation, (c: Candidate) => boolean> = {
   fwd_stop05: (c) => f1Rules(c),
 };
 
-/** simulateFunnelSymbol options: membership and a fixed size 1.0 (R is the measure; one dollar risk for every trade and both F2 arms). */
+/** F2 variant candidates carry exit B's original per-share risk, which sets the 3R trail trigger. */
+export type Stop05Candidate<C extends Candidate = Candidate> = C & { trailRisk: number };
+
+/**
+ * simulateFunnelSymbol options: membership and a fixed size 1.0 (R is the measure; one dollar risk
+ * for every trade and both F2 arms). F2's variant keeps exit B's trail trigger price: 3 × the
+ * original (narrower) risk from the entry (PHASE3-PREREG clarification, 2026-11-30).
+ */
 export function fwdSimOptions(p: FwdPopulation) {
-  return { member: fwdMember[p], size: () => 1 };
+  return {
+    member: fwdMember[p],
+    size: () => 1,
+    ...(p === "fwd_stop05" ? { exit: (c: Candidate) => ({ trailRisk: (c as Stop05Candidate).trailRisk }) } : {}),
+  };
 }
 
-/** F2's variant: each candidate's initial stop moved 0.5 × ATR14(D) further from the entry (entry, fudge and everything else unchanged). */
-export function stop05Candidates<C extends Candidate>(cands: readonly C[], atr: ReadonlyArray<number | null>): C[] {
-  const out: C[] = [];
+/**
+ * F2's variant: each candidate's initial stop moved 0.5 × ATR14(D) further from the entry (entry,
+ * fudge and everything else unchanged), with the original per-share risk kept for the trail trigger.
+ */
+export function stop05Candidates<C extends Candidate>(cands: readonly C[], atr: ReadonlyArray<number | null>): Array<Stop05Candidate<C>> {
+  const out: Array<Stop05Candidate<C>> = [];
   for (const c of cands) {
     const a = atr[c.setup.i];
     if (a == null || !(a > 0)) continue; // no ATR at D: no variant (and no pair)
-    out.push({ ...c, setup: { ...c.setup, stop: c.setup.stop - c.dir * STOP05_ATR * a } });
+    out.push({ ...c, trailRisk: c.dir * (c.setup.entry - c.setup.stop), setup: { ...c.setup, stop: c.setup.stop - c.dir * STOP05_ATR * a } });
   }
   return out;
+}
+
+/** Exit B's 60-session time cap: a forward trigger counts once this many sessions have passed (PHASE3-PREREG, matured trades only). */
+export const MATURE_SESSIONS = 60;
+
+/**
+ * The last trigger date that has matured on a look whose last bar is `asOf`: the session
+ * MATURE_SESSIONS before it in `sessions` (sorted). null when the look has fewer sessions than that.
+ */
+export function maturedThrough(sessions: readonly string[], asOf: string): string | null {
+  let k = sessions.length - 1;
+  while (k >= 0 && sessions[k] > asOf) k--;
+  return k - MATURE_SESSIONS >= 0 ? sessions[k - MATURE_SESSIONS] : null;
+}
+
+/** Split forward trades into matured (trigger ≤ maturedThrough) and maturing. */
+export function splitMatured<T extends { scanId: string }>(trades: readonly T[], through: string | null): { matured: T[]; maturing: T[] } {
+  const matured: T[] = [];
+  const maturing: T[] = [];
+  for (const t of trades) (through != null && t.scanId <= through ? matured : maturing).push(t);
+  return { matured, maturing };
+}
+
+export const EARNINGS_MIN_COVERAGE = 0.8;
+
+/**
+ * Earnings coverage for a forward look: EDGAR dates come from 8-K filings, so a release appears only
+ * once it's filed. Files built before the look's last session can miss a release near its end (the
+ * trade isn't excluded and doesn't get the earnings exit). Warn on stale files or low coverage.
+ */
+export function earningsCoverageNote(c: { symbols: number; withFile: number; oldestBuilt: string | null }, asOf: string): { line: string; warn: boolean } {
+  const share = c.symbols ? c.withFile / c.symbols : 0;
+  const stale = c.oldestBuilt == null || c.oldestBuilt < asOf;
+  const low = share < EARNINGS_MIN_COVERAGE;
+  const line =
+    `Earnings coverage: ${c.withFile}/${c.symbols} forward symbols (${(share * 100).toFixed(0)}%) have an EDGAR earnings file; oldest built ${c.oldestBuilt ?? "n/a"}, look ends ${asOf}.` +
+    (stale ? ` WARNING: files built before the look's last session can miss earnings filed since, so those triggers aren't excluded and lack the earnings exit. Rerun backfill-earnings first.` : "") +
+    (low ? ` WARNING: under ${(EARNINGS_MIN_COVERAGE * 100).toFixed(0)}% coverage: symbols without a file are never excluded for earnings (unknown is kept).` : "");
+  return { line, warn: stale || low };
 }
 
 /** Calendar months from FORWARD_FROM to `asOf` (YYYY-MM-DD), as a fraction. */
@@ -147,7 +200,14 @@ const r3 = (v: number | null | undefined) => (v == null ? "n/a" : v.toFixed(3));
 const pct = (v: number | null) => (v == null ? "n/a" : `${(v * 100).toFixed(1)}%`);
 
 /** The forward report (mode "forward") or the one descriptive F2 run on the frozen backfill (mode "backfill"). */
-export function forwardLines(trades: readonly FunnelTrade[], meta: { mode: "forward" | "backfill"; date: string; commit: string; asOf: string; from: string; symbols: number; sessions: number }): string[] {
+export function forwardLines(
+  allTrades: readonly FunnelTrade[],
+  meta: { mode: "forward" | "backfill"; date: string; commit: string; asOf: string; from: string; symbols: number; sessions: number; maturedThrough?: string | null; earningsLine?: string },
+): string[] {
+  // Forward looks count matured trades only; the backfill run (descriptive) counts all
+  const fwdMode = meta.mode === "forward";
+  const { matured, maturing } = fwdMode ? splitMatured(allTrades, meta.maturedThrough ?? null) : { matured: [...allTrades], maturing: [] as FunnelTrade[] };
+  const trades = matured;
   const pick = (p: FwdPopulation) => trades.filter((t) => t.population === p && t.arm === "stop");
   const row = (label: string, ts: readonly FunnelTrade[]) => {
     const g = groupMetrics(ts);
@@ -166,8 +226,15 @@ export function forwardLines(trades: readonly FunnelTrade[], meta: { mode: "forw
       ? "Pre-registered in PHASE3-PREREG \"Forward tests F1 and F2\" (Chris, 2026-11-30). Bars from the live harvest's bar store; every trade is out of sample (no held-out split). Until ≥ 150 trades / pairs and ≥ 3 months since 2026-12-01 every look is INTERIM and can't KEEP."
       : "PHASE3-PREREG allows the F2 variant to be run once on the frozen 5-year backfill as a descriptive check. It was defined after reading that backfill, so this can't produce a KEEP. The verdict comes only from the forward window.",
     "",
-    `${meta.symbols} symbols, ${meta.sessions} sessions. Stop entry, exit B with the event and earnings rules, P3-0k3 fill and fudge rules, fixed size 1.0 (R is the measure). Controls: after-trigger matched (seed 20261125).`,
+    `${meta.symbols} symbols, ${meta.sessions} sessions. Stop entry, exit B with the event and earnings rules, P3-0k3 fill and fudge rules, fixed size 1.0 (R is the measure). Controls: after-trigger matched (seed 20261125). F2's variant keeps exit B's 3R trail trigger price (3 × the original risk).`,
     "",
+    ...(fwdMode
+      ? [
+          `Matured trades only: triggers dated ${meta.maturedThrough ?? "(none yet)"} or earlier, at least ${MATURE_SESSIONS} sessions (the exit-B cap) before the last bar ${meta.asOf}. Maturing, not counted: ${maturing.filter((t) => t.population === "fwd_butn_long").length} F1, ${maturing.filter((t) => t.population === "fwd_all").length} exit-B and ${maturing.filter((t) => t.population === "fwd_stop05").length} variant trades.`,
+          "",
+        ]
+      : []),
+    ...(meta.earningsLine ? [meta.earningsLine, ""] : []),
     ...head,
     ...(fwd ? [row("F1 population: butn long (fwd_butn_long)", pick("fwd_butn_long"))] : []),
     row("all P3-0k3 triggers, exit B as run (fwd_all)", pick("fwd_all")),
