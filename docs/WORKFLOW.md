@@ -174,6 +174,19 @@ Chris is the decision-maker. Questions either session can't answer go to him.
      - the top 20 trades by R, with symbol and date.
    - Social-sentiment history doesn't exist on the backfill, so the "dumb money" crowd signal is live only. Note it in the report.
    - The count of tries is 1, judged against the promotion bar. The January 2021 (GME) and June 2021 (AMC) squeezes fall in the vault window, so nobody opens vault rows for them before a vault run.
+23n. **Exploration E9: emerging trends vs established** (Chris, 2026-12-01; needs 23e and 23j). The opens (E3-1) confirm a trend that already exists. E9 tests whether the transition into a trend does better.
+   - **Base:** the E3 BUTN-long base. The established reference is E3-1: close above the calendar monthly and weekly opens.
+   - **Scoring:** each test is the base plus one condition, scored against the bare base, against E3-1 and against its matched control, with its overlap with E3-1 (the share of trades in both).
+   - **Logged columns** (23j-style, on every trade): `m_open_dist_pct` / `w_open_dist_pct` (close vs the calendar monthly and weekly open, %) and the same in ATR14.
+   - **Tests.** Each is logged before the run; the count of tries is 7.
+     - **E9-1, stage 1 → 2 (Weinstein):** in the last 2 completed weeks, a weekly close above the 30-week SMA with weekly volume ≥ 2 × its 10-week average. The 30-week SMA's 4-week slope is ≥ 0, after ≥ 13 weeks in which it was ≤ 0 or within ±2% of flat.
+     - **E9-2, change of character:** in the last 10 sessions, a close above the last confirmed lower swing high (k = 2), after a higher swing low formed below it.
+     - **E9-3, 50 SMA turning:** the 50 SMA's 10-session slope turned from ≤ 0 to > 0 in the last 20 sessions. The close is above the 50, and the 200 SMA's 20-session change is within ±0.5% (flattening).
+     - **E9-4, accumulation while flat:** the 50-session up-volume ÷ down-volume ≥ 1.5, with the close within ±10% of the close 50 sessions earlier.
+     - **E9-5, RS turning:** the 26-week RS percentile rose from < 50 to ≥ 80 within the last 40 sessions.
+     - **E9-6, HTF open turn:** the current or previous calendar month is the first to close above its open after ≥ 3 consecutive red months.
+     - **E9-7, near the opens (Chris):** the close is 0.25–1.0% above both the calendar monthly and weekly opens. The `*_open_dist_pct` columns give the full curve as a descriptive split in bands: < 0, 0–0.25, 0.25–1, 1–3, 3–6 and ≥ 6%, and the same in ATR bands.
+   - Judged against the promotion bar. E8 (23m) covers the short-interest test.
 ## Builder loop, for each item
 
 1. Branch from the latest `main`: `plan/<item-id>-<slug>`.
