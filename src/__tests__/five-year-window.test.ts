@@ -112,3 +112,23 @@ describe("macro calendar coverage", () => {
     expect(calendarCoverage([], "2021-11-29")).toMatchObject({ first: null, covers: false });
   });
 });
+
+describe("macro calendar 2021-11 → 2024-11 (P3-0k5, read from BLS archive file names and the Fed FOMC calendar)", () => {
+  it("one CPI, PPI and NFP in every month, 8 FOMC statements a year, each from an official source and the right file", async () => {
+    const { macroCalendar } = await import("@/lib/harvester/macro-calendar");
+    const ev = macroCalendar().filter((e) => e.date >= "2021-11-01" && e.date < "2024-12-01");
+    const months: string[] = [];
+    for (let y = 2021, m = 11; y < 2024 || (y === 2024 && m <= 11); m === 12 ? ((y += 1), (m = 1)) : (m += 1)) months.push(`${y}-${String(m).padStart(2, "0")}`);
+    for (const t of ["CPI", "PPI", "NFP"] as const) {
+      const ofType = ev.filter((e) => e.event === t);
+      expect(ofType.map((e) => e.date.slice(0, 7)), t).toEqual(months);
+      const file = t === "NFP" ? "empsit" : t.toLowerCase();
+      for (const e of ofType) expect(e.source).toBe(`https://www.bls.gov/news.release/archives/${file}_${e.date.slice(5, 7)}${e.date.slice(8, 10)}${e.date.slice(0, 4)}.pdf`);
+      expect(ofType.every((e) => e.time === "08:30")).toBe(true);
+    }
+    const fomc = ev.filter((e) => e.event === "FOMC");
+    for (const y of ["2022", "2023"]) expect(fomc.filter((e) => e.date.startsWith(y))).toHaveLength(8);
+    expect(fomc).toHaveLength(25);
+    expect(fomc.every((e) => e.time === "14:00" && e.source.startsWith("https://www.federalreserve.gov/"))).toBe(true);
+  });
+});

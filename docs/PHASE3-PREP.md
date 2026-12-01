@@ -955,6 +955,10 @@ Same KEEP rule.
 - `backfill-snapshot.ts --years 5` (the flag exists; check warmup, the bar store and memory on the NAS). ETF bars (sector, industry, SPY/QQQ/DIA) to the same window.
 - EDGAR earnings and Form 4, FINRA short interest and short volume, House PTRs: extend to 5 years where the source has it; where it doesn't, the field is null before its first date, never 0. Print each source's first date in the report.
 - Macro calendar: add 2021-11 → 2024-11 FOMC, CPI, PPI, NFP (reviewer adds to `macro-calendar.json` on a docs branch).
+  - **Done (2026-11-30):** 136 rows: CPI, PPI and NFP 37 each, FOMC 25.
+    - BLS dates are read from the archived-release PDF names, which carry the release date (`news.release/archives/<cpi|ppi|empsit>_MMDDYYYY.pdf`). Chris collected the links from the three archive pages, since bls.gov blocks automated fetches.
+    - FOMC statement days come from the Fed's FOMC calendar page.
+    - The 2024-12 releases already in the file match the BLS names. A test checks one CPI / PPI / NFP per month and 8 FOMC per full year.
 - **Survivorship:** today's universe only, so delisted losers are missing and the bias grows with the window. Every P3-0k3/0k4 report prints results for years 1–3 and years 4–5 separately; a KEEP needs both halves positive on the primary metric.
 - Held-out and folds keep their definitions (newest 30%, 3 walk-forward folds) over the longer window.
 - Tests: `--years 5` window math with warmup; null-before-first-date for a source with shorter history.
