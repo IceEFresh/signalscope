@@ -153,6 +153,40 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Everything else:** base = the 23e base screen, earnings ≤ 5 excluded, exit B with adds, matched control.
    - **Report:** whole, by half and for the newest 30%, long and short. Also show the FVG hold (E3-11 entries on the same gaps) beside it, for the same gaps: entering at formation vs on the retest.
    - The count of tries is 1, judged against the promotion bar.
+23m. **Exploration E8: short squeeze longs** (Chris, 2026-12-01; needs 23e). Bullish setups in heavily shorted stocks, entered at ¼ size: the GME / AMC play.
+   - **Short data, point in time:**
+     - FINRA short interest, as of its publication date (not its settlement date);
+     - shares outstanding from EDGAR company facts (`dei:EntityCommonStockSharesOutstanding`) as of each filing's acceptance date. This is a new cached backfill, one request per CIK, additive, for the 5-year window and the vault.
+   - **Columns on every trade:**
+     - `si_pct_out` (short interest ÷ shares outstanding, a short-float proxy that runs a little low because float < shares outstanding);
+     - `days_to_cover` (short interest ÷ the 20-session average volume);
+     - `si_change` (vs the prior publication);
+     - each column's age in days.
+   - With these columns, F07 and F16–F19 can be computed on the backfill using `si_pct_out` in place of short float. Label them as the proxy.
+   - **Candidate:** `si_pct_out` ≥ 20% (Chris's F16 threshold) on the 23e base screen, earnings ≤ 5 excluded.
+   - **Entry:** any of a BUTN, an F19 day (new 20-day high), or a confirmed chop breakout (the P3-0l definition), long only. Size fixed 0.25, then exit B adds. Matched control drawn from the same candidates on non-trigger days.
+   - **Report:** whole, by half and for the newest 30%. Descriptive splits:
+     - `days_to_cover` quintiles;
+     - `si_change` rising vs falling;
+     - which trigger fired;
+     - F17 / F18 state;
+     - `atr_ge_1_50`;
+     - the top 20 trades by R, with symbol and date.
+   - Social-sentiment history doesn't exist on the backfill, so the "dumb money" crowd signal is live only. Note it in the report.
+   - The count of tries is 1, judged against the promotion bar. The January 2021 (GME) and June 2021 (AMC) squeezes fall in the vault window, so nobody opens vault rows for them before a vault run.
+23n. **Exploration E9: emerging trends vs established** (Chris, 2026-12-01; needs 23e and 23j). The opens (E3-1) confirm a trend that already exists. E9 tests whether the transition into a trend does better.
+   - **Base:** the E3 BUTN-long base. The established reference is E3-1: close above the calendar monthly and weekly opens.
+   - **Scoring:** each test is the base plus one condition, scored against the bare base, against E3-1 and against its matched control, with its overlap with E3-1 (the share of trades in both).
+   - **Logged columns** (23j-style, on every trade): `m_open_dist_pct` / `w_open_dist_pct` (close vs the calendar monthly and weekly open, %) and the same in ATR14.
+   - **Tests.** Each is logged before the run; the count of tries is 7.
+     - **E9-1, stage 1 → 2 (Weinstein):** in the last 2 completed weeks, a weekly close above the 30-week SMA with weekly volume ≥ 2 × its 10-week average. The 30-week SMA's 4-week slope is ≥ 0, after ≥ 13 weeks in which it was ≤ 0 or within ±2% of flat.
+     - **E9-2, change of character:** in the last 10 sessions, a close above the last confirmed lower swing high (k = 2), after a higher swing low formed below it.
+     - **E9-3, 50 SMA turning:** the 50 SMA's 10-session slope turned from ≤ 0 to > 0 in the last 20 sessions. The close is above the 50, and the 200 SMA's 20-session change is within ±0.5% (flattening).
+     - **E9-4, accumulation while flat:** the 50-session up-volume ÷ down-volume ≥ 1.5, with the close within ±10% of the close 50 sessions earlier.
+     - **E9-5, RS turning:** the 26-week RS percentile rose from < 50 to ≥ 80 within the last 40 sessions.
+     - **E9-6, HTF open turn:** the current or previous calendar month is the first to close above its open after ≥ 3 consecutive red months.
+     - **E9-7, near the opens (Chris):** the close is 0.25–1.0% above both the calendar monthly and weekly opens. The `*_open_dist_pct` columns give the full curve as a descriptive split in bands: < 0, 0–0.25, 0.25–1, 1–3, 3–6 and ≥ 6%, and the same in ATR bands.
+   - Judged against the promotion bar. E8 (23m) covers the short-interest test.
 ## Builder loop, for each item
 
 1. Branch from the latest `main`: `plan/<item-id>-<slug>`.
