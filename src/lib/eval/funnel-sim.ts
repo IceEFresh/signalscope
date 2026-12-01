@@ -200,6 +200,8 @@ export interface FunnelTrade extends Trade {
   wykShakeout?: boolean | null;
   wykSectorMoving?: boolean | null;
   wykRangeSessions?: number | null;
+  /** 22x descriptive: the RSP/SPY breadth flag at the trigger (null: RSP or SPY data missing). */
+  breadth?: "narrow" | "mixed" | "broad" | null;
   /** 22w descriptive: a removed U-turn whose trend bar (3 back) is the 1st or 2nd session of its calendar week or month. */
   uturnFirstSessions?: boolean;
   /** P3-0l watch-entry tags. */

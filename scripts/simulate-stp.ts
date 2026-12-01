@@ -28,6 +28,7 @@ import { BENCHMARK_SYMBOL } from "@/lib/harvester/universe/snapshot";
 import { backfillSessions, chartCoversWindow, warmupDaysArg } from "@/lib/harvester/universe/backfill";
 import { SECTOR_ETFS, industryEtfFor, INDUSTRY_ETFS } from "@/lib/harvester/universe/sector-rotation";
 import { loadUniverse, loadUniverseProfiles, type UniverseProfiles } from "@/lib/harvester/universe/store";
+import { BREADTH_ETF } from "@/lib/eval/breadth";
 import { etfStates, MARKET_ETFS, type EtfState, type PyramidInputs } from "@/lib/harvester/universe/pyramid";
 import { SWING_KS, swingProfile, zigzag } from "@/lib/harvester/universe/swings";
 import { commitId } from "@/lib/eval/commit";
@@ -92,7 +93,8 @@ async function main() {
 
   // §1g: ETF bars for the layers, cached once (same window as the P3-0g backfill)
   mkdirSync(ETF_DIR, { recursive: true });
-  const etfList = [...new Set(["QQQ", "DIA", ...Object.values(SECTOR_ETFS), ...Object.values(INDUSTRY_ETFS)])].sort();
+  // 22x: RSP (equal-weight S&P 500) joins the fetch for the RSP/SPY breadth split; it isn't a layer
+  const etfList = [...new Set(["QQQ", "DIA", BREADTH_ETF, ...Object.values(SECTOR_ETFS), ...Object.values(INDUSTRY_ETFS)])].sort();
   const period2 = Math.floor(now.getTime() / 1000);
   // P3-0k2: --warmup-days (default 300); --refresh refetches the cached ETFs (a failed fetch keeps the old file)
   const period1 = Math.floor((now.getTime() - (years * 365 + warmupDaysArg(process.argv)) * DAY) / 1000);
