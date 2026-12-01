@@ -11,10 +11,7 @@ echo "[nas] run-23e.sh is superseded: it built the wrong image (docker compose b
 #
 #   git pull && nohup bash scripts/nas/run-23e.sh > scripts/output/run-23e.log 2>&1 &
 #
-# If this script is already running (waiting), stop it BEFORE git pull (bash reads a script as it runs):
-#   pkill -f run-23e.sh; git pull && nohup bash scripts/nas/run-23e.sh > scripts/output/run-23e.log 2>&1 &
-# Send: this log (symbol counts before and after, runtime and peak memory) and the 23f report.
-# Form 4 is the slow step and resumes.
+# Send: this log (symbol counts before and after, runtime and peak memory). Form 4 is the slow step and resumes.
 set -u
 cd "$(dirname "$0")/../.."
 OUT="$PWD/scripts/output"
@@ -63,7 +60,4 @@ run "vault: Form 4"              "${HEAP[@]}" -- scripts/backfill-form4.ts --fro
 # 4. Runtime and peak memory of a 5-year run on the new universe (no report, no log rows)
 run "5-year simulate-aligned --dry-run (runtime, peak memory)" "${HEAP[@]}" -- scripts/simulate-aligned.ts --years 5 --dry-run
 
-# 5. 23f: illiquid vs universe report (live DB read-only, Yahoo charts; log only)
-run "23f illiquid vs universe report" -- scripts/illiquid-report.ts --refresh
-
-echo "[23e] $(date -Is) DONE. Send this log and scripts/output/illiquid-vs-universe-*.md."
+echo "[23e] $(date -Is) DONE. Send this log."
