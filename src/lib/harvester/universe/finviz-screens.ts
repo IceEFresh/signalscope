@@ -5,7 +5,7 @@
  *
  * Definitions on bar D:
  * - base: 3-month average volume > 2M shares and ATR14 > $1.50 (dollars, not %); research datasets
- *   (23e) use RESEARCH_SCREEN_BASE instead: price ≥ $5, average volume ≥ 1M, ATR14 ≥ $1.50;
+ *   (23e) use RESEARCH_SCREEN_BASE instead: price ≥ $5, average volume ≥ 1M, ATR14 ≥ $1.00;
  * - change from open = (close − open) / open: u > 0, u1 ≥ 1%, u2 ≥ 2% (d mirrored);
  * - relvol = volume D / 3-month average volume;
  * - perf 1 wk / 4 wk = close D vs the close 5 / 20 sessions earlier;
@@ -35,8 +35,13 @@ export interface ScreenBase {
 }
 /** Live (stp-live keys, finviz_base): 3-month average volume > 2M and ATR14 > $1.50. Unchanged. */
 export const LIVE_SCREEN_BASE: ScreenBase = { minAvgVolume: MIN_AVG_VOLUME, minAtr: MIN_ATR_DOLLARS, minPrice: 0, inclusive: false };
-/** 23e research datasets (Chris, 2026-12-01): price ≥ $5, 63-session average volume ≥ 1M, ATR14 ≥ $1.50. */
-export const RESEARCH_SCREEN_BASE: ScreenBase = { minAvgVolume: 1_000_000, minAtr: MIN_ATR_DOLLARS, minPrice: 5, inclusive: true };
+/**
+ * 23e research datasets (Chris, 2026-12-01; #139 review): price ≥ $5, 63-session average volume ≥ 1M,
+ * ATR14 ≥ $1.00. Headline results use the ATR14 ≥ $1.50 subset (`atr_ge_1_50`); $1.00–$1.50 is a split.
+ */
+export const RESEARCH_SCREEN_BASE: ScreenBase = { minAvgVolume: 1_000_000, minAtr: 1, minPrice: 5, inclusive: true };
+/** 23e headline subset: ATR14 at D ≥ $1.50 (Chris's primary cutoff). */
+export const HEADLINE_MIN_ATR = MIN_ATR_DOLLARS;
 
 /** The base filter on bar i (bars ≤ i only; the average volume excludes D); null without 63 prior bars or an ATR. */
 export function baseScreenOn(bars: readonly DailyBar[], i: number, atr: ReadonlyArray<number | null>, cfg: ScreenBase = LIVE_SCREEN_BASE): boolean | null {

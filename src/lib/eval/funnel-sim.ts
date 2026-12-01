@@ -14,7 +14,7 @@ import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { barDateOf } from "@/lib/harvester/universe/backfill";
 import { pyramidLayers, type PyramidInputs } from "@/lib/harvester/universe/pyramid";
 import { swingEntry, type Pivot } from "@/lib/harvester/universe/swings";
-import { researchScreensOn } from "@/lib/harvester/universe/finviz-screens";
+import { baseScreenOn, researchScreensOn, type ScreenBase } from "@/lib/harvester/universe/finviz-screens";
 import { eventBeforeIndices, outOfHoursWithin, type MacroEvent } from "@/lib/harvester/macro-calendar";
 import { timeSplit, walkForwardFolds, FOLDS_REQUIRED, MIN_FOLD_ROWS, MIN_HELDOUT_ROWS, WALK_FORWARD_FOLDS } from "./rules";
 import {
@@ -94,6 +94,11 @@ export interface FunnelContext {
   sessions: readonly string[];
   events: readonly MacroEvent[];
   regime?: ReadonlyMap<string, Trade["regime"]>;
+  /**
+   * 23e research datasets: the base screen every trade and every matched control must pass on its
+   * trigger bar (bars ≤ D). Absent (live-store forward runs, F1 / F2): no gate.
+   */
+  researchBase?: ScreenBase;
 }
 
 export interface Candidate {
@@ -301,6 +306,8 @@ export interface FunnelCounts {
   skippedOverlap: number;
   sizeSkip: number;
   noControl: number;
+  /** 23e: candidates whose trigger bar failed the research base screen (never simulated). */
+  baseSkip?: number;
 }
 
 /**
@@ -349,8 +356,15 @@ export function simulateFunnelSymbol(
   let openUntil = -1;
   let capped = 0;
   let last: { key: string; exitIndex: number; reason: ExitReason; dir: Dir; stop: number } | null = null;
+  // 23e: on research datasets the base screen gates every trigger and every control day
+  const baseOk = ctx.researchBase ? (k: number) => baseScreenOn(bars, k, atr, ctx.researchBase) === true : null;
+  const controlExclude = baseOk ? (k: number) => !baseOk(k) || (opts.controlExclude?.(k) ?? false) : opts.controlExclude;
   for (const c of cands) {
     if (!(opts.member ? opts.member(c) : inPopulation(c, population))) continue;
+    if (baseOk && !baseOk(c.setup.i)) {
+      counts.baseSkip = (counts.baseSkip ?? 0) + 1;
+      continue;
+    }
     counts.candidates++;
     const s = c.setup;
     if (s.i < openUntil) {
@@ -385,8 +399,8 @@ export function simulateFunnelSymbol(
     const extra = { ...extra0, ...(addQty ? { addQty } : {}), ...(exitD ?? {}) };
     const x = simulateExit(bars, closes, atr, f, s.dir, e.fill, e.risk, s.stop, s.fudge, s.type, "B", baseRisk, extra);
     openUntil = x.exitIndex;
-    const control = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings, "after", opts.controlExclude, opts.controlExit);
-    const controlW = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings, "window", opts.controlExclude, opts.controlExit);
+    const control = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings, "after", controlExclude, opts.controlExit);
+    const controlW = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings, "window", controlExclude, opts.controlExit);
     // 23c: a setup's first trade can be re-entered once; a re-entry can't
     last = opts.reentry && !reentryOf ? { key: pairKey({ symbol, scanId: s.date, dir: s.dir, type: s.type }), exitIndex: x.exitIndex, reason: x.reason, dir: s.dir, stop: s.stop } : null;
     if (control == null) counts.noControl++;

@@ -200,3 +200,23 @@ export function funnelExperimentRow(results: readonly ComparisonResult[], meta: 
     `${keep.length} KEEP, ${n("DROP")} DROP, ${n("INSUFFICIENT")} INSUFFICIENT. Pullback-entry KEEPs are provisional (proposed after P3-0i). Survivorship-biased (current members only). Report: ${meta.reportPath}.`;
   return `| ${meta.number} | ${meta.date} | ${meta.commit} | n/a | n/a | n/a | ${results.length} | STP selection funnel (prereg) | ${keep.length ? "keep" : "discard"} | ${cell(keep.map((r) => r.id).join(" ") || "none")} | n/a | n/a | n/a | ${cell(desc)} |`;
 }
+
+/**
+ * 23e: the ATR split. Headline results use trades with ATR14 at D ≥ $1.50; the research base admits
+ * ATR ≥ $1.00, so the $1.00–$1.50 slice is shown here per population (stop arm), beside the headline.
+ */
+export function atrSplitLines(headline: readonly FunnelTrade[], split: readonly FunnelTrade[]): string[] {
+  const pops = [...new Set([...headline, ...split].filter((t) => t.arm === "stop").map((t) => t.population))].sort();
+  const cell = (ts: readonly FunnelTrade[]) => {
+    const m = groupMetrics(ts);
+    return `${m.trades} | ${m.expectancy == null ? "–" : m.expectancy.toFixed(3)} | ${m.controlExpectancy == null ? "–" : m.controlExpectancy.toFixed(3)}`;
+  };
+  return [
+    "## 23e ATR split: ATR14 at D ≥ $1.50 (headline) vs $1.00–$1.50",
+    "",
+    "| population (stop arm) | trades ≥ $1.50 | net exp R | control exp R | trades $1.00–$1.50 | net exp R | control exp R |",
+    "|---|---|---|---|---|---|---|",
+    ...pops.map((p) => `| ${p} | ${cell(headline.filter((t) => t.population === p && t.arm === "stop"))} | ${cell(split.filter((t) => t.population === p && t.arm === "stop"))} |`),
+    "",
+  ];
+}

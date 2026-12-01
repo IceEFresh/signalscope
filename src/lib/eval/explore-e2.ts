@@ -16,6 +16,7 @@ import { END_LABEL, moveTags, MoveStats, p3k4SimOptions, START_LABEL, type P3k4C
 import { p3k3SimOptions } from "./aligned-v2-sim";
 import { promotionBar, slice, windowMonths, type E1Cuts, type Scored } from "./explore-e1";
 import type { Candidate, FunnelTrade, Population } from "./funnel-sim";
+import { isHeadline } from "./stp-sim";
 
 export const E2_DETECTORS = {
   primary: MOVE_PRIMARY,
@@ -89,7 +90,9 @@ export function e2Lines(
   meta: { date: string; commit: string; from: string; to: string; symbols: number; cuts: E1Cuts; universe?: string },
 ): string[] {
   const months = windowMonths(meta.from, meta.to);
-  const pick = (d: E2Detector, b: E2Base, dir?: 1 | -1) => trades.filter((t) => t.population === e2Pop(d, b) && t.arm === "stop" && (dir == null || t.dir === dir));
+  // Headline: ATR14 at D ≥ $1.50 (23e); the $1.00–$1.50 slice is reported as a split below each base
+  const pickAll = (d: E2Detector, b: E2Base) => trades.filter((t) => t.population === e2Pop(d, b) && t.arm === "stop");
+  const pick = (d: E2Detector, b: E2Base, dir?: 1 | -1) => pickAll(d, b).filter((t) => isHeadline(t) && (dir == null || t.dir === dir));
   const out: string[] = [
     `# Exploration E2: move detector variants (${meta.date}, ${meta.commit})`,
     "",
@@ -148,7 +151,7 @@ export function e2Lines(
   out.push("## 4. Trades and matched controls", "");
   for (const b of E2_BASES) {
     out.push(
-      `### ${BASE_DESC[b]}`,
+      `### ${BASE_DESC[b]} (headline: ATR14 at D ≥ $1.50)`,
       "",
       "| detector | trades | net exp R | control exp R | half 1 | half 2 | newest 30% | long | short | total R | R per month | promotion bar |",
       "|---|---|---|---|---|---|---|---|---|---|---|---|",
@@ -171,6 +174,13 @@ export function e2Lines(
       const ts = pick(d, b);
       out.push(
         `| ${d} | ${sliceCell(ts.filter((t) => t.movePauses === 1))} | ${sliceCell(ts.filter((t) => t.movePauses === 2))} | ${sliceCell(ts.filter((t) => t.moveUsed != null && t.moveUsed <= 0.25))} | ${sliceCell(ts.filter((t) => t.moveUsed != null && t.moveUsed > 0.25))} |`,
+      );
+    }
+    out.push("", "Split, ATR14 at D $1.00–$1.50 (net exp R / control exp R (n)):", "", "| detector | whole | half 1 | half 2 | newest 30% |", "|---|---|---|---|---|");
+    for (const d of E2_DETECTOR_NAMES) {
+      const ts = pickAll(d, b).filter((t) => !isHeadline(t));
+      out.push(
+        `| ${d} | ${sliceCell(ts)} | ${sliceCell(ts.filter((t) => t.scanId < meta.cuts.mid))} | ${sliceCell(ts.filter((t) => t.scanId >= meta.cuts.mid))} | ${sliceCell(meta.cuts.heldFrom ? ts.filter((t) => t.scanId >= meta.cuts.heldFrom!) : [])} |`,
       );
     }
     out.push("");

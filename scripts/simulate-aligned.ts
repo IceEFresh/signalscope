@@ -29,8 +29,10 @@ import { earningsFromFile, earningsSessionsFromFile, egopSessionsFromFile } from
 import { calendarCoverage, calendarExpiry, macroCalendar, type MacroEvent } from "@/lib/harvester/macro-calendar";
 import { commitId } from "@/lib/eval/commit";
 import { runForward } from "./forward-run";
-import { RESEARCH_SCREEN_BASE } from "@/lib/harvester/universe/finviz-screens";
+import { baseScreenOn, RESEARCH_SCREEN_BASE } from "@/lib/harvester/universe/finviz-screens";
 import { loadResearchUniverse, universeLine } from "@/lib/harvester/universe/research-universe";
+import { atrSplitLines } from "@/lib/eval/funnel-report";
+import { isHeadline } from "@/lib/eval/stp-sim";
 import { E2_BASES, E2_DETECTOR_NAMES, E2_DETECTORS, E2_MOVE_GATE_STEPS, E2_VARIANTS, e2ExperimentRow, e2Lines, e2Pop, e2SimOptions, newE2Gates, newE2Stats } from "@/lib/eval/explore-e2";
 import { E1_RUNS, E1_VARIANTS, e1ExperimentRow, e1Lines, e1SimOptions, e1TradesCsv, reentryOk } from "@/lib/eval/explore-e1";
 import { lastExperimentNumber } from "@/lib/eval/report";
@@ -200,7 +202,8 @@ async function main() {
   // HTF amendment: SPY's moves for Chris's visual check (the April 2026 move)
   const spyMoves = spy.length ? spyMoveRows(spy, symbolMoves(moveInputs(spy, zigzag(spy, LEVEL_SWING_K), atrSeries(spy), undefined, RESEARCH_SCREEN_BASE))) : undefined;
 
-  const ctx: FunnelContext = { sessions: allSessions, events, regime: spyRegimeByDate(spy) };
+  // 23e: every research trade and matched control passes the research base screen on its trigger bar
+  const ctx: FunnelContext = { sessions: allSessions, events, regime: spyRegimeByDate(spy), researchBase: RESEARCH_SCREEN_BASE };
   const cachedSymbols = readdirSync(BARS_DIR).filter((f) => f.endsWith(".json") && f !== `${BENCHMARK_SYMBOL}.json`).map((f) => f.replace(/\.json$/, "")).sort();
   // 23e: the research universe (directory stocks passing the 1M / $5 / $1.50 base screen) when built; else the old cache
   const research = loadResearchUniverse(dirname(BARS_DIR));
@@ -354,7 +357,7 @@ async function main() {
         const r = simulateFunnelSymbol(input, wc, p, "stop", ctx, { ...base, member: watchMember(p, spikes) });
         trades.push(...r.trades);
         const c = (counts[`${p} / stop`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
-        for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
+        for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] = (c[k] ?? 0) + (r.counts[k] ?? 0);
       }
     }
     all.push(...cands);
@@ -389,7 +392,7 @@ async function main() {
       const r = simulateFunnelSymbol(input, c4w, p, "stop", ctx, { ...p3k4WykSimOptions(exitD), tag: (c: Candidate) => ({ ...p3k4WykSimOptions(exitD).tag(c), ...breakoutSplitTags(c as P3k4Candidate, inp4, pivotsK1) }) });
       trades.push(...r.trades);
       const c = (counts[`${p} / stop`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
-      for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
+      for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] = (c[k] ?? 0) + (r.counts[k] ?? 0);
     }
     // P3-0l watch entries: windows from insider buys, congressional buys and volume spikes
     {
@@ -421,7 +424,7 @@ async function main() {
           const r = simulateFunnelSymbol(input, wc, p, "stop", ctx, watchSimOptions(src, wctx, cache, exitD));
           trades.push(...r.trades);
           const c = (counts[`${p} / stop`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
-          for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
+          for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] = (c[k] ?? 0) + (r.counts[k] ?? 0);
           if (p === WATCH_POPS.pooled) watchStats.capped += r.capped;
         }
       }
@@ -432,7 +435,7 @@ async function main() {
       const r = simulateFunnelSymbol(input, p.startsWith("p3k4_brk") ? c4b : c3, p, "stop", ctx, p.startsWith("p3k4_brk") ? splitTag(p3k4ExtraSimOptions(p)) : p3k4ExtraSimOptions(p));
       trades.push(...r.trades);
       const c = (counts[`${p} / stop`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
-      for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
+      for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] = (c[k] ?? 0) + (r.counts[k] ?? 0);
     }
     // 22w descriptive: U-turns the v2058 rolling-only trend rule removes, with and without the P3-0k3 gates
     {
@@ -446,7 +449,7 @@ async function main() {
         const r = simulateFunnelSymbol(input, cU, p, "stop", ctx, { ...o, tag: (c: Candidate) => ({ ...o.tag(c), uturnFirstSessions: firstAt.get(c.setup.i) }) });
         trades.push(...r.trades);
         const c = (counts[`${p} / stop`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
-        for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
+        for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] = (c[k] ?? 0) + (r.counts[k] ?? 0);
       }
     }
     // descriptive comparison: the dropped calendar inside / U-turn triggers under the same gates
@@ -455,7 +458,7 @@ async function main() {
       const r = simulateFunnelSymbol(input, cIU, P3K3_CAL_RUN, "stop", ctx, p3k3SimOptions(P3K3_CAL_RUN));
       trades.push(...r.trades);
       const c = (counts[`${P3K3_CAL_RUN} / stop`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
-      for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
+      for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] = (c[k] ?? 0) + (r.counts[k] ?? 0);
     }
     for (const [d, k] of [[1, "long"], [-1, "short"]] as const) g3[k] = addGates(g3[k], gateCountsByVariant(c3.filter((c) => c.dir === d), P3K3_GATE_STEPS));
     roomNoProfile += c3.filter((c) => c.v2.ma && c.v2.opens && c.v2.screens && c.v2.earnings && c.v2.rr && c.v2.optimal && !c.room.hasProfile).length;
@@ -464,17 +467,18 @@ async function main() {
       const r = simulateFunnelSymbol(input, c3, "p3k4", "stop", ctx, p3k4SimOptions());
       trades.push(...r.trades);
       const c = (counts["p3k4 / stop"] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
-      for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
+      for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] = (c[k] ?? 0) + (r.counts[k] ?? 0);
     }
     for (const p of P3K3_RUNS) {
       const r = simulateFunnelSymbol(input, c3, p, "stop", ctx, p3k3SimOptionsWithMoves(p));
       trades.push(...r.trades);
       const c = (counts[`${p} / stop`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
-      for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
+      for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] = (c[k] ?? 0) + (r.counts[k] ?? 0);
     }
     const dates = bars.map((b) => barDateOf(b) ?? "");
     const evB = eventBeforeIndices(dates, ctx.events);
-    const mem = c3.filter((c) => p3k3Member.p3k3(c));
+    const atrB = atrSeries(bars);
+    const mem = c3.filter((c) => p3k3Member.p3k3(c) && baseScreenOn(bars, c.setup.i, atrB, RESEARCH_SCREEN_BASE) === true);
     const bySetup = new Map(mem.map((c) => [c.setup, c]));
     for (const id of ["both 11%", "both 23%"] as const)
       fudge23[id].push(...sweepSymbol(bars, mem.map((c) => c.setup), FUDGE_VARIANTS.find((v) => v.id === id)!, { baseRisk: (s) => 200 * bySetup.get(s)!.sizeV2, extras: (f) => extrasFor(f, dates, evB, input.earnings).extra }));
@@ -482,7 +486,7 @@ async function main() {
       const r = simulateFunnelSymbol(input, cands, p, a, ctx, p3kSimOptions(p));
       trades.push(...r.trades);
       const c = (counts[`${p} / ${a}`] ??= { candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0 });
-      for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
+      for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] = (c[k] ?? 0) + (r.counts[k] ?? 0);
     }
     if ((n + 1) % 200 === 0) console.log(`[aligned] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   }
@@ -514,6 +518,13 @@ async function main() {
     console.log(`[explore e2] ${used} symbols, ${e2.trades.length} trades. Report: ${reportPath}`);
     return;
   }
+  // 23e: every verdict and table below uses the headline subset (ATR14 at D ≥ $1.50); the $1.00–$1.50
+  // slice is kept for the split section and the trades CSV
+  const allTrades = [...trades];
+  const atrSplit = allTrades.filter((t) => !isHeadline(t));
+  let w = 0;
+  for (const t of allTrades) if (isHeadline(t)) trades[w++] = t;
+  trades.length = w;
   // 22x: the RSP/SPY breadth flag at each trade's trigger (descriptive split)
   const rspFile = join(ETF_DIR, `${BREADTH_ETF}.json`);
   const breadth = existsSync(rspFile) ? breadthSeries(spy, load(ETF_DIR, `${BREADTH_ETF}.json`)) : new Map<string, BreadthAt>();
@@ -566,7 +577,7 @@ async function main() {
   const reportPath = `scripts/output/aligned-backfill-${date}.md`;
   writeFileSync(
     reportPath,
-    `${uLine}\n\n` +
+    `${uLine} Headline results use trades with ATR14 at D ≥ $1.50 (${trades.length}); the $1.00–$1.50 slice (${atrSplit.length}) is the split at the end.\n\n` +
     alignedMarkdownReport(results, trades, {
       date, commit, symbols: used, sessions: sessionList.length, gates, counts, passing: all.filter((c) => p3kMember.p3k(c)),
       alignFrom: sessionList.find((d) => align.get(BENCHMARK_SYMBOL)?.get(d)?.complete) ?? null,
@@ -588,9 +599,10 @@ async function main() {
         ["P3-0k4", ["p3k4", ...Object.keys(P3K4_EXTRA_RUNS), "p3k4_wyk", "p3k4_wyk_exitD"]],
         ["P3-0l watch", [...Object.values(WATCH_POPS), ...Object.values(WATCH_EXITD_POPS)]],
       ], breadthCounts).join("\n") +
-      "\n\n" + survivorshipLines("P3-0l watch", survWatch.checks, sessionList[0], sessionList.at(-1)!).join("\n"),
+      "\n\n" + survivorshipLines("P3-0l watch", survWatch.checks, sessionList[0], sessionList.at(-1)!).join("\n") +
+      "\n\n" + atrSplitLines(trades, atrSplit).join("\n"),
   );
-  writeFileSync(`scripts/output/aligned-backfill-${date}-trades.csv`, alignedTradesCsv(trades));
+  writeFileSync(`scripts/output/aligned-backfill-${date}-trades.csv`, alignedTradesCsv(allTrades));
   const md = readFileSync(LOG_PATH, "utf8");
   const n0 = lastExperimentNumber(md) + 1;
   appendFileSync(

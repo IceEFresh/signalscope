@@ -1,7 +1,7 @@
 // 23e: build the research universe (docs/WORKFLOW.md 23e; PHASE3-PREREG "Research universe"): every
 // common stock in the Nasdaq Trader directory (NYSE, Nasdaq, NYSE American; ETFs, funds, warrants,
 // units, rights and preferreds excluded) that passed the research base screen (price ≥ $5, 63-session
-// average volume ≥ 1M, ATR14 ≥ $1.50) on at least one session in the window.
+// average volume ≥ 1M, ATR14 ≥ $1.00) on at least one session in the window.
 //
 //   npx tsx scripts/research-universe.ts --years 5                          # the 5-year window
 //   npx tsx scripts/research-universe.ts --from 2016-12-01 --to 2021-11-30  # the vault (its own root)
@@ -105,7 +105,7 @@ async function main() {
   const old = oldUniverse ? new Set(oldUniverse) : null;
   const pass = new Set(passed);
   const out: ResearchUniverseFile = {
-    rule: "price ≥ $5, 63-session average volume ≥ 1M, ATR14 ≥ $1.50 on ≥ 1 session; NYSE / Nasdaq / NYSE American common stock",
+    rule: "price ≥ $5, 63-session average volume ≥ 1M, ATR14 ≥ $1.00 on ≥ 1 session; NYSE / Nasdaq / NYSE American common stock",
     window: { from: sessionList[0] ?? since, to: sessionList.at(-1) ?? until },
     builtAt: now.toISOString(),
     directoryCount: listings.length,

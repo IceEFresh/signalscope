@@ -1,7 +1,7 @@
 /**
  * 23e research universe (Chris, 2026-12-01; PHASE3-PREREG "Research universe"). Exploration and vault
  * datasets use every common stock in the Nasdaq Trader symbol directory (NYSE, Nasdaq, NYSE American)
- * that passed the research base screen (price ≥ $5, 63-session average volume ≥ 1M, ATR14 ≥ $1.50)
+ * that passed the research base screen (price ≥ $5, 63-session average volume ≥ 1M, ATR14 ≥ $1.00)
  * on at least one session in the window. The live harvest universe (PR 1-0) is unchanged.
  *
  * Survivorship: the directory lists today's symbols, so names delisted before today are missing.

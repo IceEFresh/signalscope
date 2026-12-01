@@ -12,7 +12,7 @@
  * Scoring is per setup: setup R = the first trade + its re-entry, paired with exit B's trade on the
  * same setup (symbol, trigger date, direction, trigger type).
  */
-import type { Dir, ExitExtras, BeRule } from "./stp-sim";
+import { isHeadline, type Dir, type ExitExtras, type BeRule } from "./stp-sim";
 import { funnelTradesCsv } from "./funnel-report";
 import { pairKey, REENTRY_EXITS, type Candidate, type FunnelTrade, type Population } from "./funnel-sim";
 
@@ -235,8 +235,9 @@ export function e1Lines(trades: readonly FunnelTrade[], meta: { date: string; co
     "",
   ];
   for (const [label, pick] of [
-    ["p3k3_all", () => true],
-    ["p3k3_all, butn long", isButnLong],
+    ["p3k3_all (headline: ATR14 at D ≥ $1.50)", (t: FunnelTrade) => isHeadline(t)],
+    ["p3k3_all, butn long (headline: ATR14 at D ≥ $1.50)", (t: FunnelTrade) => isHeadline(t) && isButnLong(t)],
+    ["split: p3k3_all, ATR14 at D $1.00–$1.50", (t: FunnelTrade) => !isHeadline(t)],
   ] as const) {
     // A setup belongs to the subset by its first trade; its re-entry can be any trigger type
     const all = (p: Population) => e1Setups(trades.filter((t) => t.population === p && t.arm === "stop"));
