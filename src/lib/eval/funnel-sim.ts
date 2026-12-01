@@ -39,6 +39,7 @@ import {
   type EntryOutcome,
   type EventTier,
   type ExitExtras,
+  type ExitReason,
   type GroupMetrics,
   type GroupResult,
   type Scanned,
@@ -71,7 +72,8 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "p3k4_wyk" | "p3k4_wyk_exitD"
   | "watch_insider" | "watch_congress" | "watch_volspike" | "watch_pooled"
   | "watch_insider_exitD" | "watch_congress_exitD" | "watch_volspike_exitD"
-  | "fwd_butn_long" | "fwd_all" | "fwd_stop05";
+  | "fwd_butn_long" | "fwd_all" | "fwd_stop05"
+  | "e1_exitB" | "e1_BE1" | "e1_BE2" | "e1_BE3" | "e1_BE1R" | "e1_BE2R" | "e1_BE3R";
 
 export interface SymbolInput {
   symbol: string;
@@ -202,6 +204,8 @@ export interface FunnelTrade extends Trade {
   wykShakeout?: boolean | null;
   wykSectorMoving?: boolean | null;
   wykRangeSessions?: number | null;
+  /** 23c E1: this trade is the one re-entry of the setup with this key (pairKey of its first trade). */
+  reentryOf?: string;
   /** 22x descriptive: the RSP/SPY breadth flag at the trigger (null: RSP or SPY data missing). */
   breadth?: "narrow" | "mixed" | "broad" | null;
   /** 22w descriptive: a removed U-turn whose trend bar (3 back) is the 1st or 2nd session of its calendar week or month. */
@@ -266,6 +270,8 @@ export function funnelControl(
   earnings: ReadonlySet<string> | undefined,
   mode: ControlMode = "after",
   exclude?: (k: number) => boolean,
+  /** 23c: the trade's exit variant (an earlier breakeven), applied to the control too. */
+  controlExtra?: Pick<ExitExtras, "be">,
 ): { i: number; netR: number } | null {
   const pool: number[] = [];
   const range = controlPoolRange(c.setup.i, c.setup.type, bars.length, mode);
@@ -282,7 +288,7 @@ export function funnelControl(
     const e = entryFor(arm, bars, k, c.dir, entry, stop, fudge);
     if (e.status !== "filled" || initialShares(baseRisk, e.risk) < 1) continue;
     const { extra } = extrasFor(k + 1, dates, eventBefore, earnings);
-    return { i: k, netR: simulateExit(bars, closes, atr, k + 1, c.dir, e.fill, e.risk, stop, fudge, c.setup.type, "B", baseRisk, extra).netR };
+    return { i: k, netR: simulateExit(bars, closes, atr, k + 1, c.dir, e.fill, e.risk, stop, fudge, c.setup.type, "B", baseRisk, controlExtra ? { ...extra, ...controlExtra } : extra).netR };
   }
   return null;
 }
@@ -300,6 +306,9 @@ export interface FunnelCounts {
  * Steps 4–6 for one symbol, one population and one arm, one position per ticker.
  * P3-0k reuses it with its own membership and size (`opts`).
  */
+/** 23c: the exits after which a setup may be re-entered once. */
+export const REENTRY_EXITS: ReadonlySet<ExitReason> = new Set<ExitReason>(["be_stop", "stop", "stop_gap"]);
+
 export function simulateFunnelSymbol(
   input: SymbolInput,
   cands: readonly Candidate[],
@@ -313,7 +322,16 @@ export function simulateFunnelSymbol(
     /** P3-0k3: a per-trade add-quantity rule (the "build to layer size" variant), given the initial shares and the R unit. */
     addQty?: (c: Candidate, initialShares: number, risk: number) => ExitExtras["addQty"];
     /** P3-0k4 exit D: extra exit settings per trade (the move end and no 3R trail); null keeps exit B. */
-    exit?: (c: Candidate) => Pick<ExitExtras, "moveEndAt" | "moveEndStop" | "noTrail" | "trailRisk"> | null;
+    exit?: (c: Candidate) => Pick<ExitExtras, "moveEndAt" | "moveEndStop" | "noTrail" | "trailRisk" | "be"> | null;
+    /** 23c: the exit variant the matched controls use too (an earlier breakeven). */
+    controlExit?: Pick<ExitExtras, "be">;
+    /**
+     * 23c E1: one re-entry per setup after a `be_stop`, `stop` or `stop_gap` exit: the first trigger
+     * in the same direction within `within` sessions of the exit bar that `ok` accepts (given the
+     * first trade's direction and original initial stop). The re-entry is tagged `reentryOf` (the
+     * setup's key) and can't itself be re-entered.
+     */
+    reentry?: { within: number; ok: (c: Candidate, first: { dir: Dir; stop: number }) => boolean };
     /** P3-0l: a final admission check given the trades so far (the per-window entry cap). */
     gate?: (c: Candidate, prior: readonly FunnelTrade[]) => boolean;
     /** P3-0l: bars the matched controls may not use (inside any watch window). */
@@ -329,6 +347,7 @@ export function simulateFunnelSymbol(
   const trades: FunnelTrade[] = [];
   let openUntil = -1;
   let capped = 0;
+  let last: { key: string; exitIndex: number; reason: ExitReason; dir: Dir; stop: number } | null = null;
   for (const c of cands) {
     if (!(opts.member ? opts.member(c) : inPopulation(c, population))) continue;
     counts.candidates++;
@@ -341,6 +360,9 @@ export function simulateFunnelSymbol(
       capped++;
       continue;
     }
+    // 23c: is this trigger the setup's one re-entry?
+    const reentryOf: string | null =
+      opts.reentry && last && REENTRY_EXITS.has(last.reason) && s.dir === last.dir && s.i - last.exitIndex <= opts.reentry.within && opts.reentry.ok(c, last) ? last.key : null;
     const e = entryFor(arm, bars, s.i, s.dir, s.entry, s.stop, s.fudge);
     if (e.status !== "filled") {
       counts.notFilled++;
@@ -362,8 +384,10 @@ export function simulateFunnelSymbol(
     const extra = { ...extra0, ...(addQty ? { addQty } : {}), ...(exitD ?? {}) };
     const x = simulateExit(bars, closes, atr, f, s.dir, e.fill, e.risk, s.stop, s.fudge, s.type, "B", baseRisk, extra);
     openUntil = x.exitIndex;
-    const control = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings, "after", opts.controlExclude);
-    const controlW = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings, "window", opts.controlExclude);
+    const control = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings, "after", opts.controlExclude, opts.controlExit);
+    const controlW = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings, "window", opts.controlExclude, opts.controlExit);
+    // 23c: a setup's first trade can be re-entered once; a re-entry can't
+    last = opts.reentry && !reentryOf ? { key: pairKey({ symbol, scanId: s.date, dir: s.dir, type: s.type }), exitIndex: x.exitIndex, reason: x.reason, dir: s.dir, stop: s.stop } : null;
     if (control == null) counts.noControl++;
     // P3-0j3 counterfactual: the same top-5 trade with the event stop rule off
     const noEvent = population === "top5" ? simulateExit(bars, closes, atr, f, s.dir, e.fill, e.risk, s.stop, s.fudge, s.type, "B", baseRisk, { ...extra, eventBefore: new Set() }).netR : null;
@@ -388,6 +412,7 @@ export function simulateFunnelSymbol(
       regime: ctx.regime?.get(s.date) ?? null, quarter: quarterOf(s.date),
       path: tradePath(bars, f, x.exitIndex, s.dir, e.fill, e.risk, atr[s.i], x.reason),
       ...(opts.tag ? opts.tag(c) : {}),
+      ...(reentryOf ? { reentryOf } : {}),
     });
   }
   return { trades, counts, capped };
@@ -407,7 +432,7 @@ export type Comparison = {
 };
 
 /** P3-0k4 paired comparisons: the same trade under two exits, matched by symbol, trigger date, direction and type. */
-export const pairKey = (t: FunnelTrade) => `${t.symbol}|${t.scanId}|${t.dir}|${t.type}`;
+export const pairKey = (t: Pick<FunnelTrade, "symbol" | "scanId" | "dir" | "type">) => `${t.symbol}|${t.scanId}|${t.dir}|${t.type}`;
 
 /**
  * Paired mean difference (sel − bench net R) over the trades in `ids`; null with no pairs.

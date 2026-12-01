@@ -265,6 +265,13 @@ export interface ExitExtras {
    * trigger price: 3 × the original, narrower risk from the entry). Unset: the trade's own risk.
    */
   trailRisk?: number;
+  /**
+   * 23c exploration E1 (descriptive; never a live rule): an earlier breakeven. The stop moves to the
+   * entry price, live from the next bar and never loosening, when BE1: a close ≥ entry + 1R; BE2: a
+   * high ≥ entry + 1 × ATR14(D); BE3: the close of the 3rd session after the fill bar is beyond the
+   * entry (shorts mirrored). The add-breakeven, trail, event and earnings rules are unchanged.
+   */
+  be?: BeRule;
 }
 
 /**
@@ -311,6 +318,15 @@ export function tradePath(bars: readonly DailyBar[], f: number, exitIndex: numbe
 
 export const PATH_CSV_COLS = ["atr_entry", "risk_atr", "mfe_r", "mae_r", "bars_to_mfe", "post_stop_mfe_r_10"] as const;
 export const pathCsvCells = (p: TradePath | undefined) => [p?.atrEntry, p?.riskAtr, p?.mfeR, p?.maeR, p?.barsToMfe, p?.postStopMfeR10];
+
+export type BeRule = "BE1" | "BE2" | "BE3";
+
+/** 23c: whether bar j triggers the earlier-breakeven rule (the stop moves from bar j + 1). */
+export function beTriggered(rule: BeRule, b: DailyBar, j: number, f: number, dir: Dir, fill: number, risk: number, atrD: number | null): boolean {
+  if (rule === "BE1") return dir * (b.close - fill) >= risk - 1e-12;
+  if (rule === "BE2") return atrD != null && atrD > 0 && dir * ((dir === 1 ? b.high : b.low) - fill) >= atrD - 1e-12;
+  return j === f + 3 && dir * (b.close - fill) > 0;
+}
 
 export interface TradeExit {
   exitIndex: number;
@@ -496,6 +512,12 @@ export function simulateExitB(
     // From the next bar: breakeven after adds, then the trail once 3R has been touched.
     if (pendingStop != null && tighter(stop, pendingStop) === pendingStop && pendingStop !== stop) {
       stop = pendingStop;
+      movedToBE = true;
+      setBy = null;
+    }
+    // 23c E1: the earlier breakeven, from the next bar; never loosens a tighter stop
+    if (extra?.be && beTriggered(extra.be, b, j, f, dir, fill, risk, atr[f - 1] ?? null) && tighter(stop, fill) === fill && fill !== stop) {
+      stop = fill;
       movedToBE = true;
       setBy = null;
     }
