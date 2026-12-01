@@ -80,6 +80,17 @@ Chris is the decision-maker. Questions either session can't answer go to him.
      - Populations: `p3k3_all` and its butn long subset.
      - Judged against the promotion bar. The count of tries is 6.
    - Needs 23a first, for `post_stop_mfe_r_10`. No change to exit B, F1 or F2.
+23d. **Exploration E2: move detector variants** (Chris, 2026-11-30; exploration on the 5-year backfill). In the b835d8b run the median move had 1 leg, mX/pmX breaks below the 20 SMA ended 26,463 of 50,269 long moves, and HTF-flip starts failed 37% of the time, so the P3-0k4 gate passed 3 candidates. Three detector variants, each logged in `backtesting-experiments.md` before the run. The gate cutoffs (`pauses_so_far` ∈ {1, 2}, `move_used` ≤ 0.5, profile rules) are unchanged.
+   - **E2a, pullbacks are pauses:** brutn, saturation, armed mX/pmX, failed breakout, distribution and exhaustion never end a move. Each logs a pause instead. A move ends only on structure (lower high, then a close below the last confirmed swing low) or a weekly close with the HTF state false. Shorts mirrored.
+   - **E2b, confirmed HTF starts:** an HTF flip alone doesn't start a move. While the HTF state holds, the move starts at the first daily start (higher swing low, butn, or range breakout), anchored as now. End rules as primary.
+   - **E2c:** E2a and E2b together.
+   - **Report per variant, beside primary:**
+     - the profile table (moves, failed starts, chop, median size, legs, duration);
+     - the gate-by-gate counts;
+     - the SPY move table from 2025-11;
+     - trades and matched controls for two bases: (1) `p3k4` with every existing P3-0k4 gate, and (2) the move gate alone on every STP trigger (`p3k3_all` base, earnings ≤ 5 excluded);
+     - each by half and for the newest 30%, plus the `pauses_so_far` and `move_used` breakdowns.
+   - Judged against the promotion bar. The count of tries is 6 (3 variants × 2 bases). No change to the primary detector, P3-0k4, F1 or F2.
 ## Builder loop, for each item
 
 1. Branch from the latest `main`: `plan/<item-id>-<slug>`.
