@@ -16,13 +16,16 @@ import "dotenv/config";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseChartBars, etParts } from "@/lib/harvester/universe/bar-metrics";
-import { barDateOf, backfillSessions } from "@/lib/harvester/universe/backfill";
+import { barDateOf, backfillSessions, outputRoot, vaultWindowArg } from "@/lib/harvester/universe/backfill";
 import { BENCHMARK_SYMBOL } from "@/lib/harvester/universe/snapshot";
 import { fetchFloats, fetchShortInterest, fetchShortVolume, finraGetter, siRowsFor, svRatiosFor, SV_WINDOW } from "@/lib/harvester/finra";
 import { fsFinraCache, readFloats, writeFloats } from "@/lib/harvester/history-fs";
 
-const BARS_DIR = "scripts/output/backfill-bars";
-const OUT_DIR = "scripts/output/backfill-finra";
+// Under the run's root: scripts/output, or scripts/output/vault with --from / --to (23b), raw cache and floats included
+const vw = vaultWindowArg(process.argv);
+const BARS_DIR = join(outputRoot(vw), "backfill-bars");
+const OUT_DIR = join(outputRoot(vw), "backfill-finra");
+const RAW_DIR = vw ? join(outputRoot(vw), "finra") : undefined;
 const DAY = 86_400_000;
 
 const arg = (name: string) => {
@@ -35,10 +38,11 @@ async function main() {
   const years = Number(arg("--years") ?? 2);
   mkdirSync(OUT_DIR, { recursive: true });
   const now = new Date();
-  const today = etParts(now).date;
+  // Vault: short interest up to --to (the vault's last trigger date), not today
+  const today = vw ? vw.until : etParts(now).date;
   const spy = parseChartBars(JSON.parse(readFileSync(join(BARS_DIR, `${BENCHMARK_SYMBOL}.json`), "utf8")), now);
   const allSessions = [...new Set(spy.map(barDateOf).filter((d): d is string => d != null))].sort();
-  const backfill = backfillSessions(spy, etParts(new Date(now.getTime() - years * 365 * DAY)).date, today);
+  const backfill = vw ? backfillSessions(spy, vw.since, vw.until) : backfillSessions(spy, etParts(new Date(now.getTime() - years * 365 * DAY)).date, today);
   const first = backfill[0];
   // Short volume from 20 sessions before the backfill (the z-score baseline); short interest from a month before
   const svSessions = allSessions.slice(Math.max(0, allSessions.indexOf(first) - SV_WINDOW));
@@ -52,7 +56,7 @@ async function main() {
       .sort();
 
   const get = finraGetter();
-  const cache = fsFinraCache();
+  const cache = fsFinraCache(RAW_DIR);
   const siStats = { fetched: 0, missing: 0 };
   const svStats = { fetched: 0, missing: 0 };
   console.log(`[finra] ${symbols.length} symbols; short interest from ${siFrom}, short volume over ${svSessions.length} sessions from ${svSessions[0]}`);
@@ -62,12 +66,12 @@ async function main() {
   const svMissing = [...sv.values()].filter((v) => v == null).length;
   console.log(`[finra] short volume: ${svSessions.length - svMissing}/${svSessions.length} sessions (${svStats.fetched} fetched, ${svMissing} missing)`);
 
-  let floats = readFloats();
+  let floats = readFloats(RAW_DIR);
   const needFloats = process.argv.includes("--refresh-floats") ? symbols : symbols.filter((s) => !(floats?.floats && s in floats.floats));
   if (needFloats.length) {
     console.log(`[finra] fetching Yahoo floats for ${needFloats.length} symbols...`);
     floats = { fetchedAt: now.toISOString(), floats: { ...(floats?.floats ?? {}), ...(await fetchFloats(needFloats)) } };
-    writeFloats(floats);
+    writeFloats(floats, RAW_DIR);
   }
 
   let withSi = 0;

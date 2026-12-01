@@ -140,6 +140,59 @@ export function backfillWindow(now: Date, years: number, warmupDays = WARMUP_DAY
   };
 }
 
+/**
+ * 23b vault backfill (PHASE3-PREREG "Research protocol"): `--from YYYY-MM-DD --to YYYY-MM-DD`
+ * selects a fixed window with its own cache root, so nothing is shared with the 5-year caches.
+ * Sessions run from `from` to `to` inclusive. Charts are fetched from `from` − warm-up days to
+ * `to` + VAULT_TAIL_DAYS, so a trade triggered near `to` can still exit; no trigger falls after `to`.
+ */
+export const VAULT_ROOT = "scripts/output/vault";
+export const DEFAULT_OUTPUT_ROOT = "scripts/output";
+export const VAULT_TAIL_DAYS = 120;
+
+export interface VaultWindow {
+  from: string;
+  to: string;
+  /** backfillSessions' exclusive lower bound: the day before `from`. */
+  since: string;
+  until: string;
+  period1: number;
+  period2: number;
+  fetchFrom: string;
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The vault window from `--from` / `--to` (both or neither); null without them. */
+export function vaultWindowArg(argv: readonly string[], warmupDays = WARMUP_DAYS): VaultWindow | null {
+  const get = (name: string) => {
+    const i = argv.indexOf(name);
+    return i >= 0 ? argv[i + 1] : undefined;
+  };
+  const from = get("--from");
+  const to = get("--to");
+  if (from == null && to == null) return null;
+  if (from == null || to == null) throw new Error("--from and --to go together (the vault window)");
+  for (const [k, v] of [["--from", from], ["--to", to]] as const)
+    if (!ISO_DATE.test(v) || Number.isNaN(Date.parse(`${v}T12:00:00Z`))) throw new Error(`${k} must be YYYY-MM-DD (got ${v})`);
+  if (!(from < to)) throw new Error(`--from ${from} must be before --to ${to}`);
+  const at = (d: string) => Date.parse(`${d}T12:00:00Z`);
+  const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+  const p1 = at(from) - warmupDays * DAY_MS;
+  return {
+    from,
+    to,
+    since: iso(at(from) - DAY_MS),
+    until: to,
+    period1: Math.floor(p1 / 1000),
+    period2: Math.floor((at(to) + VAULT_TAIL_DAYS * DAY_MS) / 1000),
+    fetchFrom: iso(p1),
+  };
+}
+
+/** The cache root for a run: the vault's own with a vault window, else scripts/output. */
+export const outputRoot = (vw: VaultWindow | null) => (vw ? VAULT_ROOT : DEFAULT_OUTPUT_ROOT);
+
 /** Days of slack before a cached chart counts as starting late (weekends, holidays). */
 export const COVER_SLACK_DAYS = 10;
 
