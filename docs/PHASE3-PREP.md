@@ -1758,3 +1758,20 @@ Spec: docs/WORKFLOW.md 23g.
   - (e), the fair value gaps, waits for 23j. The count of tries stays 5.
 - **Report:** per estimator, buckets < 1, 1–2, 2–3, 3–5, ≥ 5 R, open air and n/a. Each bucket shows trades, the share with `mfe_r` ≥ 3, median `mfe_r` and net expectancy. The Spearman correlation of room vs `mfe_r` is over numeric rooms. It uses the headline trades (ATR14 at D ≥ $1.50).
 
+## 23h: exploration E5, more adds and holding capped trades through events (as built)
+
+Spec: docs/WORKFLOW.md 23h.
+- **Run:** `simulate-aligned --years 5 --explore e5`. It first appends three `pending` rows (E5a, E5b, E5c). It then runs `p3k3_all` (P3-0k3 triggers and v2 size, stop entry, the 23e base gate) under exit B and each variant, and writes `scripts/output/explore-e5-<date>.md` and `-trades.csv`. The report uses the headline trades (ATR14 at D ≥ $1.50).
+- **Exit options (`ExitExtras`, absent = exit B as before):**
+  - `maxAdds` (E5a: 5) and `addFromInitial`. With `addFromInitial`, each add is floor(50% of the initial shares); exit B adds 50% of the current position. Add levels stay at +2 ATR steps, with breakeven at weighted cost and the 3R trail as before.
+  - `holdThroughEvents` (E5b): once the trade has ≥ 3 adds and its stop is at or beyond the weighted cost, three rules stop applying: the event stop rule for events not in `outOfHoursBefore` (bars before an out-of-hours event keep it), the E−2 / E−1 earnings bar stop, and the sale at E−1. The trail still applies.
+  - E5c sets both.
+  - Matched controls use the same options.
+- **Report:**
+  - per run: trades, net and control expectancy, the paired mean vs exit B (whole, by half and for the newest 30%), and total R and R per month;
+  - the promotion-bar checks;
+  - adds filled (0 to 5);
+  - the exit-reason mix;
+  - the peak position: shares ÷ initial shares, and the dollar cost (`peakCost` = Σ shares × fill) ÷ the initial risk dollars.
+- **Proof of no change:** the 2-year default run's trades CSV is byte-identical before and after.
+

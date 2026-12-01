@@ -272,6 +272,19 @@ export interface ExitExtras {
    * entry (shorts mirrored). The add-breakeven, trail, event and earnings rules are unchanged.
    */
   be?: BeRule;
+  /** 23h E5a (exploration): the add cap (default MAX_ADDS = 3). */
+  maxAdds?: number;
+  /** 23h E5a: each add is 50% of the initial shares (default: 50% of the current position). */
+  addFromInitial?: boolean;
+  /**
+   * 23h E5b (exploration): once the trade has 3 adds and its stop is at or beyond the weighted cost,
+   * the event stop rule for in-hours events and the earnings rules (the E−2 / E−1 bar stop and the
+   * sale at the close of E−1) no longer apply. The trail still does. Events in `outOfHoursBefore`
+   * keep their rule.
+   */
+  holdThroughEvents?: boolean;
+  /** 23h: bar indices whose close is the last before an out-of-hours event. */
+  outOfHoursBefore?: ReadonlySet<number>;
 }
 
 /**
@@ -361,6 +374,8 @@ export interface TradeExit {
   size: number;
   shares: number;
   sharesAtExit: number;
+  /** 23h: Σ shares × fill price over every leg: the position's dollar cost at its peak (adds are never sold early). */
+  peakCost: number;
   dollarGross: number;
   dollarNet: number;
 }
@@ -386,7 +401,7 @@ function finish(
   dir: Dir,
   exit: number,
   baseRisk: number,
-  base: Omit<TradeExit, "grossR" | "netR" | "initialUnitR" | "size" | "shares" | "sharesAtExit" | "dollarGross" | "dollarNet" | "exit" | "addPrices">,
+  base: Omit<TradeExit, "grossR" | "netR" | "initialUnitR" | "size" | "shares" | "sharesAtExit" | "dollarGross" | "dollarNet" | "exit" | "addPrices" | "peakCost">,
 ): TradeExit {
   const shares = legs[0].qty;
   const sharesAtExit = legs.reduce((sum, l) => sum + l.qty, 0);
@@ -395,7 +410,7 @@ function finish(
   const dollarNet = dollarGross - costs;
   const fill = legs[0].price;
   const initialUnitR = (shares * dir * (exit - fill) - COST_PER_LEG * shares * (fill + exit)) / baseRisk;
-  return { ...base, addPrices: legs.slice(1).map((l) => l.price), exit, grossR: dollarGross / baseRisk, netR: dollarNet / baseRisk, initialUnitR, size: sharesAtExit / shares, shares, sharesAtExit, dollarGross, dollarNet };
+  return { ...base, addPrices: legs.slice(1).map((l) => l.price), exit, grossR: dollarGross / baseRisk, netR: dollarNet / baseRisk, initialUnitR, size: sharesAtExit / shares, shares, sharesAtExit, peakCost: legs.reduce((sum, l) => sum + l.qty * l.price, 0), dollarGross, dollarNet };
 }
 
 /**
@@ -473,10 +488,13 @@ export function simulateExitB(
   let setBy: "event_stop" | "earnings_stop" | null = null;
   const done = (j: number, exit: number, reason: ExitReason) =>
     finish(legs, dir, exit, baseRisk, {
-      exitIndex: j, reason, holding: j - f, adds: legs.length - 1, addGapSkips, addCapReached: legs.length - 1 >= MAX_ADDS, reached3R,
+      exitIndex: j, reason, holding: j - f, adds: legs.length - 1, addGapSkips, addCapReached: legs.length - 1 >= maxAdds, reached3R,
       ...(extra ? { eventTiers } : {}),
     });
   const stopReason = (): ExitReason => setBy ?? (trailed ? "trail_stop" : movedToBE ? "be_stop" : "stop");
+  const maxAdds = extra?.maxAdds ?? MAX_ADDS;
+  /** 23h E5b: 3 adds or more and the stop at or beyond the weighted cost. */
+  const held = () => extra?.holdThroughEvents === true && legs.length - 1 >= 3 && dir * (stop - avgCost()) >= -1e-9;
   const tighten = (c: number | null, by: "event_stop" | "earnings_stop") => {
     if (c != null && tighter(stop, c) === c && c !== stop) {
       stop = c;
@@ -500,7 +518,7 @@ export function simulateExitB(
     // Adds: stop-limit orders at successive 2R levels; a level the bar opened through is skipped.
     // Never on the entry day (Chris, §1e): from f+1 on, a level the fill bar already passed follows the gap rule.
     let pendingStop: number | null = null;
-    for (; j > f && legs.length - 1 < MAX_ADDS; ) {
+    for (; j > f && legs.length - 1 < maxAdds; ) {
       const level = fill + dir * nextAdd * addStep;
       if (b.open != null && (dir === 1 ? b.open > level : b.open < level)) {
         addGapSkips++;
@@ -509,15 +527,15 @@ export function simulateExitB(
       }
       if (dir === 1 ? b.high < level : b.low > level) break;
       nextAdd++;
-      const qty = extra?.addQty ? extra.addQty(j, size()) : Math.floor(size() * ADD_FRACTION);
+      const qty = extra?.addQty ? extra.addQty(j, size()) : Math.floor((extra?.addFromInitial ? legs[0].qty : size()) * ADD_FRACTION);
       if (qty < 1) continue; // §1h: an add rounding to 0 is no add
       legs.push({ qty, price: level });
       const be = avgCost();
       if (tighter(stop, be) === be && be !== stop) pendingStop = be;
     }
     if (dir === 1 ? b.high >= threeR : b.low <= threeR) reached3R = true;
-    // P3-0j: never hold through earnings: sold at the close of E−1
-    if (extra?.earningsAt != null && j === extra.earningsAt - 1) return done(j, b.close, "earnings");
+    // P3-0j: never hold through earnings: sold at the close of E−1 (23h E5b: unless the trade is held through events)
+    if (extra?.earningsAt != null && j === extra.earningsAt - 1 && !held()) return done(j, b.close, "earnings");
     if (j === f + EXIT_B_CAP) return done(j, b.close, "time_cap");
     // From the next bar: breakeven after adds, then the trail once 3R has been touched.
     if (pendingStop != null && tighter(stop, pendingStop) === pendingStop && pendingStop !== stop) {
@@ -541,7 +559,7 @@ export function simulateExitB(
     }
     if (extra) {
       const barStop = dir === 1 ? b.low - (barFudge(atr[j]) ?? fudge) : b.high + (barFudge(atr[j]) ?? fudge);
-      if (extra.eventBefore?.has(j)) {
+      if (extra.eventBefore?.has(j) && !(held() && !extra.outOfHoursBefore?.has(j))) {
         const profit = dir * (b.close - fill);
         const a = atr[j];
         if (profit >= 2 * risk) {
@@ -553,7 +571,7 @@ export function simulateExitB(
         } else eventTiers.push("event_hold");
       }
       const E = extra.earningsAt;
-      if (E != null && j >= E - 3 && j < E - 1) tighten(barStop, "earnings_stop");
+      if (E != null && j >= E - 3 && j < E - 1 && !held()) tighten(barStop, "earnings_stop");
     }
   }
   return done(last, bars[last].close, "end_of_data");

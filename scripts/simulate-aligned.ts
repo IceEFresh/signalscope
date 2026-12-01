@@ -34,6 +34,7 @@ import { loadResearchUniverse, universeLine } from "@/lib/harvester/universe/res
 import { atrSplitLines } from "@/lib/eval/funnel-report";
 import { isHeadline } from "@/lib/eval/stp-sim";
 import { E2_BASES, E2_DETECTOR_NAMES, E2_DETECTORS, E2_MOVE_GATE_STEPS, E2_VARIANTS, e2ExperimentRow, e2Lines, e2Pop, e2SimOptions, newE2Gates, newE2Stats } from "@/lib/eval/explore-e2";
+import { E5_RUNS, E5_VARIANTS, e5ExperimentRow, e5Lines, e5SimOptions } from "@/lib/eval/explore-e5";
 import { E4_ESTIMATORS, e4ExperimentRow, e4Lines, e4Rooms, e4TradesCsv } from "@/lib/eval/explore-e4";
 import { usualMoveRR } from "@/lib/eval/watch-entries";
 import { E1_RUNS, E1_VARIANTS, e1ExperimentRow, e1Lines, e1SimOptions, e1TradesCsv, reentryOk } from "@/lib/eval/explore-e1";
@@ -145,7 +146,7 @@ async function main() {
   const years = Number(arg("--years") ?? 2);
   const dryRun = process.argv.includes("--dry-run");
   const explore = arg("--explore");
-  if (explore != null && !["e1", "e2", "e4"].includes(explore)) throw new Error(`--explore ${explore}: only e1, e2 and e4 exist`);
+  if (explore != null && !["e1", "e2", "e4", "e5"].includes(explore)) throw new Error(`--explore ${explore}: only e1, e2, e4 and e5 exist`);
   if (!existsSync(BARS_DIR)) throw new Error(`${BARS_DIR} not found: run scripts/backfill-snapshot.ts first`);
   const now = new Date();
   const load = (dir: string, f: string): DailyBar[] => parseChartBars(JSON.parse(readFileSync(join(dir, f), "utf8")), now);
@@ -180,6 +181,15 @@ async function main() {
     const reportPath = `scripts/output/explore-e4-${e4.date}.md`;
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E4_ESTIMATORS.map((e, k) => e4ExperimentRow(e, { number: n0 + k, date: e4.date, commit: e4.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e4] logged experiment rows ${n0}-${n0 + E4_ESTIMATORS.length - 1} in ${LOG_PATH}`);
+  }
+  // 23h: the three E5 variants are logged before the run
+  const e5 = explore === "e5" ? { trades: [] as FunnelTrade[], date: now.toISOString().slice(0, 10), commit: commitId() } : null;
+  if (e5) {
+    const md = readFileSync(LOG_PATH, "utf8");
+    const n0 = lastExperimentNumber(md) + 1;
+    const reportPath = `scripts/output/explore-e5-${e5.date}.md`;
+    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E5_VARIANTS.map((v, k) => e5ExperimentRow(v, { number: n0 + k, date: e5.date, commit: e5.commit, reportPath })).join("\n") + "\n");
+    console.log(`[explore e5] logged experiment rows ${n0}-${n0 + E5_VARIANTS.length - 1} in ${LOG_PATH}`);
   }
 
   const events = macroCalendar();
@@ -333,6 +343,15 @@ async function main() {
       const ok = reentryOk(htfStateSeries(bars), bars.map((b) => b.close));
       for (const [p, v] of E1_RUNS) e1.trades.push(...simulateFunnelSymbol(input, c3, p, "stop", ctx, e1SimOptions(p3k3SimOptions("p3k3_all"), v, ok)).trades);
       if ((n + 1) % 200 === 0) console.log(`[explore e1] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+      continue;
+    }
+    if (e5) {
+      // 23h: p3k3_all under exit B and the three E5 variants; nothing else runs
+      const c3 = p3k3Candidates(input, layers, ctx);
+      const barDates = bars.map((b) => barDateOf(b) ?? "");
+      const outBefore = eventBeforeIndices(barDates, events.filter((e) => e.outOfHours));
+      for (const [p, v] of E5_RUNS) e5.trades.push(...simulateFunnelSymbol(input, c3, p, "stop", ctx, e5SimOptions(p3k3SimOptions("p3k3_all"), v, outBefore)).trades);
+      if ((n + 1) % 200 === 0) console.log(`[explore e5] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       continue;
     }
     if (e4) {
@@ -519,7 +538,7 @@ async function main() {
   }
   // 23e: every trade records whether its symbol was in the PR 1-0 universe (null: unknown)
   const old = research?.oldUniverse ?? null;
-  for (const t of [...trades, ...(e1?.trades ?? []), ...(e2?.trades ?? []), ...(e4?.trades ?? [])]) t.inOldUniverse = research ? (old ? old.has(t.symbol) : null) : true;
+  for (const t of [...trades, ...(e1?.trades ?? []), ...(e2?.trades ?? []), ...(e4?.trades ?? []), ...(e5?.trades ?? [])]) t.inOldUniverse = research ? (old ? old.has(t.symbol) : null) : true;
   sample();
   const uLine = universeLine(research, used);
   console.log(`[aligned] ${uLine}`);
@@ -532,6 +551,15 @@ async function main() {
     writeFileSync(reportPath, e1Lines(e1.trades, { universe: uLine, date: e1.date, commit: e1.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts, logRows: `${E1_VARIANTS.length} rows` }).join("\n"));
     writeFileSync(`scripts/output/explore-e1-${e1.date}-trades.csv`, e1TradesCsv(e1.trades));
     console.log(`[explore e1] ${used} symbols, ${e1.trades.length} trades. Report: ${reportPath}`);
+    return;
+  }
+  if (e5) {
+    const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: sessionList[Math.floor(sessionList.length * 0.7)] ?? null };
+    const reportPath = `scripts/output/explore-e5-${e5.date}.md`;
+    mkdirSync("scripts/output", { recursive: true });
+    writeFileSync(reportPath, e5Lines(e5.trades, { universe: uLine, date: e5.date, commit: e5.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
+    writeFileSync(`scripts/output/explore-e5-${e5.date}-trades.csv`, alignedTradesCsv(e5.trades));
+    console.log(`[explore e5] ${used} symbols, ${e5.trades.length} trades. Report: ${reportPath}`);
     return;
   }
   if (e4) {
