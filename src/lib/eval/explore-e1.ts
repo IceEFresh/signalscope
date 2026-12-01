@@ -137,7 +137,7 @@ export function promotionBar(ss: readonly Scored[], cuts: E1Cuts): E1Bar {
 }
 
 export interface E1Row {
-  variant: E1Variant;
+  variant: string;
   setups: number;
   exp: number | null;
   control: number | null;
@@ -179,7 +179,7 @@ export function baseSideR(s: E1Setup, base: ReadonlyMap<string, E1Setup>): { r: 
 }
 
 /** One variant's row against exit B on the same setups (the setups only exit B traded, or only the variant traded, are unpaired). */
-export function e1Row(variant: E1Variant, vs: readonly E1Setup[], base: readonly E1Setup[], cuts: E1Cuts, months = 0): E1Row {
+export function e1Row(variant: string, vs: readonly E1Setup[], base: readonly E1Setup[], cuts: E1Cuts, months = 0): E1Row {
   // Every exit-B setup is looked up, so a re-entry of another trigger type still finds exit B's trade
   const b = new Map(base.map((s) => [s.key, s]));
   const sides = vs.map((s) => ({ s, side: baseSideR(s, b) })).filter((x) => x.side != null);
@@ -202,7 +202,7 @@ export function e1Row(variant: E1Variant, vs: readonly E1Setup[], base: readonly
     pairedH2: pm(pairs.filter((p) => p.scanId >= cuts.mid)),
     pairedHeld: pm(cuts.heldFrom ? pairs.filter((p) => p.scanId >= cuts.heldFrom!) : []),
     beShare: trades.length ? be.length / trades.length : null,
-    reentryRate: hasReentry(variant) && eligible.length ? re.length / eligible.length : null,
+    reentryRate: variant.endsWith("R") && eligible.length ? re.length / eligible.length : null,
     reentries: re.length,
     reentryExp: mean(re.map((t) => t.netR)),
     beRan3: beP.length ? beP.filter((t) => t.path!.postStopMfeR10! >= 3).length / beP.length : null,
@@ -220,12 +220,36 @@ const f = (x: number | null, d = 3) => (x == null ? "–" : x.toFixed(d));
 const pct = (x: number | null) => (x == null ? "–" : `${(x * 100).toFixed(1)}%`);
 
 /** The E1 report (markdown lines). */
-export function e1Lines(trades: readonly FunnelTrade[], meta: { date: string; commit: string; from: string; to: string; symbols: number; cuts: E1Cuts; logRows: string; universe?: string }): string[] {
+/** A per-setup exploration scored like E1 (23c): its title, plan item, base run and variants. */
+export interface SetupExploration {
+  title: string;
+  item: string;
+  tries: number;
+  base: Population;
+  variants: ReadonlyArray<readonly [string, Population]>;
+  /** Variant descriptions printed under the intro. */
+  notes?: readonly string[];
+}
+
+export const E1_SPEC: SetupExploration = {
+  title: "Exploration E1: earlier breakeven + one re-entry",
+  item: "23c",
+  tries: E1_TRIES,
+  base: E1_BASE,
+  variants: E1_VARIANTS.map((v) => [v, E1_POP[v]] as const),
+};
+
+export function e1Lines(
+  trades: readonly FunnelTrade[],
+  meta: { date: string; commit: string; from: string; to: string; symbols: number; cuts: E1Cuts; logRows: string; universe?: string },
+  spec: SetupExploration = E1_SPEC,
+): string[] {
   const out: string[] = [
-    `# Exploration E1: earlier breakeven + one re-entry (${meta.date}, ${meta.commit})`,
+    `# ${spec.title} (${meta.date}, ${meta.commit})`,
     "",
     ...(meta.universe ? [meta.universe, ""] : []),
-    `Exploration on the 5-year backfill (PHASE3-PREREG "Research protocol"; docs/WORKFLOW.md 23c). Triggers ${meta.from} to ${meta.to}, ${meta.symbols} symbols. The ${E1_TRIES} variants were logged in scripts/backtesting-experiments.md before this run (${meta.logRows}). Count of tries: ${E1_TRIES}.`,
+    `Exploration on the 5-year backfill (PHASE3-PREREG "Research protocol"; docs/WORKFLOW.md ${spec.item}). Triggers ${meta.from} to ${meta.to}, ${meta.symbols} symbols. The ${spec.tries} variants were logged in scripts/backtesting-experiments.md before this run (${meta.logRows}). Count of tries: ${spec.tries}.`,
+    ...(spec.notes?.length ? ["", ...spec.notes] : []),
     "",
     "Every P3-0k3 STP trigger (`p3k3_all`: rolling inside / U-turn, calendar mech1 / mech2), the P3-0k3 v2 size, stop entry, exit B with the event and earnings rules. Matched controls (after-trigger) use the same exit variant. Survivorship-biased (current members only).",
     "",
@@ -242,7 +266,7 @@ export function e1Lines(trades: readonly FunnelTrade[], meta: { date: string; co
     // A setup belongs to the subset by its first trade; its re-entry can be any trigger type
     const all = (p: Population) => e1Setups(trades.filter((t) => t.population === p && t.arm === "stop"));
     const sub = (p: Population) => all(p).filter((x) => pick(x.first));
-    const baseAll = all(E1_BASE);
+    const baseAll = all(spec.base);
     const base = baseAll.filter((x) => pick(x.first));
     const bs = slice(base);
     const months = windowMonths(meta.from, meta.to);
@@ -255,7 +279,7 @@ export function e1Lines(trades: readonly FunnelTrade[], meta: { date: string; co
       "| variant | setups | net exp R | control R | total R | R per month | pairs | pairs with exit B's re-entry trade | paired mean R | half 1 | half 2 | newest 30% | BE exits | re-entry rate | re-entries | re-entry exp R | BE ran 3R (n) | promotion bar |",
       "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     );
-    const rows = E1_VARIANTS.map((v) => e1Row(v, sub(E1_POP[v]), baseAll, meta.cuts, months));
+    const rows = spec.variants.map(([v, p]) => e1Row(v, sub(p), baseAll, meta.cuts, months));
     for (const r of rows)
       out.push(
         `| ${r.variant} | ${r.setups} | ${f(r.exp)} | ${f(r.control)} | ${f(r.totalR, 1)} | ${f(r.rPerMonth, 2)} | ${r.pairs} | ${r.pairsWithBaseReentry} | ${f(r.pairedMean)} | ${f(r.pairedH1)} | ${f(r.pairedH2)} | ${f(r.pairedHeld)} | ${pct(r.beShare)} | ${pct(r.reentryRate)} | ${r.reentries} | ${f(r.reentryExp)} | ${pct(r.beRan3)} (${r.beWithPath}) | ${r.bar.pass ? "PASS" : "fail"} |`,
@@ -264,7 +288,7 @@ export function e1Lines(trades: readonly FunnelTrade[], meta: { date: string; co
     for (const r of rows) out.push(`| ${r.variant} | ${r.bar.checks.map((c) => (c.ok ? "yes" : "no")).join(" | ")} |`);
     out.push("");
   }
-  out.push(`A PASS is a candidate for one vault run (23b), not a result. Count of tries: ${E1_TRIES}.`, "");
+  out.push(`A PASS is a candidate for one vault run (23b), not a result. Count of tries: ${spec.tries}.`, "");
   return out;
 }
 

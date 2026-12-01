@@ -1775,3 +1775,16 @@ Spec: docs/WORKFLOW.md 23h.
   - the peak position: shares ÷ initial shares, and the dollar cost (`peakCost` = Σ shares × fill) ÷ the initial risk dollars.
 - **Proof of no change:** the 2-year default run's trades CSV is byte-identical before and after.
 
+## 23i: exploration E6, structural breakeven (as built)
+
+Spec: docs/WORKFLOW.md 23i (Order Flow Masterclass module 3).
+- **Run:** `simulate-aligned --years 5 --explore e6`. It first appends two `pending` rows (E6, E6R). It then runs `p3k3_all` (the 23e base gate) under exit B, E6 and E6R, and writes `scripts/output/explore-e6-<date>.md` and `-trades.csv` (with `reentry_of`).
+- **Rule (`ExitExtras.structuralBe`):**
+  - It waits for the first bar whose high reaches fill + 1 × ATR14(D).
+  - After that, at bar j it checks whether bar k = j − 1 is a 3-bar fractal low: a low below both neighbours, with k − 1 still inside the trade and k after the reach bar. The low must also be above the fill.
+  - If so, the stop moves to the fill, live from j + 1, and never loosens.
+  - Shorts are mirrored (a fractal high below the fill). The add, trail, event and earnings rules are unchanged. Controls use the same rule.
+- **E6R:** E6 plus E1's single re-entry rule (`reentryOk`, 10 sessions).
+- **Scoring:** per setup and paired against exit B, with the E1 report. `e1Lines` now takes a `SetupExploration` spec (title, item, tries, base, variants); with no spec, E1's output is byte-identical.
+- **Proof of no change:** the 2-year default trades CSV and the E1 report are byte-identical before and after.
+
