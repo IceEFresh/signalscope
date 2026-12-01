@@ -261,6 +261,51 @@ export interface ExitExtras {
   noTrail?: boolean;
 }
 
+/**
+ * 23a (log only): the trade's path in R of its initial risk. Excursions use the fill bar through the
+ * exit bar (whole bars, highs and lows). post_stop_mfe_r_10 is hindsight: for stop / stop_gap /
+ * be_stop exits only, the best favourable excursion from the original fill over the 10 sessions
+ * after the exit bar; null when fewer than 10 sessions remain. It never feeds a rule.
+ */
+export interface TradePath {
+  atrEntry: number | null;
+  riskAtr: number | null;
+  mfeR: number | null;
+  maeR: number | null;
+  barsToMfe: number | null;
+  postStopMfeR10: number | null;
+}
+
+export const POST_STOP_SESSIONS = 10;
+const POST_STOP_REASONS = new Set<ExitReason>(["stop", "stop_gap", "be_stop"]);
+
+export function tradePath(bars: readonly DailyBar[], f: number, exitIndex: number, dir: Dir, fill: number, risk: number, atrD: number | null, reason: ExitReason): TradePath {
+  const atrEntry = atrD != null && atrD > 0 ? atrD : null;
+  const riskAtr = atrEntry != null && risk > 0 ? risk / atrEntry : null;
+  if (!(risk > 0) || f < 0 || exitIndex < f || exitIndex >= bars.length) return { atrEntry, riskAtr, mfeR: null, maeR: null, barsToMfe: null, postStopMfeR10: null };
+  const fav = (k: number) => (dir * ((dir === 1 ? bars[k].high : bars[k].low) - fill)) / risk;
+  const adv = (k: number) => (dir * ((dir === 1 ? bars[k].low : bars[k].high) - fill)) / risk;
+  let mfeR = -Infinity;
+  let maeR = Infinity;
+  let barsToMfe = 0;
+  for (let k = f; k <= exitIndex; k++) {
+    if (fav(k) > mfeR) {
+      mfeR = fav(k);
+      barsToMfe = k - f;
+    }
+    maeR = Math.min(maeR, adv(k));
+  }
+  let postStopMfeR10: number | null = null;
+  if (POST_STOP_REASONS.has(reason) && exitIndex + POST_STOP_SESSIONS < bars.length) {
+    postStopMfeR10 = -Infinity;
+    for (let k = exitIndex + 1; k <= exitIndex + POST_STOP_SESSIONS; k++) postStopMfeR10 = Math.max(postStopMfeR10, fav(k));
+  }
+  return { atrEntry, riskAtr, mfeR, maeR, barsToMfe, postStopMfeR10 };
+}
+
+export const PATH_CSV_COLS = ["atr_entry", "risk_atr", "mfe_r", "mae_r", "bars_to_mfe", "post_stop_mfe_r_10"] as const;
+export const pathCsvCells = (p: TradePath | undefined) => [p?.atrEntry, p?.riskAtr, p?.mfeR, p?.maeR, p?.barsToMfe, p?.postStopMfeR10];
+
 export interface TradeExit {
   exitIndex: number;
   exit: number;
@@ -736,6 +781,8 @@ export interface Trade extends EntryLocation {
   controlWindowPost?: boolean | null;
   /** SPY close vs its SMA20 on the trigger day. */
   regime: "spy_above_sma20" | "spy_below_sma20" | null;
+  /** 23a trade path (log only; never feeds a rule): see tradePath. */
+  path?: TradePath;
   quarter: string;
 }
 
@@ -883,6 +930,7 @@ export function simulateSymbol(
       controlWindowPost: controlW ? controlW.i > s.i : null,
       regime: opts.regime?.get(s.date) ?? null,
       quarter: quarterOf(s.date),
+      path: tradePath(bars, s.i + 1, x.exitIndex, s.dir, e.fill, e.risk, atr[s.i], x.reason),
     });
   }
   return { trades, counts, sizeSkipByType };

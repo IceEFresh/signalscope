@@ -1619,3 +1619,15 @@ Log only. No score, stage or label changes. No new dependencies.
 ## Not in scope
 - Changing any rule or score. That's Phase 3 proper, one PR per rule, after the harness runs on real data.
 - 2d (paid options flow). It's decided by the harness results.
+
+## 23a: trade path columns (as built, log only)
+
+- **Function:** `tradePath` in `stp-sim.ts` fills a new optional `Trade.path`. Both trade builders call it: the P3-0i `simulate-stp` sim and `simulateFunnelSymbol` (P3-0j / P3-0k / watch / forward). Six columns are appended at the end of both trades CSVs:
+  - `atr_entry`: ATR14 at D.
+  - `risk_atr`: initial risk ÷ ATR14.
+  - `mfe_r` / `mae_r`: the best and worst excursion from the fill, over whole bars from the fill bar through the exit bar.
+  - `bars_to_mfe`.
+  - `post_stop_mfe_r_10`: for `stop`, `stop_gap` and `be_stop` exits only, the best favourable excursion from the original fill over the 10 sessions after the exit bar; null when fewer than 10 sessions remain. This is a hindsight column that never feeds a rule.
+- **The R unit** is the trade's own `risk`, the same as `r_net`. On the pullback arm that is the planned entry − stop while the fill is lower, so a stop-out there shows an MAE above −1R.
+- **Proof of no change:** on the 2-year sample used for 22y, the first 36 columns of the new trades CSV (every original column, `r_net` and `exit_reason` included, and therefore every population count) are byte-identical to the frozen b835d8b run.
+

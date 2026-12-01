@@ -19,6 +19,7 @@ import { eventBeforeIndices, outOfHoursWithin, type MacroEvent } from "@/lib/har
 import { timeSplit, walkForwardFolds, FOLDS_REQUIRED, MIN_FOLD_ROWS, MIN_HELDOUT_ROWS, WALK_FORWARD_FOLDS } from "./rules";
 import {
   BASE_RISK_DOLLARS,
+  tradePath,
   CONTROL_SEED,
   CONTROL_TRIES,
   atrSeries,
@@ -384,6 +385,7 @@ export function simulateFunnelSymbol(
       netRNoEvent: noEvent,
       stopAtr: c.stopAtr,
       regime: ctx.regime?.get(s.date) ?? null, quarter: quarterOf(s.date),
+      path: tradePath(bars, f, x.exitIndex, s.dir, e.fill, e.risk, atr[s.i], x.reason),
       ...(opts.tag ? opts.tag(c) : {}),
     });
   }
