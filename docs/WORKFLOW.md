@@ -113,6 +113,35 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    Report: paired mean, total R and R per month, the add-count table, the exit-reason mix, and the peak position size (× initial shares and × initial risk dollars). Judged against the promotion bar.
 23i. **Exploration E6: structural breakeven (Order Flow Masterclass module 3).** The stop moves to the entry once the trade has (1) reached entry + 1 ATR14(D) and then (2) pulled back and printed a confirmed 3-bar fractal low above the entry (the low below both neighbours, confirmed on the close of the next bar). Live from the bar after confirmation; never loosens; the other exit B rules are unchanged. Two variants: E6 and E6R (E6 plus E1's single re-entry rule), scored per setup as 23c. The count of tries is 2.
 
+23j. **HTF assessment features** (log only; Chris, 2026-12-01). Our timeframes are the course's shifted up one level: the course uses 5 m / 60 m / 1 D, we use 1 D (entry) / 1 W (trend) / 1 M (order flow). This item applies the stock tools to higher timeframes and to the stock's context.
+   - **Series:** the stock, its industry ETF, its sector ETF, and SPY / QQQ / DIA.
+   - **Timeframes:** daily, weekly and monthly.
+   - **What to compute** on each series and timeframe, causally at D, using completed weekly and monthly bars plus only the current period's open:
+     - the MA stack: 10 / 20 / 50 / 200, and each one's slope;
+     - the calendar and rolling opens state;
+     - the STP triggers on that timeframe (inside bar on below-average volume, BUTN / BRUTN on above-average volume, mech1 / mech2) and the bars since each fired;
+     - an inside week / month breakout;
+     - the nearest k = 2 swing support and resistance, in ATR of that timeframe;
+     - the Wyckoff box state (accumulation / distribution / chop, 20–60 bars ≤ 4 ATR);
+     - saturation and exhaustion flags;
+     - the RS line vs SPY and vs the sector ETF, with new-high flags for the RS line and for price;
+     - the 26-week RS percentile across the research universe;
+     - the sector's rank of 11 over 1 week, 1 month and 1 quarter.
+   - Written to the trades CSV as columns (prefix `d_`, `w_`, `m_`; `sec_`, `ind_`, `mkt_`).
+   - No population, gate or score changes. Tests on fixtures: weekly and monthly bar building (calendar week / month, a month that starts midweek resets the week as the course says), no look-ahead (changing bars after D leaves every column unchanged), and each detector on the weekly series.
+23k. **Exploration E3: trend and context decomposition** (Chris, 2026-12-01; needs 23e and 23j). Base: every BUTN long passing the 23e base screen with earnings ≤ 5 excluded (the F1 rule on the backfill). Each test is the base plus one condition, alone, scored against the bare base and its matched control. Each is logged before the run. The count of tries is 10.
+   - **E3-1:** close above the calendar monthly and weekly opens.
+   - **E3-2:** close above the rolling 20 and 5 opens.
+   - **E3-3:** daily 20 SMA > 50 SMA.
+   - **E3-4:** market. SPY, QQQ and DIA all above their daily 50 SMA, and SPY above its 200.
+   - **E3-5:** sector. The stock's sector ETF in the top 3 of 11 on at least 2 of the 1-week, 1-month and 1-quarter lookbacks.
+   - **E3-6:** leader. A 26-week RS percentile ≥ 80 (O'Neil: leaders averaged the 87th percentile before big moves).
+   - **E3-7:** leader first. The RS line vs SPY made a 52-week high within the last 20 sessions, before price did.
+   - **E3-8:** weekly trend. The weekly 10 SMA above the weekly 20 SMA, both rising.
+   - **E3-9:** HTF trigger. A weekly BUTN, an inside-week breakout or a weekly mech1 / mech2 in the last 2 completed weeks.
+   - **E3-10:** sector in sync. The sector ETF passes E3-1 and E3-8 on its own bars.
+
+   Also reported, descriptive only: every 23j column as a split on the base (quintiles or states), so the next round of hypotheses comes from these columns, not from re-cutting the tested conditions.
 ## Builder loop, for each item
 
 1. Branch from the latest `main`: `plan/<item-id>-<slug>`.
