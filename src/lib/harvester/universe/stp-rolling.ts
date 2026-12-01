@@ -66,7 +66,7 @@ export function computeStpRolling(bars: readonly DailyBar[], w: RollingWindows =
   const inside = insideAt(bars, t);
   if (inside && htfR != null && htfR >= 1) bull.push("inside");
   if (inside && htfR != null && htfR <= -1) bear.push("inside");
-  const uturn = uturnAt(bars, t, rollingHtfOpensAt(bars, t - 3, w));
+  const uturn = uturnAt(bars, t, w);
   if (uturn === 1) bull.push("butn");
   if (uturn === -1) bear.push("brutn");
   const firedRules = [...bull.map((r) => `${r}+`), ...bear.map((r) => `${r}-`)];

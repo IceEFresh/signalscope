@@ -54,7 +54,7 @@ On daily bars `trendDirection = stp_htf_opens`, because the VWAP term is intrada
 
 Bullish (`+1`) when any of these holds:
 - inside candle and trendDirection ≥ 1 (that is, stp_htf_opens = +1)
-- BUTN and trendDirection 3 bars ago ≥ 1 and stp_well_bid[t-1] ≤ -1
+- BUTN and the rolling trend 3 bars ago ≥ 1 and stp_well_bid[t-1] ≤ -1. v2058 (Chris, 2026-11-30): the trend 3 bars back uses only the rolling 5/20 opens (close[t−3] vs open[t−7] and open[t−22], the stp_htf_opens formula), not the calendar week/month opens; fewer than 22 prior bars → no U-turn
 - Mechanical I or II is bullish
 - EGOP is bullish
 
