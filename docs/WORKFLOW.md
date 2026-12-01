@@ -222,8 +222,8 @@ Chris (2026-12-01) runs the NAS once, after 23o and 23p merge, with `run-next.sh
 
 ## Builder loop, for each item
 
-1. Branch from the latest `main`: `plan/<item-id>-<slug>`.
-2. Before writing code, run `/plan-eng-review` on the plan item (target: its section of docs/PLAN.md) and fix the plan where it finds problems. Then implement the item, add tests, and run the four CI checks.
+1. Branch from the latest `main`: `plan/<item-id>-<slug>`. Refresh the code graph with `graphify update .`. It's offline, needs no API key, and writes to the git-ignored `graphify-out/`. If graphify isn't installed, run `pip install graphifyy` once; Chris approved it on 2026-12-01 as a local dev tool, not a repo dependency.
+2. Before writing code, use the graph to find what already exists: `graphify explain "<function>"` for a node's neighbours, and `graphify path "A" "B"` to see how two modules connect. Reuse those helpers rather than rebuilding them, and put new exploration code in its own `explore-*` module, not in `stp-sim.ts` or `simulate-aligned.ts` `main()`, which are the two lowest-cohesion hubs. Then run `/plan-eng-review` on the plan item (target: its section of docs/PLAN.md) and fix the plan where it finds problems. Then implement the item, add tests, and run the four CI checks.
 3. Open a PR titled `[<item-id>] <summary>`. The body covers:
    - the plan item and the plan section it implements
    - what changed and why
