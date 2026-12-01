@@ -1,0 +1,252 @@
+// This source code is subject to the terms of the Mozilla Public License 2.0 at https://mozilla.org/MPL/2.0/
+// STP Strategy (SignalScope exit B). By ice-e-fresh; STP method from Pete Renzulli and the STP community.
+// Mirrors SignalScope's research rules (docs/STP-SIGNALS.md, src/lib/eval/stp-sim.ts simulateExitB,
+// src/lib/eval/aligned-v2*.ts). Keep the two in sync: when an exit or trigger rule changes in SignalScope,
+// change it here and bump SYNC.
+// SYNC: signalscope main 2026-12-01 (exit B, rolling inside / U-turn v2058, calendar mech1 / mech2, p3k3 v2 size)
+// Daily charts only.
+//
+// Not modelled here (SignalScope has them, Pine can't see them):
+//  - macro event rule (23p) and the x0.5 out-of-hours entry size: no economic release calendar in Pine
+//  - historical earnings dates: projected as the last report + 91 days (the live bar uses earnings.future_time)
+//  - R/R >= 3 to the nearest level, optimal entry, room to 3R, Finviz screens, industry layer
+//@version=6
+strategy("STP Strategy (SignalScope exit B)", shorttitle = "STP Strat", overlay = true, pyramiding = 4,
+     initial_capital = 100000, default_qty_type = strategy.fixed, commission_type = strategy.commission.percent,
+     commission_value = 0.1, process_orders_on_close = false, max_bars_back = 500)
+
+// ── Inputs ─────────────────────────────────────────────────────────────────────────────────────
+grpE = "Entries"
+dirIn      = input.string("Long only", "Direction", options = ["Long only", "Short only", "Both"], group = grpE)
+useInside  = input.bool(true, "Inside day (rolling 5/20 opens)", group = grpE)
+useUturn   = input.bool(true, "BUTN / BRUTN (rolling 5/20 opens 3 bars back)", group = grpE)
+useMech1   = input.bool(true, "Mechanical I", group = grpE)
+useMech2   = input.bool(true, "Mechanical II", group = grpE)
+grpG = "Gates (all off = p3k3_all)"
+gateMa     = input.bool(false, "MA gate: close beyond 20 and 50, both beyond 200", group = grpG)
+gateOpens  = input.bool(false, "Opens gate: close beyond the weekly or rolling-5 open", group = grpG)
+gateEarn   = input.bool(true, "No entry within 5 sessions of earnings", group = grpG)
+grpS = "Size"
+riskDollars = input.float(200, "Risk per full-size trade ($)", minval = 1, group = grpS)
+useSizing  = input.bool(true, "p3k3 v2 size (halve per layer not aligned, floor 0.25)", group = grpS)
+useMarket  = input.bool(true, "Market layer: SPY / QQQ / DIA, 2 of 3", group = grpS)
+sectorSym  = input.symbol("", "Sector ETF (blank = neutral)", group = grpS)
+grpX = "Exit B"
+addAtrMult = input.float(2.0, "Add every N x ATR14 at the trigger bar", minval = 0.5, group = grpX)
+maxAdds    = input.int(3, "Max adds", minval = 0, maxval = 3, group = grpX)
+trailAfterR = input.float(3.0, "Trail (pmX / mX) after touching R", minval = 1, group = grpX)
+timeCap    = input.int(60, "Time cap (sessions)", minval = 5, group = grpX)
+useEarnExit = input.bool(true, "Earnings: bar stop E-3 / E-2, sell at the close of E-1", group = grpX)
+
+// ── Series ─────────────────────────────────────────────────────────────────────────────────────
+atr    = ta.atr(14)
+fudge  = math.max(0.11 * atr, 0.02)
+sma10  = ta.sma(close, 10)
+sma20  = ta.sma(close, 20)
+sma50  = ta.sma(close, 50)
+sma200 = ta.sma(close, 200)
+avgVol = ta.sma(volume, 20)[1]
+
+var float weekOpen  = na
+var float monthOpen = na
+if timeframe.change("W")
+    weekOpen := open
+if timeframe.change("M")
+    monthOpen := open
+
+sgn2(c, a, b) => c > a and c > b ? 1 : c < a and c < b ? -1 : 0
+rollTrend = sgn2(close, open[4], open[19])   // rolling 5 / 20 opens (v2058)
+calTrend  = sgn2(close, weekOpen, monthOpen) // calendar week / month opens (pmX uses this)
+
+wellBid = high > high[1] and low > low[1] and close > open and close > close[1] and close > high[1] ? 1 :
+          high < high[1] and low < low[1] and close < open and close < close[1] and close < low[1] ? -1 : 0
+
+volOk  = not na(avgVol) and not na(volume) and bar_index >= 21
+inside = volOk and high <= high[1] and low >= low[1] and volume < avgVol
+butn   = volOk and bar_index >= 22 and high < high[1] and close[1] < open[1] and low < low[1] and close > open and volume > avgVol
+brutn  = volOk and bar_index >= 22 and low > low[1] and close[1] > open[1] and high > high[1] and close < open and volume > avgVol
+
+// crosses (computed every bar: Pine's and / or are lazy)
+c20dn = ta.crossunder(close, sma20), c20up = ta.crossover(close, sma20)
+m20dn = ta.crossunder(sma10, sma20), m20up = ta.crossover(sma10, sma20)
+c10dn = ta.crossunder(close, sma10), c10up = ta.crossover(close, sma10)
+
+insBull = useInside and inside and rollTrend >= 1
+insBear = useInside and inside and rollTrend <= -1
+utBull  = useUturn and butn and rollTrend[3] >= 1 and wellBid[1] <= -1
+utBear  = useUturn and brutn and rollTrend[3] <= -1 and wellBid[1] >= 1
+m1Bull  = useMech1 and sma20 >= sma50 and sma10 <= sma20 and c20up
+m1Bear  = useMech1 and sma20 <= sma50 and sma10 >= sma20 and c20dn
+m2Bull  = useMech2 and sma20 >= sma50 and close > sma20 and m20up
+m2Bear  = useMech2 and sma20 <= sma50 and close < sma20 and m20dn
+
+bullType = insBull ? "inside" : utBull ? "butn" : m1Bull ? "mech1" : m2Bull ? "mech2" : ""
+bearType = insBear ? "inside" : utBear ? "brutn" : m1Bear ? "mech1" : m2Bear ? "mech2" : ""
+
+// ── Layers (SignalScope alignmentAt: all four opens and close > 10 > 20 > 50 > 200, each rising 5 sessions) ──
+alignSign() =>
+    var float wo = na
+    var float mo = na
+    if timeframe.change("W")
+        wo := open
+    if timeframe.change("M")
+        mo := open
+    o = close > wo and close > mo and close > open[19] and close > open[4] ? 1 : close < wo and close < mo and close < open[19] and close < open[4] ? -1 : 0
+    s10 = ta.sma(close, 10), s20 = ta.sma(close, 20), s50 = ta.sma(close, 50), s200 = ta.sma(close, 200)
+    up = close > s10 and s10 > s20 and s20 > s50 and s50 > s200 and s10 > s10[5] and s20 > s20[5] and s50 > s50[5] and s200 > s200[5]
+    dn = close < s10 and s10 < s20 and s20 < s50 and s50 < s200 and s10 < s10[5] and s20 < s20[5] and s50 < s50[5] and s200 < s200[5]
+    m = up ? 1 : dn ? -1 : 0
+    o == 1 and m == 1 ? 1 : o == -1 and m == -1 ? -1 : 0   // +1 aligned long, -1 aligned short, 0 mixed
+
+spyS = request.security("AMEX:SPY", "D", alignSign(), lookahead = barmerge.lookahead_off)
+qqqS = request.security("NASDAQ:QQQ", "D", alignSign(), lookahead = barmerge.lookahead_off)
+diaS = request.security("AMEX:DIA", "D", alignSign(), lookahead = barmerge.lookahead_off)
+secS = sectorSym == "" ? 0 : request.security(sectorSym, "D", alignSign(), lookahead = barmerge.lookahead_off)
+
+sizeFor(d) =>
+    float s = 1.0
+    if useSizing
+        mGreen = d * (close - monthOpen) > 0 and d * (close - open[19]) > 0
+        if not mGreen
+            s *= 0.5
+        if useMarket
+            nAl = (spyS == d ? 1 : 0) + (qqqS == d ? 1 : 0) + (diaS == d ? 1 : 0)
+            if nAl < 2
+                s *= 0.5
+        if sectorSym != "" and secS != d
+            s *= 0.5
+        s := math.max(s, 0.25)
+    s
+
+// ── Earnings (projected historically; exact on the live bar) ────────────────────────────────────
+eps = request.earnings(syminfo.tickerid, earnings.actual, barmerge.gaps_on, barmerge.lookahead_off, ignore_invalid_symbol = true)
+var int lastEarn = na
+if not na(eps)
+    lastEarn := time
+nextEarn = barstate.islast and not na(earnings.future_time) ? int(earnings.future_time) : na(lastEarn) ? na : lastEarn + 91 * 86400000
+// sessions until the earnings session (weekdays only; holidays ignored)
+sessTo(t) =>
+    int n = na
+    if not na(t)
+        days = math.floor((t - time) / 86400000)
+        n := days <= 0 ? na : int(days / 7) * 5 + math.min(days % 7, 5)
+    n
+eSess = sessTo(nextEarn)
+earnSoon = not na(eSess) and eSess <= 5
+
+// ── Trade state ────────────────────────────────────────────────────────────────────────────────
+var int    tDir = 0
+var string tType = ""
+var float  pendStop = na
+var float  stopPx = na
+var float  fillPx = na
+var float  risk0 = na
+var float  addStep = na
+var int    fillBar = na
+var int    nAdds = 0
+var int    nextAdd = 1
+var bool   reached = false
+var float  pendAdd = na
+var int    pendBar = na
+var float  lastSize = 0
+
+tighter(a, b) => tDir == 1 ? math.max(a, b) : math.min(a, b)
+flat = strategy.position_size == 0
+
+// A pending entry that didn't fill on its one session is cancelled (stop-limit, good for the day)
+if flat and not na(pendBar) and bar_index > pendBar
+    strategy.cancel("E")
+    pendBar := na
+    tDir := 0
+
+// New fill
+if not flat and lastSize == 0
+    fillPx := strategy.position_avg_price
+    fillBar := bar_index
+    stopPx := pendStop
+    risk0 := tDir * (fillPx - stopPx)
+    nAdds := 0
+    nextAdd := 1
+    reached := false
+    pendBar := na
+
+// Trade management at the close of each bar, effective from the next bar (as simulateExitB)
+if not flat and tDir != 0
+    // add fills: breakeven at the weighted cost from the next bar
+    if math.abs(strategy.position_size) > math.abs(lastSize) and lastSize != 0
+        nAdds += 1
+        nextAdd += 1
+        stopPx := tighter(stopPx, strategy.position_avg_price)
+    // an add level the bar opened through is skipped
+    else if not na(pendAdd) and bar_index > fillBar and tDir * (open - pendAdd) > 0
+        nextAdd += 1
+    if tDir * ((tDir == 1 ? high : low) - (fillPx + tDir * trailAfterR * risk0)) >= 0
+        reached := true
+    // earnings: bar stop at the closes of E-3 and E-2, sold at the close of E-1
+    bool sold = false
+    if useEarnExit and not na(eSess)
+        if eSess <= 1
+            strategy.close_all(comment = "earnings", immediately = true)
+            sold := true
+        else if eSess <= 3
+            stopPx := tighter(stopPx, tDir == 1 ? low - fudge : high + fudge)
+    if not sold and bar_index - fillBar >= timeCap
+        strategy.close_all(comment = "time cap", immediately = true)
+        sold := true
+    // trail once the R target has been touched: mX for mechanicals; otherwise a bar stop while > 1 ATR from sma10, else pmX
+    if not sold and reached
+        lvl = tDir == 1 ? low - fudge : high + fudge
+        mech = tType == "mech1" or tType == "mech2"
+        bool hit = false
+        if mech
+            hit := tDir == 1 ? (c20dn or m20dn) : (c20up or m20up)
+        else
+            hit := tDir * (close - sma10) > atr or (tDir * calTrend[1] >= 1 and (tDir == 1 ? c10dn : c10up))
+        if hit
+            stopPx := tighter(stopPx, lvl)
+    // orders for the next bar
+    if not sold
+        if nAdds < maxAdds and bar_index >= fillBar
+            pendAdd := fillPx + tDir * nextAdd * addStep
+            q = math.floor(math.abs(strategy.position_size) * 0.5)
+            if q >= 1
+                strategy.entry("A" + str.tostring(nAdds + 1), tDir == 1 ? strategy.long : strategy.short, qty = q, stop = pendAdd, limit = pendAdd, comment = "add " + str.tostring(nAdds + 1))
+        else
+            pendAdd := na
+        for id in array.from("E", "A1", "A2", "A3")
+            strategy.exit("X" + id, from_entry = id, stop = stopPx, comment_loss = "stop", comment_profit = "stop")
+
+// Flat after an exit: reset
+if flat and lastSize != 0
+    tDir := 0
+    pendAdd := na
+    for id in array.from("A1", "A2", "A3")
+        strategy.cancel(id)
+
+// New entry on a confirmed trigger (bullish wins a tie, as Pine's isATrade)
+canLong  = dirIn != "Short only" and bullType != ""
+canShort = dirIn != "Long only" and bearType != "" and bullType == ""
+gate(d) => (not gateMa or (d == 1 ? close > math.max(sma20, sma50) and math.min(sma20, sma50) > sma200 : close < math.min(sma20, sma50) and math.max(sma20, sma50) < sma200)) and (not gateOpens or d * (close - weekOpen) > 0 or d * (close - open[4]) > 0) and (not gateEarn or not earnSoon)
+
+if flat and lastSize == 0 and na(pendBar) and barstate.isconfirmed and not na(atr)
+    d = canLong and gate(1) ? 1 : canShort and gate(-1) ? -1 : 0
+    if d != 0
+        entry = d == 1 ? high + fudge : low - fudge
+        stp = d == 1 ? low - fudge : high + fudge
+        r = d * (entry - stp)
+        q = math.floor(riskDollars * sizeFor(d) / r + 1e-9)
+        if q >= 1
+            tDir := d
+            tType := d == 1 ? bullType : bearType
+            pendStop := stp
+            addStep := addAtrMult * atr
+            pendBar := bar_index
+            strategy.entry("E", d == 1 ? strategy.long : strategy.short, qty = q, stop = entry, limit = entry, comment = tType)
+            strategy.exit("XE", from_entry = "E", stop = stp, comment_loss = "stop", comment_profit = "stop")
+
+lastSize := strategy.position_size
+
+plot(not flat ? stopPx : na, "Stop", color.red, 2, plot.style_linebr)
+plot(not flat and not na(pendAdd) ? pendAdd : na, "Next add", color.green, 1, plot.style_linebr)
+plotshape(bullType != "", "Bull trigger", shape.triangleup, location.belowbar, color.new(color.green, 40), size = size.tiny)
+plotshape(bearType != "", "Bear trigger", shape.triangledown, location.abovebar, color.new(color.red, 40), size = size.tiny)
