@@ -49,7 +49,7 @@ const validToken = {
   id: "rt_1",
   token: "old-refresh-token",
   userId: "user_1",
-  expiresAt: new Date("2026-12-01"),
+  expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), // 30 days ahead of the real clock: the route compares with new Date()
   revokedAt: null,
   deviceId: "iphone",
   user: { id: "user_1", email: "test@example.com", role: "user" },
