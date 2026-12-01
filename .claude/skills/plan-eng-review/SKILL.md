@@ -19,7 +19,7 @@ State the target in one line before starting. Read `CLAUDE.md`, the relevant sec
 
 ## 1. Scope challenge (before the four sections)
 
-- **What already exists?** Name helpers, sources and patterns in the repo that already solve part of the problem (`src/lib/harvester/sources/*`, `fundamentals.ts`, `yahoo-finance.ts`, the `index.ts` aggregation). Flag rebuilt functionality.
+- **What already exists?** Name helpers, sources and patterns in the repo that already solve part of the problem (`src/lib/harvester/sources/*`, `fundamentals.ts`, `yahoo-finance.ts`, the `index.ts` aggregation). Flag rebuilt functionality. If `graphify-out/graph.json` exists (run `graphify update .` first), use `graphify explain "<symbol>"` on the functions the change touches or adds, to find existing callers and near-duplicates.
 - **Minimum change:** What is the smallest change that delivers the plan item? Flag scope creep and anything deferrable.
 - **Complexity count:** Count changed files and new modules or services. With 8+ files or 2+ new modules, ask whether it can be split into separate PRs.
 - **Plan fit:** Does the change implement this plan item and nothing else? Phase 1 and 2 items must not change scores, stages or labels (PR 1-0 is the only exception).
