@@ -323,7 +323,7 @@ export interface FunnelCounts {
  * P3-0k reuses it with its own membership and size (`opts`).
  */
 /** 23h E5 exit options a variant may set on a trade and its controls. */
-type E5Keys = "maxAdds" | "holdThroughEvents" | "outOfHoursBefore";
+type E5Keys = "maxAdds" | "holdThroughEvents";
 
 /** 23c: the exits after which a setup may be re-entered once. */
 export const REENTRY_EXITS: ReadonlySet<ExitReason> = new Set<ExitReason>(["be_stop", "stop", "stop_gap"]);
