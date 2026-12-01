@@ -1620,6 +1620,33 @@ Log only. No score, stage or label changes. No new dependencies.
 - Changing any rule or score. That's Phase 3 proper, one PR per rule, after the harness runs on real data.
 - 2d (paid options flow). It's decided by the harness results.
 
+## 22z: forward tests F1 / F2 (as built)
+
+Spec: PHASE3-PREREG "Forward tests F1 and F2" (Chris, 2026-11-30).
+- **Code:** `src/lib/eval/forward-sim.ts` holds the populations, the F2 variant, evaluation and report. `scripts/forward-run.ts` is the runner. `simulate-aligned --forward` and `--stop05-backfill` hand off to it before any other code runs, so the normal run is unchanged: its trades CSV is byte-identical before and after on the 2-year sample, SHA-256 `fd28e054…`.
+- **`--forward`:**
+  - Bars come from the live bar store (`BAR_STORE_DIR`, default `data/bar-store`), stocks only: the layer ETFs, SPY and RSP are excluded. Triggers are dated from 2026-12-01 to the last stored session.
+  - Earnings dates come from `scripts/output/backfill-earnings`, so rerun `backfill-earnings` before a forward look to pick up new dates.
+  - `--from` overrides the start for a dry look only, and prints a warning that the look isn't a forward-test result.
+  - Writes `scripts/output/forward-<date>.md` and `-trades.csv`. No experiment-log row and no other population.
+- **`--stop05-backfill --years 5`:** the one descriptive F2 run on the frozen backfill (`fwd_all` and `fwd_stop05`). Writes `scripts/output/stop05-backfill-<date>.md`, labelled DESCRIPTIVE, with no verdict.
+- **Populations:** all of them use the P3-0k3 trigger set (`p3kCandidates` with `p3k3Trigger`, as `p3k3_all`) with no gates. Earnings within 5 sessions are excluded (unknown earnings are kept). Stop entry, exit B with the event and earnings rules, a fixed size of 1.0, and after-trigger controls.
+  - `fwd_butn_long` (F1): butn, long.
+  - `fwd_all`: every trigger, both directions.
+  - `fwd_stop05` (F2): the same candidates with the stop moved 0.5 × ATR14(D) further out. Shares follow from the fixed dollar risk, so the dollar risk is unchanged; a missing ATR14(D) means no variant.
+- **F2's 3R trail trigger** (PHASE3-PREREG clarification, 2026-11-30) stays at exit B's price, 3 × the original (narrower) risk from the entry. Each variant candidate carries `trailRisk` (the original entry − stop), passed through the new optional `ExitExtras.trailRisk`; unset, every other run uses the trade's own risk as before.
+- **Matured trades only** (clarification, 2026-11-30): a forward look counts triggers dated at least `EXIT_B_CAP` (60) sessions before its last bar (`maturedThrough`). Newer ones are listed as maturing and count toward nothing: not the tables, not the verdicts, not the 150 minimum. The backfill run counts every trade.
+- **Earnings coverage end:** EDGAR dates arrive only once the 8-K is filed, so the forward report prints the coverage end beside the last bar. It warns (console and report) when the coverage end is older than the last bar or unknown, and also when under 80% of forward symbols have a file.
+  - The coverage end is the oldest `filingsFetchedAt` among the earnings files, not `builtAt`: a rerun served from the raw cache stamps `builtAt` with the run time even though its filings are old.
+  - `backfill-earnings` records `filingsFetchedAt` per symbol through `trackedEarningsCache` (`history-fs.ts`): the oldest fetch time among the issuer's `CIK…` submissions files used, which is a cached file's modification time, or now for a fresh fetch.
+  - A file written before this fix has no fetch time, so it counts as unknown and warns.
+  - **Before each forward look, run `backfill-earnings --refresh`.**
+- **Evaluation:**
+  - F1: net exp > 0 and above its control, in the whole window and both halves.
+  - F2: pairs of (variant R − exit B R) matched on symbol, trigger date, direction and type. The mean must be > 0 whole, in both halves, for longs and for shorts.
+  - Halves are split by trigger date, with an odd middle trade going to the first half.
+  - Below 150 trades / pairs or 3 calendar months since 2026-12-01 the result is INTERIM and can't KEEP. The report counts unpaired trades.
+
 ## 23a: trade path columns (as built, log only)
 
 - **Function:** `tradePath` in `stp-sim.ts` fills a new optional `Trade.path`. Both trade builders call it: the P3-0i `simulate-stp` sim and `simulateFunnelSymbol` (P3-0j / P3-0k / watch / forward). Six columns are appended at the end of both trades CSVs:
