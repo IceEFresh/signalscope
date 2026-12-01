@@ -886,6 +886,13 @@ Same KEEP rule.
 - One definition in `stp.ts`, used by the sim, the moves detector and the live keys. Inside days and the other triggers are unchanged.
 - **Descriptive:** U-turns the old "calendar OR rolling" rule admitted that this rule rejects, with their results, and how many fell on the first 1–2 sessions of a week or month.
 - **Tests:** SPY-like fixture where the calendar trend 3 bars back is −1 and the rolling trend is +1 → no brutn; the mirror; rolling needs 22 prior bars (fewer → no U-turn).
+- **As built (22w PR):**
+  - **The rule:** `uturnTrend3` (`stp.ts`) computes the trend 3 bars back from the rolling opens with `UTURN_ROLLING_WINDOWS` 5/20, using the `stp_htf_opens` formula. `uturnAt(bars, i, windows)` uses it. `computeStp` (calendar) and `computeStpRolling` now give the same U-turns for stocks; crypto rolling uses 7/30.
+    - `uturnWithTrend` keeps the old trend-as-input form for the descriptive count only.
+    - The sim, the moves detector (`uturnTriggers`) and the live keys all go through `computeStp` / `computeStpRolling`, so they pick this up.
+  - **Descriptive** (`src/lib/eval/uturn-v2058.ts`): `removedUturns` lists the calendar-only U-turns. Those are bars where the old calendar trend passes, the rolling one doesn't, and shape, volume and well-bid hold, from bar 50 on (computeStp's minimum).
+    - "First 1–2 sessions" is measured on the **trend bar 3 sessions back**, since that is where a calendar open is the bar's own or the day before's (SPY: Mon 4 May).
+    - They run as `p3k3_uturn_removed` (P3-0k3 gates) and `p3k3_uturn_removed_all` (no gates), with counts and a first-sessions split in a report section. No verdicts.
 
 **Amendment, higher-timeframe moves (Chris, 2026-11-29, before any P3-0k4 run).** Chris: "pmX and mX are the potential ends of a trade. The move we're tracking probably ended a couple candles back. Use the benefit of our hindsight. A move needs to be at least 3 days. If our look back shows the market in a range or a box, we probably don't need to consider those moves. That's just chop. Some of the biggest moves (April 2026 move in SPY) were not caught. Use the higher time frames to spot actual trends and avoid indecisive markets." The Order Flow Masterclass (MOD2) says the same: monthly = order flow, weekly = trend, and out of sync means "do nothing". Thresholds are the reviewer's defaults, fixed here. Replaces the daily-only move detector above.
 
