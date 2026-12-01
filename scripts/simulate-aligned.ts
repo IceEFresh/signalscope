@@ -35,7 +35,7 @@ import { atrSplitLines } from "@/lib/eval/funnel-report";
 import { isHeadline } from "@/lib/eval/stp-sim";
 import { E2_BASES, E2_DETECTOR_NAMES, E2_DETECTORS, E2_MOVE_GATE_STEPS, E2_VARIANTS, e2ExperimentRow, e2Lines, e2Pop, e2SimOptions, newE2Gates, newE2Stats } from "@/lib/eval/explore-e2";
 import { E6_RUNS, E6_SPEC, E6_VARIANTS, e6ExperimentRow, e6SimOptions } from "@/lib/eval/explore-e6";
-import { E5_RUNS, E5_VARIANTS, e5ExperimentRow, e5Lines, e5SimOptions } from "@/lib/eval/explore-e5";
+import { addTrendHazard, E5_RUNS, E5_VARIANTS, e5ExperimentRow, e5Lines, e5SimOptions, newTrendHazard, postExitMfeR } from "@/lib/eval/explore-e5";
 import { E4_ESTIMATORS, e4ExperimentRow, e4Lines, e4Rooms, e4TradesCsv } from "@/lib/eval/explore-e4";
 import { usualMoveRR } from "@/lib/eval/watch-entries";
 import { E1_RUNS, E1_VARIANTS, e1ExperimentRow, e1Lines, e1SimOptions, e1TradesCsv, reentryOk } from "@/lib/eval/explore-e1";
@@ -184,7 +184,7 @@ async function main() {
     console.log(`[explore e4] logged experiment rows ${n0}-${n0 + E4_ESTIMATORS.length - 1} in ${LOG_PATH}`);
   }
   // 23h: the three E5 variants are logged before the run
-  const e5 = explore === "e5" ? { trades: [] as FunnelTrade[], date: now.toISOString().slice(0, 10), commit: commitId() } : null;
+  const e5 = explore === "e5" ? { trades: [] as FunnelTrade[], hazard: newTrendHazard(), date: now.toISOString().slice(0, 10), commit: commitId() } : null;
   if (e5) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
@@ -203,6 +203,9 @@ async function main() {
   }
 
   const events = macroCalendar();
+  // 23h E5 descriptive: FOMC statement days and out-of-hours data-release days
+  const fomcDays = new Set(events.filter((e) => e.event === "FOMC").map((e) => e.date));
+  const dataDays = new Set(events.filter((e) => e.event !== "FOMC" && e.outOfHours).map((e) => e.date));
   const expiry = calendarExpiry(events, etParts(now).date);
   if (!events.length) throw new Error(`${expiry.line}: the event size and stop rules need it`);
   console.log(expiry.line);
@@ -368,7 +371,15 @@ async function main() {
       const c3 = p3k3Candidates(input, layers, ctx);
       const barDates = bars.map((b) => barDateOf(b) ?? "");
       const outBefore = eventBeforeIndices(barDates, events.filter((e) => e.outOfHours));
-      for (const [p, v] of E5_RUNS) e5.trades.push(...simulateFunnelSymbol(input, c3, p, "stop", ctx, e5SimOptions(p3k3SimOptions("p3k3_all"), v, outBefore)).trades);
+      for (const [p, v] of E5_RUNS) {
+        const ts = simulateFunnelSymbol(input, c3, p, "stop", ctx, e5SimOptions(p3k3SimOptions("p3k3_all"), v, outBefore)).trades;
+        // Descriptive (hindsight): how far each trade ran in the 10 sessions after its exit
+        for (const t of ts) t.postExitMfeR10 = postExitMfeR(bars, barDates.indexOf(t.exitDate), t.dir, t.fill, t.risk);
+        e5.trades.push(...ts);
+      }
+      // Descriptive: how often the primary move detector ends a trend just after FOMC / a data release
+      const det = symbolMoves(moveInputs(bars, input.pivots, atrSeries(bars), undefined, RESEARCH_SCREEN_BASE));
+      for (const d of [1, -1] as const) addTrendHazard(e5.hazard, det[d].activeAt, barDates, (x) => sessions.has(x), fomcDays, dataDays);
       if ((n + 1) % 200 === 0) console.log(`[explore e5] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       continue;
     }
@@ -585,7 +596,7 @@ async function main() {
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: sessionList[Math.floor(sessionList.length * 0.7)] ?? null };
     const reportPath = `scripts/output/explore-e5-${e5.date}.md`;
     mkdirSync("scripts/output", { recursive: true });
-    writeFileSync(reportPath, e5Lines(e5.trades, { universe: uLine, date: e5.date, commit: e5.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
+    writeFileSync(reportPath, e5Lines(e5.trades, { hazard: e5.hazard, universe: uLine, date: e5.date, commit: e5.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
     writeFileSync(`scripts/output/explore-e5-${e5.date}-trades.csv`, alignedTradesCsv(e5.trades));
     console.log(`[explore e5] ${used} symbols, ${e5.trades.length} trades. Report: ${reportPath}`);
     return;
