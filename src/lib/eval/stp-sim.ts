@@ -259,6 +259,12 @@ export interface ExitExtras {
   moveEndStop?: number | null;
   /** Exit D: no 3R trigger for the mX/pmX trail (the move-end exit replaces it). */
   noTrail?: boolean;
+  /**
+   * 22z F2 (PHASE3-PREREG clarification, 2026-11-30): the per-share risk the 3R trail trigger is
+   * measured from, when it differs from the trade's own (the wider-stop variant keeps exit B's
+   * trigger price: 3 × the original, narrower risk from the entry). Unset: the trade's own risk.
+   */
+  trailRisk?: number;
 }
 
 export interface TradeExit {
@@ -387,7 +393,7 @@ export function simulateExitB(
   let nextAdd = 1; // the next add level is fill ± nextAdd × 2R
   let addGapSkips = 0;
   let reached3R = false;
-  const threeR = fill + dir * trailAfterR * risk; // the trail starts once this is touched (3R; 2R in the choppy variant)
+  const threeR = fill + dir * trailAfterR * (extra?.trailRisk ?? risk); // the trail starts once this is touched (3R; 2R in the choppy variant)
   const last = Math.min(bars.length - 1, f + EXIT_B_CAP);
   const mech = isMechanical(type);
 

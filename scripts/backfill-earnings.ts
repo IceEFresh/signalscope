@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { parseChartBars, etParts } from "@/lib/harvester/universe/bar-metrics";
 import { barDateOf, backfillSessions, outputRoot, vaultWindowArg } from "@/lib/harvester/universe/backfill";
 import { BENCHMARK_SYMBOL } from "@/lib/harvester/universe/snapshot";
+import { trackedEarningsCache } from "@/lib/harvester/history-fs";
 import {
   buildEarnings,
   EdgarEarningsClient,
@@ -56,10 +57,9 @@ async function main() {
     .sort();
 
   const client = new EdgarEarningsClient(edgarGetter(userAgent));
-  const cache: EarningsCache = {
-    read: (name) => (!refresh && existsSync(join(RAW_DIR, name)) ? (JSON.parse(readFileSync(join(RAW_DIR, name), "utf8")) as unknown) : null),
-    write: (name, json) => writeFileSync(join(RAW_DIR, name), JSON.stringify(json)),
-  };
+  // 22z review: the cache records when each raw file was actually fetched (file time on a hit, now on a fetch)
+  const tracked = trackedEarningsCache(RAW_DIR, refresh, now);
+  const cache: EarningsCache = tracked.cache;
   const mapName = "company_tickers.json";
   const tickerJson = cache.read(mapName) ?? (await client.json(TICKER_MAP_URL));
   cache.write(mapName, tickerJson);
@@ -78,7 +78,11 @@ async function main() {
     },
   );
   for (const [symbol, { cik, events }] of bySymbol) {
-    writeFileSync(join(OUT_DIR, `${symbol}.json`), JSON.stringify({ symbol, cik, source: "SEC EDGAR 8-K item 2.02", from, builtAt: now.toISOString(), events }));
+    // filingsFetchedAt: the oldest fetch time of the issuer's submissions files used (its coverage end): a rerun from the cache keeps the old time
+    writeFileSync(
+      join(OUT_DIR, `${symbol}.json`),
+      JSON.stringify({ symbol, cik, source: "SEC EDGAR 8-K item 2.02", from, builtAt: now.toISOString(), filingsFetchedAt: tracked.fetchedAt(`CIK${cik}`) ?? now.toISOString(), events }),
+    );
   }
   console.log(`${earningsCoverageLine(coverage)}. ${client.requests} EDGAR requests.`);
 }

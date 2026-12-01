@@ -69,7 +69,8 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "p3k4_brk" | "p3k4_brk_exitD" | "p3k4_brk_novol" | "p3k4_brk_noclear" | "p3k4_brk_noclose"
   | "p3k4_wyk" | "p3k4_wyk_exitD"
   | "watch_insider" | "watch_congress" | "watch_volspike" | "watch_pooled"
-  | "watch_insider_exitD" | "watch_congress_exitD" | "watch_volspike_exitD";
+  | "watch_insider_exitD" | "watch_congress_exitD" | "watch_volspike_exitD"
+  | "fwd_butn_long" | "fwd_all" | "fwd_stop05";
 
 export interface SymbolInput {
   symbol: string;
@@ -311,7 +312,7 @@ export function simulateFunnelSymbol(
     /** P3-0k3: a per-trade add-quantity rule (the "build to layer size" variant), given the initial shares and the R unit. */
     addQty?: (c: Candidate, initialShares: number, risk: number) => ExitExtras["addQty"];
     /** P3-0k4 exit D: extra exit settings per trade (the move end and no 3R trail); null keeps exit B. */
-    exit?: (c: Candidate) => Pick<ExitExtras, "moveEndAt" | "moveEndStop" | "noTrail"> | null;
+    exit?: (c: Candidate) => Pick<ExitExtras, "moveEndAt" | "moveEndStop" | "noTrail" | "trailRisk"> | null;
     /** P3-0l: a final admission check given the trades so far (the per-window entry cap). */
     gate?: (c: Candidate, prior: readonly FunnelTrade[]) => boolean;
     /** P3-0l: bars the matched controls may not use (inside any watch window). */

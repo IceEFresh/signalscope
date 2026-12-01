@@ -4,11 +4,12 @@
  * harvester). Raw text is gzipped. Filed documents never change, so nothing expires except the
  * issuer's main submissions JSON, which the caller refetches when it wants new filings.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import type { Form4Cache } from "./form4-history";
 import type { FinraCache } from "./finra";
+import type { EarningsCache } from "./edgar-earnings";
 
 export const FORM4_CACHE_DIR = process.env.FORM4_CACHE_DIR || "scripts/output/edgar-form4";
 export const FINRA_CACHE_DIR = process.env.FINRA_CACHE_DIR || "scripts/output/finra";
@@ -80,3 +81,40 @@ export function fsHouseCache(dir = HOUSE_CACHE_DIR): import("./house-ptr").House
     },
   };
 }
+
+/**
+ * 22z review: the EDGAR earnings raw cache (backfill-earnings' raw/ dir), recording when each file
+ * it serves was actually fetched: a cache hit is the file's modification time (when it was
+ * written, i.e. fetched), a fresh fetch is `now`. `fetchedAt(prefix)` is the oldest of those among
+ * the files read or written with that name prefix (an issuer's `CIK…` submissions files), so a
+ * rerun served from the cache keeps the old fetch time instead of looking fresh. `refresh` skips
+ * every cache read.
+ */
+export function trackedEarningsCache(dir: string, refresh: boolean, now: Date = new Date()): { cache: EarningsCache; fetchedAt: (prefix: string) => string | null } {
+  const seen = new Map<string, string>();
+  const note = (name: string, iso: string) => {
+    const prev = seen.get(name);
+    if (prev == null || iso < prev) seen.set(name, iso);
+  };
+  const cache: EarningsCache = {
+    read: (name) => {
+      const f = join(dir, name);
+      if (refresh || !existsSync(f)) return null;
+      note(name, statSync(f).mtime.toISOString());
+      return JSON.parse(readFileSync(f, "utf8")) as unknown;
+    },
+    write: (name, json) => {
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, name), JSON.stringify(json));
+      // A write after a cache hit of the same file (the ticker map) keeps the hit's older time
+      if (!seen.has(name)) note(name, now.toISOString());
+    },
+  };
+  const fetchedAt = (prefix: string) => {
+    let oldest: string | null = null;
+    for (const [name, iso] of seen) if (name.startsWith(prefix) && (oldest == null || iso < oldest)) oldest = iso;
+    return oldest;
+  };
+  return { cache, fetchedAt };
+}
+
