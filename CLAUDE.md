@@ -11,6 +11,7 @@ Read `docs/PLAN.md`, `docs/BOOK-IMPROVEMENTS.md` and `docs/WORKFLOW.md` before s
 - Before opening a PR, `npx tsc --noEmit`, `npx tsc --noEmit -p tsconfig.scripts.json`, `npm run lint`, `npm test` and `npm run build` must all pass, the same checks as `ci.yml`.
 - Show any Prisma migration in the PR body. Migrations must only add things (new nullable columns or tables). Never drop or rename.
 - Ask before adding a dependency.
+- Before changing a shared module (`scripts/run-harvest-remote.ts`, `stp-sim.ts`, `moves.ts`, `stp-live.ts`, `harvest-prep.ts`), check what depends on it with the code graph: run `graphify update .` (offline, no API key, tool installed with `pip install --break-system-packages graphifyy`, not a project dependency) and `graphify explain "<function>"` or `graphify path "<a>" "<b>"`. Don't commit graph output to this repo. After a large merge, say in the PR body if the graph was rebuilt.
 - Never push to `main`.
 - Never commit `.env` or any secret.
 
