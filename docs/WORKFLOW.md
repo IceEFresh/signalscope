@@ -147,6 +147,12 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **E3-11:** fair value gap hold. `fvg_hold_bull` is true on the daily or weekly series at D (23j definition).
 
    Also reported, descriptive only: every 23j column as a split on the base (quintiles or states), so the next round of hypotheses comes from these columns, not from re-cutting the tested conditions.
+23l. **Exploration E7: well-bid FVG entry** (Chris, 2026-12-01; needs 23e and 23j). The course's well-bid entry, when it completes a fair value gap, means entering on candle 3 of the gap: the displacement continuation, where E3-11 is the pullback retest.
+   - **Trigger at D:** D is well-bid (a higher high, a higher low, a close above the prior bar's high, close > open), and D completes a bullish FVG (low[D] > high[D−2], gap ≥ 0.25 ATR). Shorts mirrored (well-offered, bearish FVG).
+   - **Order:** a buy-stop at D's high + fudge. The initial stop is the gap's far side (high[D−2]) − fudge, because the gap is the support the setup depends on.
+   - **Everything else:** base = the 23e base screen, earnings ≤ 5 excluded, exit B with adds, matched control.
+   - **Report:** whole, by half and for the newest 30%, long and short. Also show the FVG hold (E3-11 entries on the same gaps) beside it, for the same gaps: entering at formation vs on the retest.
+   - The count of tries is 1, judged against the promotion bar.
 ## Builder loop, for each item
 
 1. Branch from the latest `main`: `plan/<item-id>-<slug>`.
