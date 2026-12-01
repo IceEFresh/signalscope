@@ -69,6 +69,17 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - Report coverage per source: House PTRs and FINRA may start later than 2016. Record it, don't backfill around it.
    - `simulate-aligned --vault --candidates <file>`: runs only the populations named in the file and prints only those comparisons, with no descriptive sections, no gate-by-gate counts and no SPY move table.
    - Backfill only for now. The first vault run waits for a candidate that clears the promotion bar.
+23c. **Exploration E1: earlier breakeven + one re-entry** (Chris, 2026-11-30; exploration on the 5-year backfill, PHASE3-PREREG "Research protocol"). Six variants, each logged as a row in `backtesting-experiments.md` before the run. No other variants in this item.
+   - **Breakeven triggers** (the stop moves to the entry price; live from the next bar; never loosens; the existing add-breakeven, trail, event and earnings rules are unchanged):
+     - BE1: a close ≥ entry + 1R (shorts mirrored);
+     - BE2: a high ≥ entry + 1 ATR14(D);
+     - BE3: at the close of the 3rd session after the fill, if the close is beyond the entry.
+   - **Re-entry (R variants BE1R, BE2R, BE3R):** after a `be_stop`, `stop` or `stop_gap` exit, re-enter once on the next STP trigger in the same direction within 10 sessions of the exit. Conditions: the HTF state (P3-0k4 `htf_long` / `htf_short`) still agrees, and the close is beyond the original initial stop. One re-entry per setup, same sizing and the same BE rule.
+   - **Scoring:** per setup, setup R = the first trade + its re-entry. Paired against exit B on the same setup.
+     - Report: paired mean, the BE-exit share, the re-entry rate, re-entry expectancy, the share of BE exits whose `post_stop_mfe_r_10` (23a) reached 3R, and results by half and for the newest 30%.
+     - Populations: `p3k3_all` and its butn long subset.
+     - Judged against the promotion bar. The count of tries is 6.
+   - Needs 23a first, for `post_stop_mfe_r_10`. No change to exit B, F1 or F2.
 ## Builder loop, for each item
 
 1. Branch from the latest `main`: `plan/<item-id>-<slug>`.
