@@ -98,13 +98,14 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - Every trade records `in_old_universe`, so results can be split by the old and new symbol sets.
    - Tests on fixtures: the directory parser and the exclusions, and the base screen at the 1M / $5 / $1.50 boundaries.
 23f. **Illiquid vs universe report** (log only). From the live DB: every ticker surfaced by social, insider, congressional or volume-spike sources, split by stage FILTERED / `illiquid` vs in-universe. Show forward 5-, 10- and 20-session returns from the next open, by source, with counts. Answers whether the PR 1-0 universe filtered out real opportunities. No backfill: live rows only, with the date range stated.
-23g. **Exploration E4: room calibration** (needs 23a). For every `p3k3_all` trade, compute the room to resistance in R under four estimators, all from bars ≤ D:
+23g. **Exploration E4: room calibration** (needs 23a). For every `p3k3_all` trade, compute the room to resistance in R under five estimators, all from bars ≤ D:
    - (a) the nearest confirmed swing high (k = 2) above the entry (shorts mirrored);
    - (b) the 60-session high;
    - (c) the usual move remaining (median completed move × ATR − (entry − move low), as P3-0l);
    - (d) the 252-session high.
+   - (e) the nearest active bearish fair value gap above the entry, daily or weekly (23j definition; needs 23j).
 
-   Open air (no level above) is reported as its own bucket. For each estimator, bucket the predicted room (< 1, 1–2, 2–3, 3–5, ≥ 5 R, open air) and show per bucket: trades, the share whose `mfe_r` reached 3R, median `mfe_r` and expectancy, plus the Spearman correlation of predicted room with `mfe_r`. Measurement only, no gate. The count of tries is 4; choosing one as a gate later is its own logged try.
+   Open air (no level above) is reported as its own bucket. For each estimator, bucket the predicted room (< 1, 1–2, 2–3, 3–5, ≥ 5 R, open air) and show per bucket: trades, the share whose `mfe_r` reached 3R, median `mfe_r` and expectancy, plus the Spearman correlation of predicted room with `mfe_r`. Measurement only, no gate. The count of tries is 5; choosing one as a gate later is its own logged try.
 23h. **Exploration E5: more adds, and holding capped trades through events.** Three variants, paired by trade against exit B on `p3k3_all`, each logged before the run:
    - **E5a:** up to 5 adds (+2, +4, +6, +8, +10 ATR, 50% of the initial size each, the same breakeven-at-weighted-cost and trail rules);
    - **E5b:** once a trade has 3 adds and its stop is at or beyond breakeven, the in-hours event rule and the earnings exit don't apply. The trail still does.
@@ -113,6 +114,45 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    Report: paired mean, total R and R per month, the add-count table, the exit-reason mix, and the peak position size (× initial shares and × initial risk dollars). Judged against the promotion bar.
 23i. **Exploration E6: structural breakeven (Order Flow Masterclass module 3).** The stop moves to the entry once the trade has (1) reached entry + 1 ATR14(D) and then (2) pulled back and printed a confirmed 3-bar fractal low above the entry (the low below both neighbours, confirmed on the close of the next bar). Live from the bar after confirmation; never loosens; the other exit B rules are unchanged. Two variants: E6 and E6R (E6 plus E1's single re-entry rule), scored per setup as 23c. The count of tries is 2.
 
+23j. **HTF assessment features** (log only; Chris, 2026-12-01). Our timeframes are the course's shifted up one level: the course uses 5 m / 60 m / 1 D, we use 1 D (entry) / 1 W (trend) / 1 M (order flow). This item applies the stock tools to higher timeframes and to the stock's context.
+   - **Series:** the stock, its industry ETF, its sector ETF, and SPY / QQQ / DIA.
+   - **Timeframes:** daily, weekly and monthly.
+   - **What to compute** on each series and timeframe, causally at D, using completed weekly and monthly bars plus only the current period's open:
+     - the MA stack: 10 / 20 / 50 / 200, and each one's slope;
+     - the calendar and rolling opens state;
+     - the STP triggers on that timeframe (inside bar on below-average volume, BUTN / BRUTN on above-average volume, mech1 / mech2) and the bars since each fired;
+     - an inside week / month breakout;
+     - the nearest k = 2 swing support and resistance, in ATR of that timeframe;
+     - the Wyckoff box state (accumulation / distribution / chop, 20–60 bars ≤ 4 ATR);
+     - saturation and exhaustion flags;
+     - the RS line vs SPY and vs the sector ETF, with new-high flags for the RS line and for price;
+     - the 26-week RS percentile across the research universe;
+     - the sector's rank of 11 over 1 week, 1 month and 1 quarter.
+     - **fair value gaps** (Chris, 2026-12-01), daily and weekly, stock only. A bullish FVG forms at bar t when low[t] > high[t−2] and the gap is ≥ 0.25 ATR of that timeframe; the zone is [high[t−2], low[t]]. Bearish is the mirror. A gap is *active* until a close beyond its far side, which invalidates it. A low inside the zone without such a close marks it *tested*, and it stays active. Gaps older than 60 bars drop off. Columns:
+       - the nearest active bullish FVG below the close and the nearest active bearish FVG above it, each as distance in ATR, height in ATR, age in bars and times tested;
+       - `fvg_hold_bull` / `fvg_hold_bear`: the bar's low (high) entered an active gap in the last 3 bars, and no close went beyond its far side.
+   - Written to the trades CSV as columns (prefix `d_`, `w_`, `m_`; `sec_`, `ind_`, `mkt_`).
+   - No population, gate or score changes. Tests on fixtures: weekly and monthly bar building (calendar week / month, a month that starts midweek resets the week as the course says), no look-ahead (changing bars after D leaves every column unchanged), and each detector on the weekly series.
+23k. **Exploration E3: trend and context decomposition** (Chris, 2026-12-01; needs 23e and 23j). Base: every BUTN long passing the 23e base screen with earnings ≤ 5 excluded (the F1 rule on the backfill). Each test is the base plus one condition, alone, scored against the bare base and its matched control. Each is logged before the run. The count of tries is 11.
+   - **E3-1:** close above the calendar monthly and weekly opens.
+   - **E3-2:** close above the rolling 20 and 5 opens.
+   - **E3-3:** daily 20 SMA > 50 SMA.
+   - **E3-4:** market. SPY, QQQ and DIA all above their daily 50 SMA, and SPY above its 200.
+   - **E3-5:** sector. The stock's sector ETF in the top 3 of 11 on at least 2 of the 1-week, 1-month and 1-quarter lookbacks.
+   - **E3-6:** leader. A 26-week RS percentile ≥ 80 (O'Neil: leaders averaged the 87th percentile before big moves).
+   - **E3-7:** leader first. The RS line vs SPY made a 52-week high within the last 20 sessions, before price did.
+   - **E3-8:** weekly trend. The weekly 10 SMA above the weekly 20 SMA, both rising.
+   - **E3-9:** HTF trigger. A weekly BUTN, an inside-week breakout or a weekly mech1 / mech2 in the last 2 completed weeks.
+   - **E3-10:** sector in sync. The sector ETF passes E3-1 and E3-8 on its own bars.
+   - **E3-11:** fair value gap hold. `fvg_hold_bull` is true on the daily or weekly series at D (23j definition).
+
+   Also reported, descriptive only: every 23j column as a split on the base (quintiles or states), so the next round of hypotheses comes from these columns, not from re-cutting the tested conditions.
+23l. **Exploration E7: well-bid FVG entry** (Chris, 2026-12-01; needs 23e and 23j). The course's well-bid entry, when it completes a fair value gap, means entering on candle 3 of the gap: the displacement continuation, where E3-11 is the pullback retest.
+   - **Trigger at D:** D is well-bid (a higher high, a higher low, a close above the prior bar's high, close > open), and D completes a bullish FVG (low[D] > high[D−2], gap ≥ 0.25 ATR). Shorts mirrored (well-offered, bearish FVG).
+   - **Order:** a buy-stop at D's high + fudge. The initial stop is the gap's far side (high[D−2]) − fudge, because the gap is the support the setup depends on.
+   - **Everything else:** base = the 23e base screen, earnings ≤ 5 excluded, exit B with adds, matched control.
+   - **Report:** whole, by half and for the newest 30%, long and short. Also show the FVG hold (E3-11 entries on the same gaps) beside it, for the same gaps: entering at formation vs on the retest.
+   - The count of tries is 1, judged against the promotion bar.
 ## Builder loop, for each item
 
 1. Branch from the latest `main`: `plan/<item-id>-<slug>`.
