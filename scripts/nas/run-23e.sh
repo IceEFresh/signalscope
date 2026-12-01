@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+echo "[nas] run-23e.sh is superseded: it built the wrong image (docker compose build skips the harvest profile). Use scripts/nas/run-next.sh."; exit 1
 # Unattended NAS run for 23e (research universe and base screen). Waits for run-e2.sh, then:
 #   1. builds the 5-year research universe (Nasdaq Trader directory stocks passing price ≥ $5,
 #      average volume ≥ 1M, ATR14 ≥ $1.50 on ≥ 1 session) and adds their charts to the bar cache;
