@@ -11,7 +11,8 @@
 //     -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
 //     -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT=$(git rev-parse --short HEAD) \
 //     harvester npx tsx scripts/simulate-aligned.ts
-// Options: --years 2, --dry-run (summary only), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts).
+// 23c exploration E1 (writes its 6 experiment rows before simulating): the same command with --years 5 --explore e1
+// Options: --years 2, --dry-run (summary only), --explore e1 (23c exploration E1 only: logs its 6 experiment rows first, then writes scripts/output/explore-e1-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts).
 
 import "dotenv/config";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -28,6 +29,7 @@ import { earningsFromFile, earningsSessionsFromFile, egopSessionsFromFile } from
 import { calendarCoverage, calendarExpiry, macroCalendar, type MacroEvent } from "@/lib/harvester/macro-calendar";
 import { commitId } from "@/lib/eval/commit";
 import { runForward } from "./forward-run";
+import { E1_RUNS, E1_VARIANTS, e1ExperimentRow, e1Lines, e1SimOptions, e1TradesCsv, reentryOk } from "@/lib/eval/explore-e1";
 import { lastExperimentNumber } from "@/lib/eval/report";
 import { scanSymbol, spyRegimeByDate } from "@/lib/eval/stp-sim";
 import { LEVEL_SWING_K } from "@/lib/eval/funnel";
@@ -127,6 +129,8 @@ async function main() {
   if (process.argv.includes("--forward") || process.argv.includes("--stop05-backfill")) return runForward(process.argv);
   const years = Number(arg("--years") ?? 2);
   const dryRun = process.argv.includes("--dry-run");
+  const explore = arg("--explore");
+  if (explore != null && explore !== "e1") throw new Error(`--explore ${explore}: only e1 exists`);
   if (!existsSync(BARS_DIR)) throw new Error(`${BARS_DIR} not found: run scripts/backfill-snapshot.ts first`);
   const now = new Date();
   const load = (dir: string, f: string): DailyBar[] => parseChartBars(JSON.parse(readFileSync(join(dir, f), "utf8")), now);
@@ -134,6 +138,15 @@ async function main() {
   const allSessions = [...new Set(spy.map(barDateOf).filter((d): d is string => d != null))].sort();
   const sessionList = backfillSessions(spy, etParts(new Date(now.getTime() - years * 365 * DAY)).date, etParts(now).date);
   const sessions = new Set(sessionList);
+  // 23c: the six E1 variants are logged before the run, so no result is read first
+  const e1 = explore === "e1" ? { trades: [] as FunnelTrade[], date: now.toISOString().slice(0, 10), commit: commitId() } : null;
+  if (e1) {
+    const md = readFileSync(LOG_PATH, "utf8");
+    const n0 = lastExperimentNumber(md) + 1;
+    const reportPath = `scripts/output/explore-e1-${e1.date}.md`;
+    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E1_VARIANTS.map((v, k) => e1ExperimentRow(v, { number: n0 + k, date: e1.date, commit: e1.commit, reportPath })).join("\n") + "\n");
+    console.log(`[explore e1] logged experiment rows ${n0}-${n0 + E1_VARIANTS.length - 1} in ${LOG_PATH}`);
+  }
 
   const events = macroCalendar();
   const expiry = calendarExpiry(events, etParts(now).date);
@@ -267,6 +280,14 @@ async function main() {
       earningsFrom: efJson ? earningsFromFile(efJson) : undefined,
     };
     const layers = { industry: industryEtf ? align.get(industryEtf) ?? null : null, sector: sectorEtf ? align.get(sectorEtf) ?? null : null, market: MARKET_ETFS.map((e) => align.get(e) ?? null) };
+    if (e1) {
+      // 23c: p3k3_all under exit B and the six E1 variants; nothing else runs
+      const c3 = p3k3Candidates(input, layers, ctx);
+      const ok = reentryOk(htfStateSeries(bars), bars.map((b) => b.close));
+      for (const [p, v] of E1_RUNS) e1.trades.push(...simulateFunnelSymbol(input, c3, p, "stop", ctx, e1SimOptions(p3k3SimOptions("p3k3_all"), v, ok)).trades);
+      if ((n + 1) % 200 === 0) console.log(`[explore e1] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+      continue;
+    }
     const cands = p3kCandidates(input, layers, ctx);
     // P3-0l descriptive: volume spike → STP trigger within 10 sessions
     const spikes = volumeSpikes(bars).filter((s) => sessions.has(barDateOf(bars[s.i]) ?? ""));
@@ -410,6 +431,16 @@ async function main() {
       for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] += r.counts[k];
     }
     if ((n + 1) % 200 === 0) console.log(`[aligned] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  }
+  if (e1) {
+    const base = e1.trades.filter((t) => t.population === E1_RUNS[0][0]);
+    const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(base.map((t) => t.scanId)) };
+    const reportPath = `scripts/output/explore-e1-${e1.date}.md`;
+    mkdirSync("scripts/output", { recursive: true });
+    writeFileSync(reportPath, e1Lines(e1.trades, { date: e1.date, commit: e1.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts, logRows: `${E1_VARIANTS.length} rows` }).join("\n"));
+    writeFileSync(`scripts/output/explore-e1-${e1.date}-trades.csv`, e1TradesCsv(e1.trades));
+    console.log(`[explore e1] ${used} symbols, ${e1.trades.length} trades. Report: ${reportPath}`);
+    return;
   }
   // 22x: the RSP/SPY breadth flag at each trade's trigger (descriptive split)
   const rspFile = join(ETF_DIR, `${BREADTH_ETF}.json`);
