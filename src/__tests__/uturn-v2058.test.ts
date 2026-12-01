@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
-import { computeStp, htfOpensAt, uturnAt, uturnTrend3, uturnWithTrend, wellBidAt } from "@/lib/harvester/universe/stp";
-import { computeStpRolling } from "@/lib/harvester/universe/stp-rolling";
+import { computeStp, htfOpensAt, rollingOpensTrend, uturnAt, uturnTrend3, uturnWithTrend, wellBidAt } from "@/lib/harvester/universe/stp";
+import { computeStpRolling, rollingHtfOpensAt, ROLLING_WINDOWS } from "@/lib/harvester/universe/stp-rolling";
 import { removedUturns } from "@/lib/eval/uturn-v2058";
 
 /** Weekday bars from Mon 2026-01-05, 14:30 UTC (09:30 ET), volume 1e6. */
@@ -95,5 +95,17 @@ describe("22w: U-turn trend on the rolling 5/20 opens only (STP v2058)", () => {
     expect(htfOpensAt(bars, i - 3)).toBe(-1);
     expect(uturnTrend3(bars, i)).toBe(1);
     expect(removedUturns(bars)).toEqual([{ i, dir: -1, firstSessions: false }]);
+  });
+});
+
+describe("22y: one rolling-opens function", () => {
+  it("rollingHtfOpensAt, rollingOpensTrend and uturnTrend3 agree on every bar (stock and crypto windows)", () => {
+    const { bars } = fixture(1);
+    for (const w of [ROLLING_WINDOWS.stock, ROLLING_WINDOWS.crypto])
+      for (let i = -2; i < bars.length + 2; i++) {
+        expect(rollingHtfOpensAt(bars, i, w)).toBe(rollingOpensTrend(bars, i, w));
+        expect(uturnTrend3(bars, i, w)).toBe(rollingHtfOpensAt(bars, i - 3, w));
+      }
+    expect(ROLLING_WINDOWS.stock).toEqual({ week: 5, month: 20 });
   });
 });

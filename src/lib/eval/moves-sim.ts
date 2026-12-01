@@ -39,9 +39,11 @@ import { accumulationEpisodes, wyckoffSeries, type WyckoffRange } from "./wyckof
 import type { Candidate, Comparison, ComparisonResult, FunnelTrade } from "./funnel-sim";
 
 /**
- * butn / brutn triggers, calendar or rolling, on every bar of the history (not only the scanned
- * window), each from STP on the bar's live-window slice. STP runs only on bars with the v2055 candle
- * shape (volume above the prior-20 average included).
+ * butn / brutn triggers on every bar of the history (not only the scanned window), each from STP on
+ * the bar's live-window slice. Since v2058 (22w) the U-turn trend 3 bars back is the rolling 5/20
+ * opens in both computeStp and computeStpRolling, so the two agree for stocks; a bar counts when
+ * either fires (crypto rolling windows differ). STP runs only on bars with the v2055 candle shape
+ * (volume above the prior-20 average included).
  */
 export function uturnTriggers(bars: readonly DailyBar[], windows: RollingWindows = ROLLING_WINDOWS.stock): MoveTrigger[] {
   const dates = bars.map((b) => barDateOf(b) ?? "");

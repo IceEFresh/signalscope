@@ -132,18 +132,29 @@ export function uturnShapeAt(bars: readonly DailyBar[], i: number): 1 | -1 | 0 {
   return bull ? 1 : -1;
 }
 
-/**
- * v2058 (Chris, 2026-11-30): the U-turn trend 3 bars back comes from the rolling opens only:
- * close[i−3] vs open[i−3−(week−1)] and open[i−3−(month−1)] (stocks 5/20: open[i−7], open[i−22]).
- * The calendar week/month condition is dropped. Fewer bars than that → null (no U-turn).
- */
+/** Rolling-open windows: stocks 5/20 sessions (stp-rolling's ROLLING_WINDOWS.stock is this object). */
 export const UTURN_ROLLING_WINDOWS: Readonly<{ week: number; month: number }> = { week: 5, month: 20 };
+
+/**
+ * stp_htf_opens with rolling opens at bar i: close[i] vs open[i − (week − 1)] and open[i − (month − 1)]
+ * (stocks 5/20: open[i−4], open[i−19]); null when bar i or either open is outside the bars. The one
+ * rolling-opens function: stp-rolling's rollingHtfOpensAt and the U-turn trend (uturnTrend3) use it.
+ */
+export function rollingOpensTrend(bars: readonly DailyBar[], i: number, w: { week: number; month: number } = UTURN_ROLLING_WINDOWS): number | null {
+  if (i < 0 || i >= bars.length) return null;
+  const wi = i - (w.week - 1);
+  const mi = i - (w.month - 1);
+  if (wi < 0 || mi < 0) return null;
+  return stpHtfOpens(bars[i].close, bars[wi].open ?? null, bars[mi].open ?? null);
+}
+
+/**
+ * v2058 (Chris, 2026-11-30): the U-turn trend 3 bars back comes from the rolling opens only,
+ * rollingOpensTrend at i − 3 (stocks: close[i−3] vs open[i−7] and open[i−22]). The calendar
+ * week/month condition is dropped. Fewer bars than that → null (no U-turn).
+ */
 export function uturnTrend3(bars: readonly DailyBar[], i: number, w: { week: number; month: number } = UTURN_ROLLING_WINDOWS): number | null {
-  const k = i - 3;
-  const wi = k - (w.week - 1);
-  const mi = k - (w.month - 1);
-  if (k < 0 || wi < 0 || mi < 0 || k >= bars.length) return null;
-  return stpHtfOpens(bars[k].close, bars[wi].open ?? null, bars[mi].open ?? null);
+  return rollingOpensTrend(bars, i - 3, w);
 }
 
 /** butn / brutn on bar i (v2058): the rolling-open trend 3 bars back, the well-bid bar before, the v2055 shape. */

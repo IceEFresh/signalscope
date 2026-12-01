@@ -11,8 +11,8 @@
  * Offline only for now (P3-0i simulation). Live logging of these keys is P3-0i2.
  */
 import type { DailyBar } from "./bar-metrics";
-import { stpHtfOpens, wilderAtr } from "./bar-features";
-import { insideAt, uturnAt } from "./stp";
+import { wilderAtr } from "./bar-features";
+import { insideAt, rollingOpensTrend, uturnAt, UTURN_ROLLING_WINDOWS } from "./stp";
 
 export interface RollingWindows {
   week: number;
@@ -20,7 +20,7 @@ export interface RollingWindows {
 }
 
 export const ROLLING_WINDOWS: Readonly<Record<"stock" | "crypto", RollingWindows>> = {
-  stock: { week: 5, month: 20 },
+  stock: UTURN_ROLLING_WINDOWS,
   crypto: { week: 7, month: 30 },
 };
 
@@ -28,13 +28,9 @@ export function rollingWindowsFor(assetClass: "stock" | "crypto" | null | undefi
   return assetClass === "crypto" ? ROLLING_WINDOWS.crypto : ROLLING_WINDOWS.stock;
 }
 
-/** stp_htf_opens_rolling at bar i; null when the window reaches before bar 0 or an open is missing. */
+/** stp_htf_opens_rolling at bar i; null when the window reaches before bar 0 or an open is missing (stp.ts rollingOpensTrend). */
 export function rollingHtfOpensAt(bars: readonly DailyBar[], i: number, w: RollingWindows = ROLLING_WINDOWS.stock): number | null {
-  if (i < 0 || i >= bars.length) return null;
-  const wi = i - (w.week - 1);
-  const mi = i - (w.month - 1);
-  if (wi < 0 || mi < 0) return null;
-  return stpHtfOpens(bars[i].close, bars[wi].open ?? null, bars[mi].open ?? null);
+  return rollingOpensTrend(bars, i, w);
 }
 
 export interface RollingStpResult {
