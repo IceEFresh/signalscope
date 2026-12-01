@@ -50,6 +50,7 @@ import { calendarInsideUturn, p3k3Trigger, P3K3_CAL_RUN, gateCountsByVariant, ga
 import { CHOP_BRK, chopBreakoutSetups, congressWindows, insiderWindows, sectorRsPoint, volspikeWindows, type WatchSrc, type WatchWindow } from "@/lib/eval/watch-entries";
 import { addAdmissions, breakoutSplitLines, breakoutSplitTags, newWatchStats, WATCH_COMPARISONS, watchCache, watchCandidates, watchEntryLines, watchExperimentRow, WATCH_EXITD_POPS, WATCH_POPS, WATCH_SOURCES_BACKFILLED, watchSimOptions, type WatchCtx } from "@/lib/eval/watch-sim";
 import { htfStateSeries } from "@/lib/eval/moves";
+import { BREADTH_ETF, breadthLines, breadthSeries, type Breadth, type BreadthAt } from "@/lib/eval/breadth";
 import type { InsiderEvent } from "@/lib/harvester/form4-history";
 import type { Candidate, Population } from "@/lib/eval/funnel-sim";
 import type { P3k4Candidate } from "@/lib/eval/moves-sim";
@@ -390,6 +391,13 @@ async function main() {
     }
     if ((n + 1) % 200 === 0) console.log(`[aligned] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   }
+  // 22x: the RSP/SPY breadth flag at each trade's trigger (descriptive split)
+  const rspFile = join(ETF_DIR, `${BREADTH_ETF}.json`);
+  const breadth = existsSync(rspFile) ? breadthSeries(spy, load(ETF_DIR, `${BREADTH_ETF}.json`)) : new Map<string, BreadthAt>();
+  if (!existsSync(rspFile)) console.warn(`[aligned] no ${BREADTH_ETF} bars in ${ETF_DIR}: run simulate-stp once to cache it; the breadth split shows n/a`);
+  for (const t of trades) t.breadth = breadth.get(t.scanId)?.breadth ?? null;
+  const breadthCounts: Record<Breadth | "none", number> = { narrow: 0, mixed: 0, broad: 0, none: 0 };
+  for (const d of sessionList) breadthCounts[breadth.get(d)?.breadth ?? "none"]++;
   // Verdicts on the P3-0k populations only, so the descriptive watch trades can't move the held-out cut
   const results = evaluateFunnel(trades.filter((t) => P3K_POPS.has(t.population)), P3K_COMPARISONS);
   // Verdicts on the P3-0k3 runs only (the calendar inside / U-turn comparison can't move the cut)
@@ -450,6 +458,11 @@ async function main() {
       "\n\n" + breakoutSplitLines("p3k4_wyk (sign of strength)", trades.filter((t) => t.population === "p3k4_wyk" && t.arm === "stop")).join("\n") +
       "\n\n" + watchVolumeLines(trades, spikeCount, groupMetrics).join("\n") +
       "\n\n" + watchEntryLines(trades, resultsWatch, watchStats).join("\n") +
+      "\n\n" + breadthLines(trades, [
+        ["P3-0k3", P3K3_RUNS],
+        ["P3-0k4", ["p3k4", ...Object.keys(P3K4_EXTRA_RUNS), "p3k4_wyk", "p3k4_wyk_exitD"]],
+        ["P3-0l watch", [...Object.values(WATCH_POPS), ...Object.values(WATCH_EXITD_POPS)]],
+      ], breadthCounts).join("\n") +
       "\n\n" + survivorshipLines("P3-0l watch", survWatch.checks, sessionList[0], sessionList.at(-1)!).join("\n"),
   );
   writeFileSync(`scripts/output/aligned-backfill-${date}-trades.csv`, alignedTradesCsv(trades));

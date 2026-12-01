@@ -46,6 +46,7 @@ import type { MoveInputs } from "@/lib/eval/moves";
 import { chopBreakoutAt, CHOP_BRK, convictionAt, convictionSize, rrOk, sectorRsPoint, usualMoveRR, vcpAt } from "@/lib/eval/watch-entries";
 import { WATCH_SESSIONS } from "../watchlist";
 import { barDateOf } from "./backfill";
+import type { BreadthAt } from "@/lib/eval/breadth";
 
 export type LiveValue = number | string | boolean | null;
 
@@ -71,6 +72,8 @@ export interface LiveContext {
   sectorBars?: readonly DailyBar[];
   /** P3-0k4 Wyckoff: SPY's history, for "sector starting to move" (sector ETF RS20 vs SPY). */
   marketBars?: readonly DailyBar[];
+  /** 22x: today's RSP/SPY breadth flag (market-wide; computed once per run). */
+  breadth?: BreadthAt;
 }
 
 /** P3-0i2 keys, all logged for every row (null when not computable), so the health report sees each family. */
@@ -101,6 +104,8 @@ export const LIVE_WATCH_KEYS = [
   "watch_sources", "watch_first_seen", "watch_direction", "watch_direction_source", "watch_entry_ready", "watch_size", "watch_only",
   "watch_trigger", "watch_rr", "rr_basis", "watch_conviction", "watch_size_layer", "vcp", "vcp_contractions", "brk_extension_atr",
 ] as const;
+/** 22x RSP/SPY breadth keys (stock rows; log only, descriptive). */
+export const LIVE_BREADTH_KEYS = ["breadth_rsp_spy", "breadth_rsp_spy_ratio"] as const;
 export const LIVE_P3K_KEYS = ["align_stock", "align_industry", "align_sector", "align_market", "optimal_entry", "p3k_candidate", "p3k_size_long", "p3k_size_short"] as const;
 export const LIVE_FUNNEL_KEYS = [
   "funnel_pass", "gate_finviz", "gate_earnings5", "gate_rr", "event_half", "event_today_inhours", "rr", "rr_level", "open_air", "funnel_rank", "countertrend", "next_event", "next_event_days",
@@ -370,6 +375,8 @@ export function liveStpKeys(bars: readonly DailyBar[], stp: StpResult | undefine
     // conviction tier (0–1 → 0.25, 2–3 → 0.5, 4–5 → 1.0; the sim's verdicts use a fixed 0.25 start);
     // watch_size_layer: the P3-0k layer rule. The per-window entry cap and re-entry are sim-only.
     const w = ctx.watch;
+    out.breadth_rsp_spy = ctx.breadth?.breadth ?? null;
+    out.breadth_rsp_spy_ratio = ctx.breadth?.ratio ?? null;
     out.watch_sources = w?.watch_sources ?? null;
     out.watch_first_seen = w?.watch_first_seen ?? null;
     out.watch_direction = w?.watch_direction ?? null;

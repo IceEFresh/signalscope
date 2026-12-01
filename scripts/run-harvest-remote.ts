@@ -23,6 +23,7 @@ import { computeAlpacaOptionsExtras } from "../src/lib/harvester/alpaca-options.
 import { chunk, computeSnapshotRows, type SnapshotRow } from "../src/lib/harvester/universe/snapshot.js";
 import { computeCryptoSnapshotRows } from "../src/lib/harvester/crypto/universe.js";
 import { fetchDailyChart, peekDailyChart } from "../src/lib/harvester/yahoo-chart.js";
+import { BREADTH_ETF, breadthToday, type BreadthAt } from "../src/lib/eval/breadth.js";
 import { parseChartBars } from "../src/lib/harvester/universe/bar-metrics.js";
 import { SECTOR_ETFS } from "../src/lib/harvester/universe/sector-rotation.js";
 import { applyFunnelRanks, applySectorLeaders, liveStpKeys } from "../src/lib/harvester/universe/stp-live.js";
@@ -169,10 +170,12 @@ async function main() {
   const liveEtfStates = await loadLiveEtfStates();
   // P3-0i2b: persistent bar store for the swing keys (append this run's charts; never stops the harvest)
   let storeHistories = new Map<string, ReturnType<typeof parseChartBars>>();
+  // 22x: RSP for the RSP/SPY breadth key (one extra chart request; a failure leaves the key null)
+  await fetchDailyChart(BREADTH_ETF).catch(() => null);
   try {
     // P3-0k: the layer ETFs too, so their sma200 and its slope are computable live
     const store = await updateBarStore(
-      [...new Set([...prep.scanSymbols, ...LAYER_ETFS])],
+      [...new Set([...prep.scanSymbols, ...LAYER_ETFS, BREADTH_ETF])],
       async (sym) => {
         const p = peekDailyChart(sym);
         const res = p ? await p.catch(() => null) : null;
@@ -198,6 +201,15 @@ async function main() {
     const hist = swingHistory(storeHistories.get(etf), parseChartBars(res.json));
     etfHist.set(etf, hist);
     liveAlign.set(etf, alignmentSeries(hist, barDateOf));
+  }
+  // 22x: today's RSP/SPY breadth flag (market-wide, the same on every stock row)
+  let breadthNow: BreadthAt = { breadth: null, ratio: null };
+  {
+    const p = peekDailyChart(BREADTH_ETF);
+    const res = p ? await p.catch(() => null) : null;
+    const spyH = etfHist.get(BENCHMARK_SYMBOL);
+    if (res?.ok && spyH) breadthNow = breadthToday(spyH, swingHistory(storeHistories.get(BREADTH_ETF), parseChartBars(res.json)));
+    console.log(`[breadth] RSP/SPY ${breadthNow.breadth ?? "n/a"}${breadthNow.ratio != null ? ` (ratio ${breadthNow.ratio.toFixed(4)})` : ""}`);
   }
   const sectorBarsFor = (sector: string | null | undefined) => (sector ? etfHist.get(SECTOR_ETFS[sector] ?? "") ?? null : null);
   // P3-0l: smart-money watchlist (log only): today's hits from the harvested signals, kept for 10 sessions
@@ -293,6 +305,7 @@ async function main() {
       alignLayers: alignLayersFor(s, prep.profiles, liveAlign),
       sectorBars: sectorBarsFor(prep.profiles[s]?.sector) ?? undefined,
       marketBars: etfHist.get(BENCHMARK_SYMBOL) ?? undefined,
+      breadth: breadthNow,
       watch: watchKeys(watch.entries[s.toUpperCase()], today),
     });
   const snapshot = await computeSnapshotRows(prep.scanSymbols, stp, undefined, { profiles: prep.profiles, rotation: sectorRotation }, liveKeys);
