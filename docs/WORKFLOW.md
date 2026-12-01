@@ -185,7 +185,7 @@ Chris is the decision-maker. Questions either session can't answer go to him.
      - **E9-4, accumulation while flat:** the 50-session up-volume ÷ down-volume ≥ 1.5, with the close within ±10% of the close 50 sessions earlier.
      - **E9-5, RS turning:** the 26-week RS percentile rose from < 50 to ≥ 80 within the last 40 sessions.
      - **E9-6, HTF open turn:** the current or previous calendar month is the first to close above its open after ≥ 3 consecutive red months.
-     - **E9-7, near the opens (Chris):** the close is 0.25–1.0% above both the calendar monthly and weekly opens. The `*_open_dist_pct` columns give the full curve as a descriptive split in bands: < 0, 0–0.25, 0.25–1, 1–3, 3–6 and ≥ 6%, and the same in ATR bands.
+     - **E9-7, Chris's TradingView screen thresholds:** the close ≥ +0.25% vs the close 5 sessions earlier (TradingView Perf 1W) and ≥ +1% vs the close ~21 sessions earlier (Perf 1M). Both are minimums, not a band; his Movers and Sector Rotation screens exclude everything within ±0.25% / ±1% as flat. Calendar-open version as a split: ≥ +0.25% above the calendar weekly open and ≥ +1% above the monthly open. The `*_open_dist_pct` columns give the full curve as a descriptive split in bands: < 0, 0–0.25, 0.25–1, 1–3, 3–6 and ≥ 6%, and the same in ATR bands.
    - Judged against the promotion bar. E8 (23m) covers the short-interest test.
 ## Builder loop, for each item
 
