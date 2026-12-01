@@ -1658,3 +1658,29 @@ Spec: PHASE3-PREREG "Forward tests F1 and F2" (Chris, 2026-11-30).
 - **The R unit** is the trade's own `risk`, the same as `r_net`. On the pullback arm that is the planned entry − stop while the fill is lower, so a stop-out there shows an MAE above −1R.
 - **Proof of no change:** on the 2-year sample used for 22y, the first 36 columns of the new trades CSV (every original column, `r_net` and `exit_reason` included, and therefore every population count) are byte-identical to the frozen b835d8b run.
 
+## 23b: vault backfill 2016-12-01 to 2021-11-30 (as built)
+
+Spec: PHASE3-PREREG "Research protocol" (Chris, 2026-11-30).
+- **Window helper:** `vaultWindowArg` (`backfill.ts`) reads `--from YYYY-MM-DD --to YYYY-MM-DD`; it needs both, in order.
+  - Sessions run from `from` to `to` inclusive.
+  - Charts are fetched from `from` − 300 warm-up days (`--warmup-days`) to `to` + 120 days, so trades near `to` can exit. No trigger falls after `to`.
+  - `outputRoot` is `scripts/output/vault` with a window and `scripts/output` without one. Without the flags every path and date is exactly as before.
+- **Per script:**
+  - `backfill-snapshot`: chart cache only (`vault/backfill-bars`). **No DB rows**: backfill rows would feed the Phase 3 feature report, which would open vault data.
+  - `simulate-stp`: fetches the ETFs into `vault/backfill-etf-bars`, then stops. No simulation, report or log row.
+  - `backfill-earnings`: `vault/backfill-earnings` (raw JSON under it).
+  - `backfill-form4`: `vault/backfill-form4` with its own raw cache `vault/edgar-form4`.
+  - `backfill-finra`: `vault/backfill-finra` with raw files and floats in `vault/finra`. Short interest is fetched to `--to`, not today.
+  - `backfill-house-ptr`: `vault/backfill-house-ptr` with its own raw cache `vault/house-ptr`. PTRs filed from `from` − 45 days to `to`; past-year indexes aren't refetched.
+  - `simulate-aligned`: with `--from` / `--to` it **refuses before reading anything**. The protocol allows vault data only in a vault run that prints the candidates in its `--candidates` file, and that runner isn't defined yet.
+- **Floats and the universe:** both are today's (current members, current Yahoo floats), as in the 5-year backfill. That survivorship is why a vault KEEP goes forward as a paper test.
+
+## 23c: exploration E1, earlier breakeven + one re-entry (as built)
+
+Spec: docs/WORKFLOW.md 23c (Chris, 2026-11-30). Exploration on the 5-year backfill under PHASE3-PREREG "Research protocol".
+- **Run:** `simulate-aligned --years 5 --explore e1`. It first appends six `pending` rows (BE1, BE2, BE3, BE1R, BE2R, BE3R) to `scripts/backtesting-experiments.md`, then simulates only `p3k3_all` (P3-0k3 triggers and v2 size, stop entry, exit B with the event and earnings rules) under exit B and each variant, and writes `scripts/output/explore-e1-<date>.md` and `-trades.csv` (the funnel columns plus `reentry_of`). No other population, report or log row is produced in this mode.
+- **Breakeven (`ExitExtras.be`):** the stop moves to the fill price from the next bar and never loosens. BE1 is a close ≥ fill + 1R; BE2 is a high ≥ fill + 1 × ATR14(D); BE3 is the close of the 3rd session after the fill bar beyond the fill. Shorts are mirrored. A later stop hit exits as `be_stop`, or as `stop_gap` on a gap through it. The matched controls use the same rule.
+- **Re-entry (R variants):** after a first trade exits `be_stop`, `stop` or `stop_gap`, the first later trigger in the same direction, dated 0 to 10 sessions after the exit bar, that passes both conditions: the HTF state (`htfStateSeries`, P3-0k4) at the trigger equals the direction, and the trigger close is beyond the first trade's original initial stop. A trigger that fails the conditions trades as its own setup, as under exit B. One re-entry per setup; a re-entry is never re-entered. Same size rule, same BE rule.
+- **Scoring:** a setup's R is the first trade plus its re-entry. Each variant is paired with exit B's trade on the first trade's key (symbol, trigger date, direction, type), plus, for a setup with a re-entry, exit B's own trade on the re-entry trigger when exit B took it (#130 review). The report also gives total R and R per month over every trade of exit B and of each variant, on the same window and candidate set: the system-level comparison. The butn long subset is chosen by the first trade, so a re-entry can be any trigger type. Halves split at the middle session of the window; the newest 30% uses the exit-B trigger dates. The promotion bar counts setups and compares them with the summed matched controls.
+- **Proof of no change:** on the 2-year sample, the default run's trades CSV is byte-identical to the 23a head (6d1daee), so exit B, F1, F2 and every population are unchanged.
+
