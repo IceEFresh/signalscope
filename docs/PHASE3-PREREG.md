@@ -400,5 +400,33 @@ Written before any 5-year `simulate-aligned` run.
 - **After the run:** any change to a rule, gate, threshold, end rule, trigger definition or population, for any reason, makes every comparison it touches provisional. The change is written here, dated, before the rerun. The first run's report is kept, not overwritten.
 - **Allowed without breaking the freeze:** report formatting, crash fixes that don't change any trade (shown by an identical trades CSV on the frozen data), and new descriptive sections.
 
+## 5-year run result (b835d8b, 2026-12-01)
+
+Recorded as run, no rule changes:
+- `p3k:vs-all:long` and `p3k:vs-control:long`: **DROP** (165 held-out trades, −0.503R; matched control +0.147R; 1 of 3 folds).
+- `watch:congress:vs-control:long`, `watch:volspike:vs-control:long`, `watch:volspike:vs-control:short`, `watch:conviction-hi-vs-lo`: **DROP**.
+- Every other comparison: INSUFFICIENT. `p3k3` had 0 trades and `p3k4` had 2. The P3-0k4 gate (`pauses_so_far` ∈ {1, 2} and `move_used` ≤ 0.5) passed 3 candidates in 5 years.
+- The backfill has now been seen. No gate, cutoff or threshold for these populations may be changed and re-scored on it. A changed rule is tested only on the forward window below.
+
+## Forward tests F1 and F2 (Chris, 2026-11-30, written before any forward data exists)
+
+Both were defined after reading the 5-year report, so they're tested **only on data the backfill didn't contain**.
+- **Forward window:** triggers dated 2026-12-01 or later, on bars from the live harvest's bar store. The simulation code is the frozen code (`b835d8b`) plus the population tags item 22z adds.
+- **Evaluation:** once both of these hold: ≥ 150 filled trades (F1) or pairs (F2), and ≥ 3 calendar months since 2026-12-01. Earlier looks are allowed but are labelled interim, and an interim look can't produce a KEEP.
+- **Survivorship and controls:** the live universe as harvested each day, so there's no survivorship gap. Controls are after-trigger matched controls drawn as in P3-0k3 (seed 20261125).
+- **No held-out split:** every forward trade is out of sample. KEEP also needs the primary metric positive in both the first and second half of the forward trades, split by trigger date.
+- A KEEP leads to a Phase 4 paper-trading proposal, not live money.
+
+**F1, `fwd:butn:vs-control:long`.** Every butn long (v2058: rolling 5/20-open trend 3 bars back, volume > the prior-20 average, gaps count), with no Finviz, alignment, move, R/R or optimal-entry gate. Exclusions: earnings within 5 sessions, and the existing position-open skip. Stop entry, exit B with the event and earnings rules, P3-0k3 fill and fudge rules. R is the measure, so size doesn't matter.
+- Basis: in the 5-year backfill (descriptive, `p3k3_all`), butn long was +0.090R vs control −0.125R (n = 3,077), and positive vs control in both halves and in the newest 30%. Every other trigger and direction was ≤ its control + 0.17R and negative.
+- KEEP: net expectancy > 0 and > its matched control, in the whole forward window and in both halves.
+
+**F2, `fwd:stop05:paired`.** The same trades as `p3k3_all` (every STP trigger, both directions, the F1 rules otherwise). The variant moves the initial stop 0.5 ATR14(D) further from the entry, and shares are cut so the dollar risk stays the same. Entry, adds, trail and every other exit rule are unchanged.
+- Paired by trade: R of the variant minus R of exit B as run.
+- Basis: 28,466 of 53,431 backfill trades exited at a full −1R stop. Trades surviving 3 sessions averaged +0.30R.
+- One variant only. The 0.5 ATR is the reviewer's default, fixed here, with no sweep.
+- KEEP: paired mean > 0 in the whole forward window, in both halves, and separately for longs and shorts.
+- The variant may also be run once on the frozen 5-year backfill. That run is descriptive only and can't produce a KEEP.
+
 ## When to run
 Once there are about 6 weeks of post-1-0 scans with 7-day returns (`docs/PHASE3-PREP.md`). Earlier runs will mostly return INSUFFICIENT, but they're still logged.
