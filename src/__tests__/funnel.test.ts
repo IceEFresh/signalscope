@@ -248,10 +248,16 @@ describe("exit rules: event stop and earnings", () => {
     expect(x.exit).toBeCloseTo(119.5 - 0.22, 9);
   });
 
-  // 23p event rule v2 (the default): any profit at the close before an event → breakeven; no bar stop
-  it("v2: a trade in profit by any amount moves to breakeven; a ≥ 2R trade gets breakeven, not a bar stop", () => {
-    expect(run([[100, 100.5, 99.5, 100], day1(100.01), dip(100.01)], { eventBefore: new Set([1]) })).toMatchObject({ reason: "event_stop", exit: 100, eventTiers: ["event_be"] });
+  // 23p event rule v2 (the default; Chris, 2026-12-01): profit ≥ 1 ATR14 at the close before an event → breakeven; no bar stop
+  it("v2: profit at 1 ATR → breakeven; just under 1 ATR → stop left as is; a ≥ 2R trade gets breakeven, not a bar stop", () => {
+    expect(run([[100, 100.5, 99.5, 100], day1(102), dip(102)], { eventBefore: new Set([1]) })).toMatchObject({ reason: "event_stop", exit: 100, eventTiers: ["event_be"] });
+    expect(run([[100, 100.5, 99.5, 100], day1(101.99), dip(101.99)], { eventBefore: new Set([1]) })).toMatchObject({ reason: "stop", exit: 90, eventTiers: ["event_hold"] });
     expect(run([[100, 100.5, 99.5, 100], day1(125), dip(125)], { eventBefore: new Set([1]) })).toMatchObject({ reason: "event_stop", exit: 100, eventTiers: ["event_be"] });
+  });
+
+  it("v2any (E10's third try): any profit moves to breakeven; none keeps the stop", () => {
+    expect(run([[100, 100.5, 99.5, 100], day1(100.01), dip(100.01)], { eventBefore: new Set([1]), eventRule: "v2any" })).toMatchObject({ reason: "event_stop", exit: 100, eventTiers: ["event_be"] });
+    expect(run([[100, 100.5, 99.5, 100], day1(100), dip(100)], { eventBefore: new Set([1]), eventRule: "v2any" })).toMatchObject({ reason: "stop", exit: 90, eventTiers: ["event_hold"] });
   });
 
   it("v2: a trade not in profit keeps its stop; the stop never loosens", () => {
