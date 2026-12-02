@@ -411,7 +411,7 @@ async function main() {
       continue;
     }
     if (e10) {
-      // 23p: p3k3_all under exit B with event rule v2, v1 and none; nothing else runs
+      // 23p: p3k3_all under exit B with no event rule, v1, breakeven at ≥ 1 ATR and on any profit; nothing else runs
       const c3 = p3k3Candidates(input, layers, ctx);
       const barDates = bars.map((b) => barDateOf(b) ?? "");
       const states = htfStateSeries(bars);
