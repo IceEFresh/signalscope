@@ -78,7 +78,7 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "e4_p3k3_all"
   | "e5_exitB" | "e5_E5a" | "e5_E5b" | "e5_E5c"
   | "e6_exitB" | "e6_E6" | "e6_E6R"
-  | "e10_v2" | "e10_v1" | "e10_off";
+  | "e10_v2" | "e10_v2any" | "e10_v1" | "e10_off";
 
 export interface SymbolInput {
   symbol: string;
