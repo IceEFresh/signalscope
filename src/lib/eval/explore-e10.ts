@@ -1,8 +1,9 @@
 /**
  * 23p Exploration E10: measuring event rule v2 (docs/WORKFLOW.md 23p). Rule v2 is a scope decision
  * (scripts/backtesting-experiments.md row 29), not a tested result; this run measures it. Two tries,
- * logged before the run: `p3k3_all` under the new exit B, paired by trade against (a) the old P3-0j
- * rule (bar stop at ≥ 2R, breakeven at ≥ 1 ATR) and (b) no event rule at all.
+ * Three tries, logged before the run: `p3k3_all` under the new exit B (breakeven at ≥ 1 ATR profit),
+ * paired by trade against (a) the old P3-0j rule (bar stop at ≥ 2R, breakeven at ≥ 1 ATR), (b) no
+ * event rule at all and (c) breakeven on any profit (Chris's first version).
  * Descriptive trend-change study: does SPY's weekly trend state flip within 5 / 20 sessions of a macro
  * event more often than after other sessions, and for each trade the old rule event-stopped, did the
  * stock's HTF state turn or its move end within 10 sessions, and how far did it run?
@@ -16,9 +17,10 @@ export const E10_RUNS: ReadonlyArray<[Population, EventRule]> = [
   ["e10_v2", "v2"],
   ["e10_v1", "v1"],
   ["e10_off", "off"],
+  ["e10_v2any", "v2any"],
 ];
-export const E10_TRIES = 2;
-const LABEL: Record<EventRule, string> = { v2: "rule v2 (the new exit B)", v1: "(a) the old P3-0j rule", off: "(b) no event rule" };
+export const E10_TRIES = 3;
+const LABEL: Record<EventRule, string> = { v2: "rule v2 (the new exit B)", v1: "(a) the old P3-0j rule", off: "(b) no event rule", v2any: "(c) breakeven on any profit" };
 
 /** Exit B with the given event rule on the trade and its matched controls. */
 export function e10SimOptions<O extends object>(base: O, rule: EventRule) {
@@ -106,7 +108,7 @@ export function e10Lines(all: readonly FunnelTrade[], follows: readonly EventSto
     `# Exploration E10: event rule v2 (${meta.date}, ${meta.commit})`,
     "",
     ...(meta.universe ? [meta.universe, ""] : []),
-    `Exploration on the 5-year backfill (docs/WORKFLOW.md 23p). Rule v2 is a scope decision (experiment log row 29); this measures it. Triggers ${meta.from} to ${meta.to}, ${meta.symbols} symbols. Every \`p3k3_all\` trade, stop entry, exit B, the p3k3 v2 size, headline ATR14 at D ≥ $1.50. Paired by trade (symbol, trigger date, direction, type) against (a) and (b), each logged before this run. Count of tries: ${E10_TRIES}. Matched controls use the same rule.`,
+    `Exploration on the 5-year backfill (docs/WORKFLOW.md 23p). Rule v2 is a scope decision (experiment log row 29); this measures it. Triggers ${meta.from} to ${meta.to}, ${meta.symbols} symbols. Every \`p3k3_all\` trade, stop entry, exit B, the p3k3 v2 size, headline ATR14 at D ≥ $1.50. Paired by trade (symbol, trigger date, direction, type) against (a), (b) and (c), each logged before this run. Count of tries: ${E10_TRIES}. Matched controls use the same rule.`,
     "",
     "| run | trades | net exp R | control exp R | total R | R per month | paired mean, v2 − run | half 1 | half 2 | newest 30% |",
     "|---|---|---|---|---|---|---|---|---|---|",
@@ -128,11 +130,16 @@ export function e10Lines(all: readonly FunnelTrade[], follows: readonly EventSto
     const ts = pick(p);
     out.push(`| ${LABEL[rule]} | ${reasons.map((r) => pct(ts.length ? ts.filter((t) => t.reason === r).length / ts.length : null)).join(" | ")} |`);
   }
-  const moved = v2.filter((t) => (t.eventTiers ?? []).includes("event_be"));
-  const stopped = moved.filter((t) => t.reason === "event_stop");
+  const atWork = (label: string, ts: readonly FunnelTrade[]) => {
+    const moved = ts.filter((t) => (t.eventTiers ?? []).includes("event_be"));
+    const stopped = moved.filter((t) => t.reason === "event_stop");
+    return `**${label} at work:** ${moved.length} of ${ts.length} trades (${pct(ts.length ? moved.length / ts.length : null)}) were moved to breakeven before an event; ${stopped.length} of those (${pct(moved.length ? stopped.length / moved.length : null)}) were then stopped at breakeven (net exp ${f(mean(stopped.map((t) => t.netR)))}R).`;
+  };
   out.push(
     "",
-    `**Rule v2 at work:** ${moved.length} of ${v2.length} trades (${pct(v2.length ? moved.length / v2.length : null)}) were moved to breakeven before an event; ${stopped.length} of those (${pct(moved.length ? stopped.length / moved.length : null)}) were then stopped at breakeven (net exp ${f(mean(stopped.map((t) => t.netR)))}R).`,
+    atWork("Rule v2 (≥ 1 ATR)", v2),
+    "",
+    atWork("(c) Breakeven on any profit", pick("e10_v2any")),
     "",
     "## Do events change the trend? (descriptive)",
     "",
@@ -161,8 +168,8 @@ export function e10Lines(all: readonly FunnelTrade[], follows: readonly EventSto
 
 const cell = (s: string) => s.replace(/\|/g, "/");
 
-/** The pre-run experiment-log row for one try ((a) v1, (b) off). */
-export function e10ExperimentRow(rule: "v1" | "off", meta: { number: number; date: string; commit: string; reportPath: string }): string {
-  const desc = `EXPLORATION E10 (23p), 5-year backfill, logged before the run: p3k3_all under exit B with event rule v2 (breakeven before every macro event when in profit, no ≥ 2R bar stop), paired by trade against ${LABEL[rule]}. Reports the paired mean, total R, the exit-reason mix and how often v2 moved a trade to breakeven and stopped it there; plus a descriptive trend-change study. Tries: ${E10_TRIES}. Result: ${meta.reportPath}.`;
+/** The pre-run experiment-log row for one try ((a) v1, (b) off, (c) v2any). */
+export function e10ExperimentRow(rule: "v1" | "off" | "v2any", meta: { number: number; date: string; commit: string; reportPath: string }): string {
+  const desc = `EXPLORATION E10 (23p), 5-year backfill, logged before the run: p3k3_all under exit B with event rule v2 (breakeven before every macro event when open profit ≥ 1 ATR14, no ≥ 2R bar stop), paired by trade against ${LABEL[rule]}. Reports the paired mean, total R, the exit-reason mix and how often v2 moved a trade to breakeven and stopped it there; plus a descriptive trend-change study. Tries: ${E10_TRIES}. Result: ${meta.reportPath}.`;
   return `| ${meta.number} | ${meta.date} | ${meta.commit} | n/a | n/a | n/a | n/a | Exploration E10 v2 vs ${rule} | pending | n/a | n/a | n/a | n/a | ${cell(desc)} |`;
 }
