@@ -7,6 +7,7 @@ import { BASE_RISK_DOLLARS, CONTROL_SEED, groupMetrics, PATH_CSV_COLS, pathCsvCe
 import { controlSplitLines, outlierLines } from "./stp-sim-report";
 import { FUNNEL_TOP, RR_MIN, RR_MIN_COUNTERTREND } from "./funnel";
 import type { ComparisonResult, FunnelCounts, FunnelTrade, Population } from "./funnel-sim";
+import { HTF_COLS } from "./htf-features";
 import type { EntryArm } from "./funnel";
 
 const r2 = (v: number | null | undefined) => (v == null ? "n/a" : v.toFixed(3));
@@ -181,11 +182,13 @@ const csvCell = (v: unknown) => {
 };
 
 export function funnelTradesCsv(trades: readonly FunnelTrade[]): string {
+  // 23j: the HTF assessment columns follow, on runs that computed them
+  const withHtf = trades.some((t) => t.htf);
   const cols = ["population", "arm", "symbol", "trigger_date", "fill_date", "exit_date", "direction", "type", "rank", "rr", "rr_level", "open_air", "countertrend", "event_half", "event_tiers", "earnings_session", "earnings_soon", "earnings_unknown",
-    "entry", "fill", "stop", "exit", "risk", "r_net", "exit_reason", "holding", "adds", "add_cap_reached", "size_combined", "base_risk", "shares", "shares_at_exit", "dollar_net", "layer_market", "layer_sector", "control_r_net", ...PATH_CSV_COLS, ...UNIVERSE_CSV_COLS];
+    "entry", "fill", "stop", "exit", "risk", "r_net", "exit_reason", "holding", "adds", "add_cap_reached", "size_combined", "base_risk", "shares", "shares_at_exit", "dollar_net", "layer_market", "layer_sector", "control_r_net", ...PATH_CSV_COLS, ...UNIVERSE_CSV_COLS, ...(withHtf ? HTF_COLS : [])];
   const rows = trades.map((t) =>
     [t.population, t.arm, t.symbol, t.scanId, t.fillDate, t.exitDate, t.dir === 1 ? "long" : "short", t.type, t.rank, t.rr, t.rrLevel, t.openAir, t.countertrend, t.eventHalf, t.eventTiers.join(" "), t.earningsSession, t.earningsSoon, t.earningsUnknown,
-      t.entry, t.fill, t.stop, t.exit, t.risk, t.netR, t.reason, t.holding, t.adds, t.addCapReached, t.sizeCombined, t.baseRisk, t.shares, t.sharesAtExit, t.dollarNet, t.layerMarket, t.layerSector, t.controlNetR, ...pathCsvCells(t.path), ...universeCsvCells(t)]
+      t.entry, t.fill, t.stop, t.exit, t.risk, t.netR, t.reason, t.holding, t.adds, t.addCapReached, t.sizeCombined, t.baseRisk, t.shares, t.sharesAtExit, t.dollarNet, t.layerMarket, t.layerSector, t.controlNetR, ...pathCsvCells(t.path), ...universeCsvCells(t), ...(withHtf ? HTF_COLS.map((c) => t.htf?.[c] ?? null) : [])]
       .map(csvCell)
       .join(","),
   );

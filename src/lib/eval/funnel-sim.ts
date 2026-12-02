@@ -77,7 +77,9 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | `e2_${"primary" | "E2a" | "E2b" | "E2c"}_${"p3k4" | "move"}`
   | "e4_p3k3_all"
   | "e5_exitB" | "e5_E5a" | "e5_E5b" | "e5_E5c"
-  | "e6_exitB" | "e6_E6" | "e6_E6R";
+  | "e6_exitB" | "e6_E6" | "e6_E6R"
+  | "e10_off" | "e10_v1" | "e10_be1atr" | "e10_beany"
+  | "e3_base";
 
 export interface SymbolInput {
   symbol: string;
@@ -213,12 +215,14 @@ export interface FunnelTrade extends Trade {
   wykShakeout?: boolean | null;
   wykSectorMoving?: boolean | null;
   wykRangeSessions?: number | null;
+  /** 23j HTF assessment features (log only): column → value, see htf-features.ts HTF_COLS. */
+  htf?: Record<string, number | string | boolean | null>;
   /** 23h: Σ shares × fill over every leg (the position's dollar cost at its peak). */
   peakCost?: number;
   /** 23h E5 descriptive (hindsight): best excursion from the fill in the 10 sessions after the exit, any exit reason. */
   postExitMfeR10?: number | null;
   /** 23g E4 (measurement only): room to resistance in R at D under each estimator ("open_air": no level). */
-  e4Room?: Record<"swing" | "high60" | "usual" | "high252", number | "open_air" | null>;
+  e4Room?: Record<"swing" | "high60" | "usual" | "high252" | "fvg", number | "open_air" | null>;
   /** 23c E1: this trade is the one re-entry of the setup with this key (pairKey of its first trade). */
   reentryOf?: string;
   /** 22x descriptive: the RSP/SPY breadth flag at the trigger (null: RSP or SPY data missing). */
@@ -324,7 +328,7 @@ export interface FunnelCounts {
  * P3-0k reuses it with its own membership and size (`opts`).
  */
 /** 23h E5 exit options a variant may set on a trade and its controls. */
-type E5Keys = "maxAdds" | "holdThroughEvents" | "structuralBe";
+type E5Keys = "maxAdds" | "holdThroughEvents" | "structuralBe" | "eventRule";
 
 /** 23c: the exits after which a setup may be re-entered once. */
 export const REENTRY_EXITS: ReadonlySet<ExitReason> = new Set<ExitReason>(["be_stop", "stop", "stop_gap"]);
@@ -397,7 +401,7 @@ export function simulateFunnelSymbol(
     }
     const layers = pyramidLayers(pyramid, s.date, s.dir);
     const stock = stockFactor(s.htf, s.maState, s.dir);
-    const size = opts.size ? opts.size(c) : funnelSize(stock, layers.sizeMult, c.eventHalf);
+    const size = opts.size ? opts.size(c) : funnelSize(stock, layers.sizeMult);
     const baseRisk = BASE_RISK_DOLLARS * size;
     if (initialShares(baseRisk, e.risk) < 1) {
       counts.sizeSkip++;
@@ -425,7 +429,7 @@ export function simulateFunnelSymbol(
       eventTiers: x.eventTiers ?? [], earningsSession: earnSession, earningsSoon: soonIdx >= 0 && soonIdx - f < 10, earningsUnknown: !earnings,
       variant: "calendar", swing: {}, layerMarket: layers.market, layerSector: layers.sector, layerIndustry: layers.industry,
       sizeMult: layers.sizeMult, sizeMultIndustry: layers.sizeMultIndustry, sizeMultOpens: layers.sizeMultOpens, sizeMultTrend: layers.sizeMultTrend,
-      stockFactor: stock, sizeCombined: size, floorHit: stock * layers.sizeMult * (c.eventHalf ? 0.5 : 1) < 0.25, absFullFixedHalf: false,
+      stockFactor: stock, sizeCombined: size, floorHit: stock * layers.sizeMult < 0.25, absFullFixedHalf: false,
       finvizBase: c.gates.gateFinviz, finvizScreens: [], baseRisk, shares: x.shares, sharesAtExit: x.sharesAtExit, peakCost: x.peakCost, dollarGross: x.dollarGross, dollarNet: x.dollarNet,
       alignment: null, weekUsed: null, monthUsed: null, roomW: null, symbol, scanId: s.date, scanStart: new Date(`${s.date}T21:00:00Z`),
       fillDate, exitDate: dates[x.exitIndex] ?? "", dir: s.dir, type: s.type, firedRules: s.firedRules, entry: s.entry, fill: e.fill, stop: s.stop,

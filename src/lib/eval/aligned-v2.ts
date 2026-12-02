@@ -100,8 +100,9 @@ export function p3k3Halvings(x: P3k3SizeInputs): number {
   return (x.monthlyR20Green ? 0 : 1) + (x.sector === "aligned" ? 0 : 1) + (x.market === "aligned" ? 0 : 1) + (x.industry == null || x.industry === "aligned" ? 0 : 1);
 }
 
-export function p3k3Size(x: P3k3SizeInputs, eventHalf: boolean): number {
-  return Math.max(MIN_SIZE, 0.5 ** p3k3Halvings(x) * (eventHalf ? 0.5 : 1));
+/** The p3k3 v2 layer size. 23p (Chris, 2026-12-01): no out-of-hours event half size; `event_half` stays a descriptive flag. */
+export function p3k3Size(x: P3k3SizeInputs): number {
+  return Math.max(MIN_SIZE, 0.5 ** p3k3Halvings(x));
 }
 
 // ── Room to 3R, early in the leg (Chris, 2026-11-25; docs/p3-0k3-room-early) ───────────

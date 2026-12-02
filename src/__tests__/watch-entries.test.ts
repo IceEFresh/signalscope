@@ -166,8 +166,7 @@ describe("conviction", () => {
     expect(sectorRsPoint(null, 0.01, 1)).toBeNull();
   });
   it("tier boundaries 1/2 and 3/4; × 0.5 for an event, floor 0.25", () => {
-    expect([0, 1, 2, 3, 4, 5].map((s) => convictionSize(s, false))).toEqual([0.25, 0.25, 0.5, 0.5, 1, 1]);
-    expect([1, 2, 4].map((s) => convictionSize(s, true))).toEqual([0.25, 0.25, 0.5]);
+    expect([0, 1, 2, 3, 4, 5].map((s) => convictionSize(s))).toEqual([0.25, 0.25, 0.5, 0.5, 1, 1]); // 23p: no event half size
   });
 });
 
@@ -231,9 +230,8 @@ describe("watch sim options", () => {
     expect(opts.member(cand(25, "mech1", { earnings5: true }))).toBe(false);
     expect(opts.member(cand(25, "mech1", { dir: -1 } as Partial<P3k4Candidate>))).toBe(false);
   });
-  it("size 0.25 regardless of layers or conviction (event halving floors at 0.25)", () => {
-    expect(opts.size(cand(25, "mech1", { sector: "aligned", market: "aligned", industry: "aligned" } as Partial<P3k4Candidate>))).toBe(0.25);
-    expect(opts.size(cand(25, "mech1", { eventHalf: true }))).toBe(0.25);
+  it("size 0.25 regardless of layers or conviction (23p: no event half size)", () => {
+    expect(opts.size()).toBe(0.25);
     expect(opts.tag(cand(25, "mech1", { sector: "aligned", market: "aligned", industry: "aligned" } as Partial<P3k4Candidate>))).toMatchObject({ watchSizeLayer: 1, watchSource: "insider", watchSession: 5 });
   });
   it("one entry per window plus one re-entry after a stop-out inside it", () => {

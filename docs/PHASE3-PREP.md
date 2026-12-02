@@ -1791,3 +1791,71 @@ Spec: docs/WORKFLOW.md 23i (Order Flow Masterclass module 3).
 - **Scoring:** per setup and paired against exit B, with the E1 report. `e1Lines` now takes a `SetupExploration` spec (title, item, tries, base, variants); with no spec, E1's output is byte-identical.
 - **Proof of no change:** the 2-year default trades CSV and the E1 report are byte-identical before and after.
 
+## 23p: no macro event rule (as built)
+
+Spec: docs/WORKFLOW.md 23p and docs/DECISIONS.md (Chris, 2026-12-01). It's a scope decision, not a tested result, and has experiment-log row 29.
+- **Exit B's event rule** (`ExitExtras.eventRule`) defaults to `off`: no calendar-based stop change before macro events. Chris, 16:31: "we've established that the trailing stop leading up to economic data is hurting us. This was intended to protect profits but i don't think we need it." Profit protection moves to 23q's market and sector signal rule. The earlier versions stay available as rules:
+  - `v1` keeps the P3-0j tiers (bar stop at ≥ 2R, breakeven at ≥ 1 ATR14). Forward tests F1 and F2 use it on their trades and controls (`fwdSimOptions`), because they're pre-registered.
+  - `be1atr`: breakeven (the fill, or the size-weighted cost after adds) when open profit is at least ATR14 at the close before the event; no bar stop. This was Chris's ~13:50 choice.
+  - `beany`: breakeven on any profit (the 10:14 version, as first built in #155).
+  - Both breakeven rules are live from the next bar and never loosen.
+- **No event half size:** the ×0.5 is gone from `p3k3Size`, `p3kSize`, `funnelSize`, `convictionSize`, the watch size and `wykSize`, so live and research sizes are the layers only. `event_half` stays a descriptive flag (live key and trades CSV).
+- **Unchanged:** the earnings rule (bar stop at the closes of E−3 and E−2, sold at the close of E−1). The frozen 5-year results stay as they are.
+- **`--explore e10`:** three tries, logged before the run. It runs `p3k3_all` under `off`, v1, be1atr and beany (controls on the same rule) and reports:
+  - the paired mean of `off` minus each, by half and for the newest 30%;
+  - total R and R per month;
+  - the exit-reason mix;
+  - how many trades be1atr and beany moved to breakeven and then stopped there;
+  - the trend-change study: SPY's 22u weekly state flipping within 5 and 20 sessions after FOMC / CPI / NFP / PPI sessions vs other sessions, and, for every trade v1 event-stopped, whether the stock's HTF state left the trade's direction or its move ended (and on an mX / pmX break) within 10 sessions, plus its best excursion in R.
+- **Effect on the 2-year default run:** 1,075 → 1,045 trades (all populations; the breakeven-on-any-profit build gave 1,112, the ≥ 1 ATR build 1,061).
+- **Pine:** `docs/pine/stp-strategy.pine` had no macro event rule and no event half size, so it now matches exit B on both; only its `SYNC:` line and notes change.
+
+## 23j: HTF assessment features (as built, log only)
+
+Spec: docs/WORKFLOW.md 23j (Chris, 2026-12-01). Timeframes are the course's shifted up one level: 1 D (entry), 1 W (trend), 1 M (order flow).
+- **Bars (`htf-features.ts`):** `buildTf` builds weekly and monthly bars from the daily bars: open = first, high / low = extremes, close = last, volume = sum. Weeks are calendar weeks, and a month that starts midweek starts a new week.
+  - At daily bar D, the daily series uses bars ≤ D.
+  - Weekly and monthly use only the periods that ended before D's period (`completedAt`), plus the current period's open for the calendar opens state.
+  - A test changes every bar after D and checks that no column moves.
+- **Per series and timeframe:**
+  - the 10 / 20 / 50 / 200 SMA stack, close vs each SMA, and each SMA's slope;
+  - the calendar opens state: D's close vs the week and month opens (daily), month and quarter (weekly), quarter and year (monthly);
+  - the rolling opens state: 5 / 20, 4 / 13 or 3 / 12 bars;
+  - bars since each STP trigger on that timeframe: inside on below-average volume, BUTN / BRUTN (v2058, with the timeframe's rolling windows), mech1 / mech2 up and down;
+  - an inside-bar breakout;
+  - the nearest confirmed k = 2 swing resistance and support, in that timeframe's ATR;
+  - the Wyckoff box (accumulation / distribution / chop / none);
+  - exhaustion and saturation up / down;
+  - a price new high over a year of bars.
+- **Stock only:**
+  - the RS line vs SPY and vs the sector ETF at a new high;
+  - fair value gaps, daily and weekly: the nearest active bullish gap below the close and bearish gap above it (distance, height, age, times tested), and `fvg_hold_bull` / `fvg_hold_bear`. Gaps follow the spec: ≥ 0.25 ATR, invalidated by a close beyond the far side, a low inside counts as a test, dropped after 60 bars;
+  - `rs26_pct`: the 26-week (130-session) return's percentile across every research-universe symbol read on that date;
+  - `sec_rank_1w` / `_1m` / `_1q`: the sector ETF's rank of 11 over 5, 21 and 63 sessions.
+- **Series:** the stock (`d_` / `w_` / `m_`), the sector ETF (`sec_`), the industry ETF (`ind_`), and SPY / QQQ / DIA / IWM (`mkt_spy_` and the like). Context series are cached by date (`htf-tagger.ts`).
+- **Output:** the columns (`HTF_COLS`) are appended to the trades CSV of a default run. `simulate-aligned --years 5 --htf-csv` writes only that CSV, with no report and no log rows.
+- **Data:** IWM is added to the ETF fetch. `simulate-stp --etfs-only` fetches the ETF cache and stops.
+- **E4 estimator (e):** the near side of the nearest active opposing fair value gap above the entry, from the daily bars ≤ D and the completed weekly bars (`fvgNearSides`). It's logged with E4's other rows.
+- **NAS (`run-after.sh`):** the ETF fetch with IWM, then the `--htf-csv` run.
+- No population, gate or score uses these columns. The 2-year default trades are unchanged; only columns are added.
+
+## 23k: exploration E3, trend and context decomposition (as built)
+
+Spec: docs/WORKFLOW.md 23k (Chris, 2026-12-01).
+- **Run:** `simulate-aligned --years 5 --explore e3`. It first appends 11 `pending` rows. The base is every BUTN long from the P3-0k3 trigger set with `earnings5` not true (F1's rule), past the 23e base gate, at size 1.0, stop entry, exit B. The trades are tagged with the 23j columns plus the extras below.
+- **Outputs:** `explore-e3-<date>.md`, `-splits.csv` and `-trades.csv`. The report uses the headline trades (ATR14 at D ≥ $1.50).
+- **Tests (base plus one condition):**
+  - E3-1: `d_opens_cal` up.
+  - E3-2: `d_opens_roll` up.
+  - E3-3: daily 20 SMA > 50 SMA.
+  - E3-4: SPY, QQQ and DIA with `d_c_vs_sma50` = 1, and SPY's `d_c_vs_sma200` = 1.
+  - E3-5: `sec_rank_*` ≤ 3 on ≥ 2 of 3 lookbacks.
+  - E3-6: `rs26_pct` ≥ 80.
+  - E3-7: the RS line vs SPY made a strict 252-session high in the last 20 sessions, before price did (or price made none).
+  - E3-8: the weekly 10 SMA above the 20, both rising, on completed weeks.
+  - E3-9: a weekly BUTN (v2058, 4 / 13 rolling), an inside-week breakout or a weekly mech1 / mech2 long in the last 2 completed weeks.
+  - E3-10: `sec_d_opens_cal` up, and E3-8 on the sector ETF's weeks.
+  - E3-11: `d_fvg_hold_bull` or `w_fvg_hold_bull`.
+- **Scoring:** each test reports its trades, share of the base, net and control expectancy, the difference from the bare base and from its control, and the promotion bar (11 tries).
+- **Splits (descriptive):** every 23j column on the base. Numeric columns with more than 6 distinct values go by quintile; the rest by value, plus n/a.
+

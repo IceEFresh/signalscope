@@ -42,10 +42,13 @@ export type Stop05Candidate<C extends Candidate = Candidate> = C & { trailRisk: 
  * original (narrower) risk from the entry (PHASE3-PREREG clarification, 2026-11-30).
  */
 export function fwdSimOptions(p: FwdPopulation) {
+  // F1 / F2 are pre-registered: they keep the frozen b835d8b event rule (v1) on the trades and their
+  // controls, whatever exit B's default becomes (23p)
   return {
     member: fwdMember[p],
     size: () => 1,
-    ...(p === "fwd_stop05" ? { exit: (c: Candidate) => ({ trailRisk: (c as Stop05Candidate).trailRisk }) } : {}),
+    exit: (c: Candidate) => ({ eventRule: "v1" as const, ...(p === "fwd_stop05" ? { trailRisk: (c as Stop05Candidate).trailRisk } : {}) }),
+    controlExit: { eventRule: "v1" as const },
   };
 }
 

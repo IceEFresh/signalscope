@@ -117,7 +117,7 @@ export const p3kMember: Record<P3kPopulation, (c: P3kCandidate) => boolean> = {
   p3k_mas: (c) => base(c) && c.p3k.masAligned && c.p3k.optimal,
 };
 
-export const p3kCandidateSize = (c: P3kCandidate) => p3kSize([c.industry, c.sector, c.market], c.eventHalf);
+export const p3kCandidateSize = (c: P3kCandidate) => p3kSize([c.industry, c.sector, c.market]);
 
 /** Population × arm runs: the primary p3k on both arms, every other population on the stop entry. */
 export const P3K_RUNS: ReadonlyArray<[P3kPopulation, EntryArm]> = [
