@@ -1791,21 +1791,22 @@ Spec: docs/WORKFLOW.md 23i (Order Flow Masterclass module 3).
 - **Scoring:** per setup and paired against exit B, with the E1 report. `e1Lines` now takes a `SetupExploration` spec (title, item, tries, base, variants); with no spec, E1's output is byte-identical.
 - **Proof of no change:** the 2-year default trades CSV and the E1 report are byte-identical before and after.
 
-## 23p: event rule v2 (as built)
+## 23p: no macro event rule (as built)
 
-Spec: docs/WORKFLOW.md 23p (Chris, 2026-12-01). It's a scope decision, not a tested result, and has experiment-log row 29.
-- **Exit B's event rule** (`ExitExtras.eventRule`, default `v2`): at the close before every macro event (in-hours or out-of-hours), open profit (close − fill) of at least ATR14 at that bar moves the stop to breakeven (the fill, or the size-weighted cost after adds). Below 1 ATR the stop is unchanged, and it never loosens. There's no bar stop at ≥ 2R. After the event, exit B's own rules manage the trade. Chris, 2026-12-01 (answering #155's question): "move to breakeven only when profit is at least 1 ATR".
-  - `v2any` moves to breakeven on any profit: the first version as built, kept as E10's third try.
+Spec: docs/WORKFLOW.md 23p and docs/DECISIONS.md (Chris, 2026-12-01). It's a scope decision, not a tested result, and has experiment-log row 29.
+- **Exit B's event rule** (`ExitExtras.eventRule`) defaults to `off`: no calendar-based stop change before macro events. Chris, 16:31: "we've established that the trailing stop leading up to economic data is hurting us. This was intended to protect profits but i don't think we need it." Profit protection moves to 23q's market and sector signal rule. The earlier versions stay available as rules:
   - `v1` keeps the P3-0j tiers (bar stop at ≥ 2R, breakeven at ≥ 1 ATR14). Forward tests F1 and F2 use it on their trades and controls (`fwdSimOptions`), because they're pre-registered.
-  - `off` turns the rule off (E10's comparison).
+  - `be1atr`: breakeven (the fill, or the size-weighted cost after adds) when open profit is at least ATR14 at the close before the event; no bar stop. This was Chris's ~13:50 choice.
+  - `beany`: breakeven on any profit (the 10:14 version, as first built in #155).
+  - Both breakeven rules are live from the next bar and never loosen.
 - **No event half size:** the ×0.5 is gone from `p3k3Size`, `p3kSize`, `funnelSize`, `convictionSize`, the watch size and `wykSize`, so live and research sizes are the layers only. `event_half` stays a descriptive flag (live key and trades CSV).
 - **Unchanged:** the earnings rule (bar stop at the closes of E−3 and E−2, sold at the close of E−1). The frozen 5-year results stay as they are.
-- **`--explore e10`:** three tries, logged before the run. It runs `p3k3_all` under v2, v1, off and v2any (controls on the same rule) and reports:
-  - the paired mean of v2 vs each, by half and for the newest 30%;
+- **`--explore e10`:** three tries, logged before the run. It runs `p3k3_all` under `off`, v1, be1atr and beany (controls on the same rule) and reports:
+  - the paired mean of `off` minus each, by half and for the newest 30%;
   - total R and R per month;
   - the exit-reason mix;
-  - how many trades v2 and v2any moved to breakeven and then stopped there;
+  - how many trades be1atr and beany moved to breakeven and then stopped there;
   - the trend-change study: SPY's 22u weekly state flipping within 5 and 20 sessions after FOMC / CPI / NFP / PPI sessions vs other sessions, and, for every trade v1 event-stopped, whether the stock's HTF state left the trade's direction or its move ended (and on an mX / pmX break) within 10 sessions, plus its best excursion in R.
-- **Effect on the 2-year default run:** 1,075 → 1,061 trades (all populations). The first version (breakeven on any profit) gave 1,112: its shorter holds freed more overlapping triggers.
-- **Pine:** `docs/pine/stp-strategy.pine` doesn't model macro events, so only its `SYNC:` line changes; it already had no event half size.
+- **Effect on the 2-year default run:** 1,075 → 1,045 trades (all populations; the breakeven-on-any-profit build gave 1,112, the ≥ 1 ATR build 1,061).
+- **Pine:** `docs/pine/stp-strategy.pine` had no macro event rule and no event half size, so it now matches exit B on both; only its `SYNC:` line and notes change.
 
