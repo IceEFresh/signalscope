@@ -5,13 +5,13 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 ## 2026-12-01
 
 ### Exits and events
-- **No macro event rule (23p).**
-  - 16:31: "we've established that the trailing stop leading up to economic data is hurting us. This was intended to protect profits but i don't think we need it."
+- **Event rule (23p): breakeven at ≥ 1 ATR before macro events, no bar stop.**
+  - 17:54 (final): "keep the b/e at 1 atr before macro events."
+  - 16:31: "we've established that the trailing stop leading up to economic data is hurting us. This was intended to protect profits but i don't think we need it." This dropped the ≥ 2R bar stop. The 17:54 message keeps the 1 ATR breakeven.
   - Earlier steps that day:
     - 10:14: drop the ≥ 2R bar stop and move to breakeven on any profit ("Let's not mess with a profitable trade before these events... We should be more aggressive moving to break even before these events").
     - About 13:50: breakeven only at ≥ 1 ATR, chosen after the smoke run.
-  - The 16:31 message drops calendar-based protection altogether.
-  - E10 measures the earlier versions against `off`.
+  - E10 measures the final rule against v1, `off` and breakeven on any profit.
   - Forward tests F1 and F2 keep the frozen v1 rule.
 - **No out-of-hours event half size.** "drop the half size for out of hours event unless it has been a proven risk mitigation strategy." In the frozen 5-year run, halved and full-size trades had the same tails in R.
 - **Earnings exits stay.** "the earnings exits I think are still wise. those gaps can be a killer. we can always get in again after". The rule: bar stop at the closes of E−3 and E−2, sold at the close of E−1. pmX / mX still trail after 3R.
