@@ -81,16 +81,16 @@ describe("named screen gate", () => {
 describe("size", () => {
   const all = { monthlyR20Green: true, sector: "aligned" as const, market: "aligned" as const, industry: "aligned" as const };
   it("monthly or rolling-20 not green halves once; industry halves only with data", () => {
-    expect(p3k3Size(all, false)).toBe(1);
-    expect(p3k3Size({ ...all, monthlyR20Green: false }, false)).toBe(0.5);
-    expect(p3k3Size({ ...all, industry: null }, false)).toBe(1); // no industry data: neutral
-    expect(p3k3Size({ ...all, industry: "mixed" }, false)).toBe(0.5);
-    expect(p3k3Size({ ...all, sector: null }, false)).toBe(0.5); // sector / market missing still halves (P3-0k definition)
+    expect(p3k3Size(all)).toBe(1);
+    expect(p3k3Size({ ...all, monthlyR20Green: false })).toBe(0.5);
+    expect(p3k3Size({ ...all, industry: null })).toBe(1); // no industry data: neutral
+    expect(p3k3Size({ ...all, industry: "mixed" })).toBe(0.5);
+    expect(p3k3Size({ ...all, sector: null })).toBe(0.5); // sector / market missing still halves (P3-0k definition)
   });
   it("4 halvings plus the event floor at 0.25", () => {
     const worst = { monthlyR20Green: false, sector: "against" as const, market: "mixed" as const, industry: "against" as const };
     expect(p3k3Halvings(worst)).toBe(4);
-    expect(p3k3Size(worst, true)).toBe(0.25);
+    expect(p3k3Size(worst)).toBe(0.25); // 23p: no event half size; the 0.25 floor
   });
   it("monthly + rolling-20 green needs both", () => {
     const rows = Array.from({ length: 30 }, (_, k): [number, number, number, number] => [100, 102, 98, k === 29 ? 101 : 100]);
@@ -280,7 +280,7 @@ describe("rolling triggers: the monthly + rolling-20 size input (#88, Chris chos
     for (const b of [green, red]) expect(computeStpRolling(b)).toMatchObject({ trigger: 1, triggerType: "inside" });
     expect(monthlyAndRolling20Green(green, 57, 1)).toBe(true);
     expect(monthlyAndRolling20Green(red, 57, 1)).toBe(false); // one halving, from the monthly open alone
-    const sz = (b: DailyBar[]) => p3k3Size({ monthlyR20Green: monthlyAndRolling20Green(b, 57, 1), sector: "aligned", market: "aligned", industry: null }, false);
+    const sz = (b: DailyBar[]) => p3k3Size({ monthlyR20Green: monthlyAndRolling20Green(b, 57, 1), sector: "aligned", market: "aligned", industry: null });
     expect([sz(green), sz(red)]).toEqual([1, 0.5]);
     // the rolling-20 open can't be the one that fails: moving it above the close stops the trigger itself
     const b = series();

@@ -241,9 +241,10 @@ export function convictionAt(args: {
 }
 
 /** 0–1 → 0.25, 2–3 → 0.5, 4–5 → 1.0 of the base; × 0.5 for an out-of-hours event; floor 0.25. */
-export function convictionSize(score: number, eventHalf: boolean): number {
+/** 23p (Chris, 2026-12-01): no out-of-hours event half size; `event_half` stays a descriptive flag. */
+export function convictionSize(score: number): number {
   const tier = score <= 1 ? 0.25 : score <= 3 ? 0.5 : 1;
-  return Math.max(0.25, tier * (eventHalf ? 0.5 : 1));
+  return Math.max(0.25, tier);
 }
 
 // ── VCP and extension (descriptive) ──────────────────────────────────────────────

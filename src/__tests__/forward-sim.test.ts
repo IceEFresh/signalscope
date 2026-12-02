@@ -49,8 +49,10 @@ describe("22z populations", () => {
     expect(l.setup).toMatchObject({ entry: 100, stop: 98 });
     expect(s.setup).toMatchObject({ entry: 100, stop: 102 });
     expect([l.trailRisk, s.trailRisk]).toEqual([1, 1]); // exit B's original risk (100 − 99), for the 3R trail trigger
-    expect(fwdSimOptions("fwd_stop05").exit!(l)).toEqual({ trailRisk: 1 });
-    expect("exit" in fwdSimOptions("fwd_all")).toBe(false);
+    expect(fwdSimOptions("fwd_stop05").exit!(l)).toEqual({ eventRule: "v1", trailRisk: 1 });
+    // 23p: F1 / F2 keep the frozen v1 event rule on trades and controls
+    expect(fwdSimOptions("fwd_all").exit!(l)).toEqual({ eventRule: "v1" });
+    expect(fwdSimOptions("fwd_butn_long").controlExit).toEqual({ eventRule: "v1" });
     expect(stop05Candidates([cand("butn", 1, false, 3)], [null, null, null, null])).toEqual([]);
   });
 });

@@ -13,7 +13,7 @@
 //     -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
 //     -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT=$(git rev-parse --short HEAD) \
 //     harvester npx tsx scripts/simulate-stp.ts --dataset backfill
-// Options: --exit A|B|C (default all three), --years 2, --from / --to (23b vault: fetch the ETFs into scripts/output/vault only), --dry-run (summary only), --warmup-days N (default 300), --refresh (refetch the cached ETFs). Exit B (STP
+// Options: --exit A|B|C (default all three), --years 2, --from / --to (23b vault: fetch the ETFs into scripts/output/vault only), --dry-run (summary only), --etfs-only (23j: fetch the ETF cache, incl. IWM, and stop), --warmup-days N (default 300), --refresh (refetch the cached ETFs). Exit B (STP
 // management, §1e/§1j) is primary and gets the verdicts; exit A (fixed 3R) is a reference and
 // exit C (the §1j "choppy" variant: adds every 1 × ATR, trail from 2R) is descriptive, neither
 // with verdicts.
@@ -99,7 +99,8 @@ async function main() {
   // §1g: ETF bars for the layers, cached once (same window as the P3-0g backfill)
   mkdirSync(ETF_DIR, { recursive: true });
   // 22x: RSP (equal-weight S&P 500) joins the fetch for the RSP/SPY breadth split; it isn't a layer
-  const etfList = [...new Set(["QQQ", "DIA", BREADTH_ETF, ...Object.values(SECTOR_ETFS), ...Object.values(INDUSTRY_ETFS)])].sort();
+  // 23j: IWM joins the market series (HTF assessment features)
+  const etfList = [...new Set(["QQQ", "DIA", "IWM", BREADTH_ETF, ...Object.values(SECTOR_ETFS), ...Object.values(INDUSTRY_ETFS)])].sort();
   const period2 = vw ? vw.period2 : Math.floor(now.getTime() / 1000);
   // P3-0k2: --warmup-days (default 300); --refresh refetches the cached ETFs (a failed fetch keeps the old file)
   const period1 = vw ? vw.period1 : Math.floor((now.getTime() - (years * 365 + warmupDaysArg(process.argv)) * DAY) / 1000);
@@ -125,6 +126,11 @@ async function main() {
     states.set(etf, etfStates(loadFrom(ETF_DIR, file)));
   }
   console.log(`[stp-sim] layer ETFs: ${states.size}/${etfList.length + 1} available (${fetched} fetched now)`);
+  // 23j: --etfs-only fetches / refreshes the ETF cache and stops (the NAS data step before simulate-aligned)
+  if (process.argv.includes("--etfs-only")) {
+    console.log(`[stp-sim] --etfs-only: ETFs cached in ${ETF_DIR}; no simulation, report or experiment row`);
+    return;
+  }
   if (vw) {
     console.log(`[stp-sim] VAULT ${vw.from}..${vw.to}: ETFs cached in ${ETF_DIR}; no simulation or report on vault data (PHASE3-PREREG "Research protocol")`);
     return;
