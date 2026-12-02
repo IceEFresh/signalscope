@@ -2,7 +2,7 @@
 # NAS run after run-next.sh: rebuilds the harvester image (so it has the code merged since run-next
 # started), then runs the 23f illiquid vs universe report (live DB read-only, Yahoo charts; log only) and
 # the 23g E4 room calibration, the 23h E5 adds / events exploration, the 23i E6 structural breakeven and the
-# 23p E10 event rule v2 measurement, then the 23j HTF assessment CSV (IWM fetched first) (5-year, on the 23e
+# 23p E10 macro event rule measurement, then the 23j HTF assessment CSV (IWM fetched first) (5-year, on the 23e
 # research universe run-next.sh built; each exploration logs its rows first; E4 includes 23j's estimator (e)).
 # If an older copy of this script is already waiting, stop it BEFORE git pull (bash reads a script as it runs):
 #   pkill -f run-after.sh
@@ -63,7 +63,7 @@ docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
 rc=$?
 if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E6"; else echo "[after] $(date -Is) FAIL  E6 (exit $rc)"; fi
 
-echo "[after] $(date -Is) START 23p E10 event rule v2 (5-year)"
+echo "[after] $(date -Is) START 23p E10 macro event rule (5-year)"
 docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
   -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
   -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT="$COMMIT" \
