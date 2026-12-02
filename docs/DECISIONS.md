@@ -1,0 +1,41 @@
+# Decisions
+
+Chris's decisions, newest first: the date, his words where given, and what changed. Every session reads this file (see WORKFLOW "Decisions live in the repo"). Earlier decisions (Phases 1 to 3, up to 2026-11-30) live in PLAN.md, PHASE3-PREREG.md and PHASE3-PREP.md.
+
+## 2026-12-01
+
+### Exits and events
+- **No macro event rule (23p).**
+  - 16:31: "we've established that the trailing stop leading up to economic data is hurting us. This was intended to protect profits but i don't think we need it."
+  - Earlier steps that day:
+    - 10:14: drop the ≥ 2R bar stop and move to breakeven on any profit ("Let's not mess with a profitable trade before these events... We should be more aggressive moving to break even before these events").
+    - About 13:50: breakeven only at ≥ 1 ATR, chosen after the smoke run.
+  - The 16:31 message drops calendar-based protection altogether.
+  - E10 measures the earlier versions against `off`.
+  - Forward tests F1 and F2 keep the frozen v1 rule.
+- **No out-of-hours event half size.** "drop the half size for out of hours event unless it has been a proven risk mitigation strategy." In the frozen 5-year run, halved and full-size trades had the same tails in R.
+- **Earnings exits stay.** "the earnings exits I think are still wise. those gaps can be a killer. we can always get in again after". The rule: bar stop at the closes of E−3 and E−2, sold at the close of E−1. pmX / mX still trail after 3R.
+- **Market and sector reversal protection, to test (23q, E11).** "if the market or sector hits a reversal signal - BRUTN, exhaustion candle, distribution, we should set a bar stop, esp if we're more than 1 atr from the pmX. Do this for trades between 1 ATR and 3R." Also: "protect 'small' profits if the market/sector are rolling over or pausing".
+- **Sympathetic earnings, to test (23r, E12).** "we may also want to consider this for 'sympathetic' earnings, like AMD & NVDA or energy stocks".
+- **Goal.** "our goal here should be 33% win rate, with as many >3R trades as possible. managing our break even and small profit positions will be important to our overall p/l here." For reference, the frozen 5-year `p3k3_all` run had a 21.1% win rate, an average win of 2.47R and an average loss of −0.87R. 5.1% of trades ended at ≥ 3R and contributed +15,752R, against a total of −8,843R.
+- **E5a adds** are 50% of the current position, as exit B does, with the cap raised to 5. **E5b:** a held trade (≥ 3 adds, stop at or beyond cost) skips only the earnings rules. On E5b, Chris had first told the builder to keep the FOMC bar stop and add a 2-day bar stop before 08:30 releases, then "I see it differently now".
+
+### Universe and context
+- **Research base screen (23e):** "just 1m shares, over $5, $1.5 ATR, possibly $1 atr if it helps. drop the 'universe' for now." Built as ATR ≥ $1, with the headline at ATR ≥ $1.50.
+- **IWM:** "good to monitor for rotation from large cap to smaller names". This adds IWM to the 23j market series and an IWM / SPY `small_state` to 23o.
+- **Equal-weight twins:** "watch the ETFs as well as the equal weighted... kind of like spy/rsp". The twins are RSP, QQEW, RSPT, RSPF, RSPH, RSPN, RSPS, RSPU, RSPM, RSPD, RSPR, RSPC and RSPG.
+- **ETFs are flow gauges.** "Keep as many etfs as possible and only drop them if there are no stocks in that group/sector that meet our criteria."
+
+### Process
+- **The builder uses the code graph** (#159, #160). `graphify update .` runs at the start of each item; it's a local tool, not a repo dependency.
+- **Models:** "Try to use the cheapest model possible for a given task but check that the results are suitable. if not use a better model until the results meet our requirements." See WORKFLOW "Models and sessions".
+- **Sessions:** "get the builder to make sure everything is captured and backed up and then restart the session after every PR". Implemented as one fresh builder session per item.
+- **Single source:** "Store info in graphify and insure that is the source all models are using. Update the graph after every PR or decision". Decisions go in this file, which the graph indexes. Each session rebuilds the graph from `main`, and the daily Project backup refreshes the published copy.
+- **NAS:** one batch run (`run-next.sh`, then `run-after.sh`) after the queue's code merges.
+- **Pine:** `docs/pine/stp-strategy.pine` stays in sync with the default rules (WORKFLOW "Pine strategy sync").
+
+## Model log
+
+| Date | Item / PR | Model | Outcome |
+|---|---|---|---|
+| 2026-12-01 | 23f–23i (#146–#151), 23p (#155), 23j–23l (#156–#158) | builder session, model not recorded | #149 needed two rounds: the second, because it built a decision not in the reviewer thread. #155 went back on spec. 23j–23l were started without waiting for review. |

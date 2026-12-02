@@ -215,13 +215,13 @@ async function main() {
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E3_TESTS.map((x, k) => e3ExperimentRow(x, { number: n0 + k, date: e3.date, commit: e3.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e3] logged experiment rows ${n0}-${n0 + E3_TESTS.length - 1} in ${LOG_PATH}`);
   }
-  // 23p: the three E10 tries (v2 vs v1, vs no rule, vs breakeven on any profit) are logged before the run
+  // 23p: the three E10 tries (no rule vs v1, vs breakeven at ≥ 1 ATR, vs breakeven on any profit) are logged before the run
   const e10 = explore === "e10" ? { trades: [] as FunnelTrade[], follows: [] as EventStopFollow[], flips: newFlipTable(), date: now.toISOString().slice(0, 10), commit: commitId() } : null;
   if (e10) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
     const reportPath = `scripts/output/explore-e10-${e10.date}.md`;
-    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + (["v1", "off", "v2any"] as const).map((r, k) => e10ExperimentRow(r, { number: n0 + k, date: e10.date, commit: e10.commit, reportPath })).join("\n") + "\n");
+    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + (["v1", "be1atr", "beany"] as const).map((r, k) => e10ExperimentRow(r, { number: n0 + k, date: e10.date, commit: e10.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e10] logged experiment rows ${n0}-${n0 + 2} in ${LOG_PATH}`);
   }
   // 23i: the two E6 variants are logged before the run
@@ -434,7 +434,7 @@ async function main() {
       continue;
     }
     if (e10) {
-      // 23p: p3k3_all under exit B with event rule v2, v1 and none; nothing else runs
+      // 23p: p3k3_all under exit B with no event rule, v1, breakeven at ≥ 1 ATR and on any profit; nothing else runs
       const c3 = p3k3Candidates(input, layers, ctx);
       const barDates = bars.map((b) => barDateOf(b) ?? "");
       const states = htfStateSeries(bars);
@@ -702,7 +702,7 @@ async function main() {
     const eventsOn = new Map<string, string[]>();
     for (const e of events) if (["FOMC", "CPI", "NFP", "PPI"].includes(e.event)) (eventsOn.get(e.date) ?? eventsOn.set(e.date, []).get(e.date)!).push(e.event);
     addSpyFlips(e10.flips, htfStateSeries(spy), spyDates, (d) => sessions.has(d), eventsOn);
-    const base = e10.trades.filter((t) => t.population === "e10_v2");
+    const base = e10.trades.filter((t) => t.population === "e10_off");
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(base.map((t) => t.scanId)) };
     const reportPath = `scripts/output/explore-e10-${e10.date}.md`;
     mkdirSync("scripts/output", { recursive: true });

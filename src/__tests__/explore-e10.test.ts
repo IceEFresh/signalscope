@@ -8,8 +8,8 @@ describe("23p E10 options and log rows", () => {
     expect(o.exit()).toEqual({ eventRule: "v1" });
     expect(o.controlExit).toEqual({ eventRule: "v1" });
     expect(E10_TRIES).toBe(3);
-    expect(e10ExperimentRow("v2any", { number: 1, date: "d", commit: "c", reportPath: "r" })).toContain("(c) breakeven on any profit");
-    expect(e10ExperimentRow("off", { number: 1, date: "d", commit: "c", reportPath: "r" }).split(" | ")).toHaveLength(14);
+    expect(e10ExperimentRow("beany", { number: 1, date: "d", commit: "c", reportPath: "r" })).toContain("(c) breakeven on any profit");
+    expect(e10ExperimentRow("v1", { number: 1, date: "d", commit: "c", reportPath: "r" }).split(" | ")).toHaveLength(14);
   });
 });
 
@@ -44,28 +44,30 @@ describe("23p trend-change study", () => {
 });
 
 describe("23p E10 report", () => {
-  it("pairs v2 with v1, off and v2any, counts breakeven moves and the ones stopped there", () => {
+  it("pairs off with v1, be1atr and beany, counts breakeven moves and the ones stopped there", () => {
     const tr = (population: string, scanId: string, netR: number, extra: Partial<FunnelTrade> = {}) =>
       ({ population, arm: "stop", symbol: "X", scanId, dir: 1, type: "inside", netR, controlNetR: 0, reason: "stop", eventTiers: [], path: { atrEntry: 2 }, ...extra }) as unknown as FunnelTrade;
     const lines = e10Lines(
       [
-        tr("e10_v2", "2025-01-02", -0.1, { reason: "event_stop", eventTiers: ["event_be"] }),
-        tr("e10_v2", "2025-06-02", 1, { eventTiers: ["event_be"] }),
+        tr("e10_off", "2025-01-02", -1),
+        tr("e10_off", "2025-06-02", 0.2),
         tr("e10_v1", "2025-01-02", 0.5),
         tr("e10_v1", "2025-06-02", 1),
-        tr("e10_off", "2025-01-02", -1),
-        tr("e10_v2any", "2025-06-02", 0.5, { reason: "event_stop", eventTiers: ["event_be"] }),
+        tr("e10_be1atr", "2025-01-02", -0.1, { reason: "event_stop", eventTiers: ["event_be"] }),
+        tr("e10_be1atr", "2025-06-02", 1, { eventTiers: ["event_be"] }),
+        tr("e10_beany", "2025-06-02", 0.5, { reason: "event_stop", eventTiers: ["event_be"] }),
       ],
       [{ htfLeft: true, moveEnded: false, mxEnd: false, runR: 3 }],
       { "no event": { n: 10, flipped5: 4, flipped20: 8 } },
       { date: "d", commit: "c", from: "2025-01-01", to: "2025-12-31", symbols: 1, cuts: { mid: "2025-03-01", heldFrom: null } },
     ).join("\n");
     expect(lines).toContain("| (a) the old P3-0j rule | 2 | 0.750 | 0.000 | 1.5 |");
-    expect(lines).toMatch(/\| \(a\) the old P3-0j rule .*\| -0\.300 \(2\) \| -0\.600 \| 0\.000 \|/);
-    expect(lines).toMatch(/\| \(b\) no event rule .*\| 0\.900 \(1\) \|/);
-    expect(lines).toMatch(/\| \(c\) breakeven on any profit .*\| 0\.500 \(1\) \|/);
+    expect(lines).toMatch(/\| no event rule \(the new exit B\) \| 2 \| -0\.400 .*\| – \| – \| – \| – \|/);
+    expect(lines).toMatch(/\| \(a\) the old P3-0j rule .*\| -1\.150 \(2\) \| -1\.500 \| -0\.800 \|/);
+    expect(lines).toMatch(/\| \(b\) breakeven at ≥ 1 ATR profit .*\| -0\.850 \(2\) \|/);
+    expect(lines).toMatch(/\| \(c\) breakeven on any profit .*\| -0\.300 \(1\) \|/);
+    expect(lines).toContain("**(b) Breakeven at ≥ 1 ATR at work:** 2 of 2 trades (100.0%) were moved to breakeven before an event; 1 of those (50.0%) were then stopped at breakeven");
     expect(lines).toContain("**(c) Breakeven on any profit at work:** 1 of 1 trades");
-    expect(lines).toContain("**Rule v2 (≥ 1 ATR) at work:** 2 of 2 trades (100.0%) were moved to breakeven before an event; 1 of those (50.0%) were then stopped at breakeven");
     expect(lines).toContain("| no event | 10 | 40.0% | 80.0% |");
     expect(lines).toContain("≥ 3R in 100.0%");
   });
