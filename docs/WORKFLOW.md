@@ -197,20 +197,22 @@ Chris is the decision-maker. Questions either session can't answer go to him.
      - The SPDR industry ETFs (XBI, XME, XOP…) are already modified equal-weight; they get the synthetic index as a twin too.
    - **Size rotation** (Chris, 2026-12-01: "monitor for rotation from large cap to smaller names"). IWM ÷ SPY as a ratio with the same 22x rule: `small_state` = `small_leading` / `mixed` / `large_leading`, plus the ratio's distance from its 20 SMA, on every trade. IWM is already in `MACRO_ETFS`, so no new fetch is needed. Descriptive only; testing it as a gate is its own logged try.
    - Tests on fixtures: the index arithmetic (a member missing a bar is excluded that day, not zero), the 5-member minimum, the map being the single source (no other ETF list in `src/`).
-23p. **No macro event rule** (Chris, 2026-12-01, superseding the earlier 23p wording). Build it before 23j.
+23p. **Event rule: breakeven at ≥ 1 ATR before macro events** (Chris, 2026-12-01, final). Build it before 23j.
    - **Decisions, in order.**
      - About 13:50, Chris picked the option "BE only at ≥ 1 ATR profit". The #155 smoke run had shown breakeven on any profit losing to both the old rule and no rule.
      - 16:31: "we've established that the trailing stop leading up to economic data is hurting us. This was intended to protect profits but i don't think we need it."
-     - Reading of the 16:31 message (reviewer): no calendar-based stop change before macro events at all. Exit B's default event rule is `off`, and profit protection moves to the market and sector signal rule in 23q.
-   - **E10** (`--explore e10`, tries 3, logged before the run): `p3k3_all` under `off`, paired by trade against:
+     - 17:54: "keep the b/e at 1 atr before macro events."
+     - **Final rule (exit B default).** At the close before every macro event (in-hours or out-of-hours), a trade with close − fill ≥ ATR14 at that bar moves its stop to breakeven (the fill, or the weighted cost after adds). Below that, the stop is unchanged. There is no bar stop at any profit level, and the stop never loosens. Other profit protection is tested separately in 23q.
+   - **E10** (`--explore e10`, tries 3, logged before the run): `p3k3_all` under the final rule, paired by trade against:
      - (a) v1, the P3-0j tiers;
-     - (b) breakeven at ≥ 1 ATR profit;
+     - (b) `off`, no event rule;
      - (c) breakeven on any profit.
      The trend-change study is unchanged.
    - **No event half size** (Chris, 2026-12-01: "drop the half size for out of hours event unless it has been a proven risk mitigation strategy"). In the frozen 5-year `p3k3_all` run, event-halved trades (25,528) and full-size ones (27,903) had the same tails in R: stop-gap exits 12.6% vs 12.2%, and losses of 1.5R or worse 1.54% vs 1.47%. The `event_half` column stays as a descriptive flag.
    - **Unchanged:** the earnings rule (bar stop at the closes of E−3 and E−2, sold at the close of E−1). Chris, 2026-12-01: "the earnings exits I think are still wise. those gaps can be a killer. we can always get in again after".
    - **Scope.** This becomes exit B's event rule for every research run and the live STP log. It is a scope decision with an experiment-log entry, like PR 1-0. Forward tests F1 and F2 keep the frozen v1 rule because they're pre-registered. The frozen 5-year results stay as they are.
    - Tests on fixtures:
+     - the default moves a trade at ≥ 1 ATR profit to breakeven, leaves one below 1 ATR unchanged, and never sets a bar stop;
      - `off` leaves the stop untouched before every event;
      - the E10 variants (a), (b) and (c) each behave as specified;
      - the earnings rule is unchanged;
