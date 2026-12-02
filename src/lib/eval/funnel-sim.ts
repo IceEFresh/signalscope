@@ -11,6 +11,7 @@
  * the earnings rule; size × 0.5 with an out-of-hours event within 5 sessions.
  */
 import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
+import type { SqueezeCols } from "./squeeze";
 import { barDateOf } from "@/lib/harvester/universe/backfill";
 import { pyramidLayers, type PyramidInputs } from "@/lib/harvester/universe/pyramid";
 import { swingEntry, type Pivot } from "@/lib/harvester/universe/swings";
@@ -80,7 +81,8 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "e6_exitB" | "e6_E6" | "e6_E6R"
   | "e10_v2" | "e10_v1" | "e10_off"
   | "e3_base"
-  | "e7_formation" | "e7_retest";
+  | "e7_formation" | "e7_retest"
+  | "e8_squeeze";
 
 export interface SymbolInput {
   symbol: string;
@@ -218,6 +220,9 @@ export interface FunnelTrade extends Trade {
   wykRangeSessions?: number | null;
   /** 23l E7: the gap a trade belongs to (symbol | formation bar), for formation vs retest. */
   e7Gap?: string;
+  /** 23m E8: the short-squeeze columns at D (squeeze.ts), and every E8 trigger type that fired on D. */
+  squeeze?: SqueezeCols;
+  e8Triggers?: string;
   /** 23j HTF assessment features (log only): column → value, see htf-features.ts HTF_COLS. */
   htf?: Record<string, number | string | boolean | null>;
   /** 23h: Σ shares × fill over every leg (the position's dollar cost at its peak). */
