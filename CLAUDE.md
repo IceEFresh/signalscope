@@ -1,6 +1,6 @@
 # CLAUDE.md: SignalScope fork (IceEFresh/signalscope)
 
-Read `docs/PLAN.md`, `docs/BOOK-IMPROVEMENTS.md` and `docs/WORKFLOW.md` before starting any work.
+Read `docs/PLAN.md`, `docs/BOOK-IMPROVEMENTS.md`, `docs/WORKFLOW.md` and `docs/DECISIONS.md` (Chris's decisions, newest first) before starting any work. Each session does one item, then stops (WORKFLOW "Models and sessions").
 
 ## Rules
 
