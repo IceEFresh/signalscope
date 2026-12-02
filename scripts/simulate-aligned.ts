@@ -206,14 +206,14 @@ async function main() {
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E3_TESTS.map((x, k) => e3ExperimentRow(x, { number: n0 + k, date: e3.date, commit: e3.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e3] logged experiment rows ${n0}-${n0 + E3_TESTS.length - 1} in ${LOG_PATH}`);
   }
-  // 23p: the two E10 tries (v2 vs v1, v2 vs no rule) are logged before the run
+  // 23p: the three E10 tries (v2 vs v1, vs no rule, vs breakeven on any profit) are logged before the run
   const e10 = explore === "e10" ? { trades: [] as FunnelTrade[], follows: [] as EventStopFollow[], flips: newFlipTable(), date: now.toISOString().slice(0, 10), commit: commitId() } : null;
   if (e10) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
     const reportPath = `scripts/output/explore-e10-${e10.date}.md`;
-    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + (["v1", "off"] as const).map((r, k) => e10ExperimentRow(r, { number: n0 + k, date: e10.date, commit: e10.commit, reportPath })).join("\n") + "\n");
-    console.log(`[explore e10] logged experiment rows ${n0}-${n0 + 1} in ${LOG_PATH}`);
+    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + (["v1", "off", "v2any"] as const).map((r, k) => e10ExperimentRow(r, { number: n0 + k, date: e10.date, commit: e10.commit, reportPath })).join("\n") + "\n");
+    console.log(`[explore e10] logged experiment rows ${n0}-${n0 + 2} in ${LOG_PATH}`);
   }
   // 23i: the two E6 variants are logged before the run
   const e6 = explore === "e6" ? { trades: [] as FunnelTrade[], date: now.toISOString().slice(0, 10), commit: commitId() } : null;
