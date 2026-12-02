@@ -197,24 +197,102 @@ Chris is the decision-maker. Questions either session can't answer go to him.
      - The SPDR industry ETFs (XBI, XME, XOP…) are already modified equal-weight; they get the synthetic index as a twin too.
    - **Size rotation** (Chris, 2026-12-01: "monitor for rotation from large cap to smaller names"). IWM ÷ SPY as a ratio with the same 22x rule: `small_state` = `small_leading` / `mixed` / `large_leading`, plus the ratio's distance from its 20 SMA, on every trade. IWM is already in `MACRO_ETFS`, so no new fetch is needed. Descriptive only; testing it as a gate is its own logged try.
    - Tests on fixtures: the index arithmetic (a member missing a bar is excluded that day, not zero), the 5-member minimum, the map being the single source (no other ETF list in `src/`).
-23p. **Event rule v2** (Chris, 2026-12-01: "Let's not mess with a profitable trade before these events. Our exit rules are sufficient... We should be more aggressive moving to break even before these events."). Build it before 23j.
-   - **New rule** (Chris, 2026-12-01, answering #155's question: "move to breakeven only when profit is at least 1 ATR"). At the close before every macro event (in-hours or out-of-hours), a trade whose open profit (close − fill) is at least ATR14 at that bar moves its stop to breakeven: the fill, or the weighted cost after adds. Below 1 ATR the stop is unchanged. The stop never loosens. There is no bar stop at ≥ 2R any more. This is v1's breakeven tier without the bar stop. After the event, the trade is managed by exit B's own rules as before.
-   - **No event half size** (Chris, 2026-12-01: "drop the half size for out of hours event unless it has been a proven risk mitigation strategy"). In the frozen 5-year `p3k3_all` run, event-halved trades (25,528) and full-size ones (27,903) had the same tails in R: stop-gap exits 12.6% vs 12.2%, losses of 1.5R or worse 1.54% vs 1.47%, and a 5th percentile of −1.15R for both. Their mean was −0.144R vs −0.185R. Halving cut dollars without cutting any gap risk per R, so the × 0.5 goes. The size is the p3k3 v2 layers only. The `event_half` column stays, as a descriptive flag.
+23p. **No macro event rule** (Chris, 2026-12-01, superseding the earlier 23p wording). Build it before 23j.
+   - **Decisions, in order.**
+     - About 13:50, Chris picked the option "BE only at ≥ 1 ATR profit". The #155 smoke run had shown breakeven on any profit losing to both the old rule and no rule.
+     - 16:31: "we've established that the trailing stop leading up to economic data is hurting us. This was intended to protect profits but i don't think we need it."
+     - Reading of the 16:31 message (reviewer): no calendar-based stop change before macro events at all. Exit B's default event rule is `off`, and profit protection moves to the market and sector signal rule in 23q.
+   - **E10** (`--explore e10`, tries 3, logged before the run): `p3k3_all` under `off`, paired by trade against:
+     - (a) v1, the P3-0j tiers;
+     - (b) breakeven at ≥ 1 ATR profit;
+     - (c) breakeven on any profit.
+     The trend-change study is unchanged.
+   - **No event half size** (Chris, 2026-12-01: "drop the half size for out of hours event unless it has been a proven risk mitigation strategy"). In the frozen 5-year `p3k3_all` run, event-halved trades (25,528) and full-size ones (27,903) had the same tails in R: stop-gap exits 12.6% vs 12.2%, and losses of 1.5R or worse 1.54% vs 1.47%. The `event_half` column stays as a descriptive flag.
    - **Unchanged:** the earnings rule (bar stop at the closes of E−3 and E−2, sold at the close of E−1). Chris, 2026-12-01: "the earnings exits I think are still wise. those gaps can be a killer. we can always get in again after".
-   - **Scope.** This becomes exit B's event rule for every research run and the live STP log. It is a scope decision, not a tested result. Like PR 1-0, it still gets an entry in `scripts/backtesting-experiments.md` that records what changed and why. Forward tests F1 and F2 keep the frozen b835d8b rule, because they're pre-registered. The frozen 5-year results stay as they are.
-   - **Measurement, `--explore e10`** (3 tries, logged before the run): `p3k3_all` under the new exit B, paired by trade against (a) the old rule (bar stop at ≥ 2R, breakeven at ≥ 1 ATR), (b) no event rule at all and (c) breakeven on any profit (Chris's first version, as first built). Report the paired mean, total R, the exit-reason mix, and how many trades the new rule moved to breakeven and then stopped at breakeven.
-   - **Trend-change study** (descriptive). For every FOMC, CPI, NFP and PPI date in the window: did SPY's weekly trend state (22u, close vs a rising 20-week SMA plus the monthly / rolling opens) flip within 5 and 20 sessions? Compare that with the same rate on non-event sessions. For each trade the old rule event-stopped: did the stock's HTF state flip, or the move end (mX / pmX), within 10 sessions of the exit? What was its best excursion in R over those 10 sessions?
-   - Tests on fixtures: a trade at 1 ATR profit moves to breakeven and one just under keeps its stop, a ≥ 2R trade gets breakeven and not a bar stop, (c) moves on any profit, the stop never loosens, and the earnings rule is unchanged. Add the step to `run-after.sh`.
+   - **Scope.** This becomes exit B's event rule for every research run and the live STP log. It is a scope decision with an experiment-log entry, like PR 1-0. Forward tests F1 and F2 keep the frozen v1 rule because they're pre-registered. The frozen 5-year results stay as they are.
+   - Tests on fixtures:
+     - `off` leaves the stop untouched before every event;
+     - the E10 variants (a), (b) and (c) each behave as specified;
+     - the earnings rule is unchanged;
+     - F1 / F2 use v1.
+   - Add the step to `run-after.sh`.
 
-### NAS batch (23f to 23p)
+23q. **E11: market and sector reversal protection.** Chris, 2026-12-01, 16:31: "if the market or sector hits a reversal signal - BRUTN, exhaustion candle, distribution, we should set a bar stop, esp if we're more than 1 atr from the pmX. Do this for trades between 1 ATR and 3R." And at 16:41: "protect 'small' profits if the market/sector are rolling over or pausing". Exploration only; exit B is unchanged until E11 passes the promotion bar. Build it after 23o (it needs 23j's market and sector series), then 23r.
+   - **Eligible trades:** at the close of session j, open profit is between +1 ATR14 and +3R, and the trade hasn't touched 3R yet (it isn't trailing).
+   - **Signals.** Each is computed on SPY, QQQ, the stock's sector ETF and its industry ETF, from bars up to j only:
+     - BRUTN: STP-SIGNALS.md, with the rolling 5/20 opens trend 3 bars back;
+     - exhaustion candle: `moves.ts` `exhaustionAt` (22u's definition), against the trade's direction;
+     - distribution: `wyckoff.ts` `wyckoffSeries` showing distribution at j.
+   - **Action.** On a signal, the stop moves to the bar stop (the low of j − fudge for a long), live from j + 1. It never loosens. A short mirrors this with bullish signals.
+   - **Variants** (tries 4, logged before the run):
+     - E11a: market signal (SPY or QQQ);
+     - E11b: sector or industry signal;
+     - E11c: either;
+     - E11d: E11c, only when the close is more than 1 ATR beyond the 10 SMA (the pmX distance).
+   - **Paired against exit B by trade.** Report:
+     - net expectancy, total R, win rate and the share of trades ≥ 3R;
+     - for every trade E11 stopped: its exit B outcome, the share that went on to reach 3R under exit B (tail given up), and the R saved on those that reversed;
+     - by half and for the newest 30%;
+     - by signal type.
+   - Tests on fixtures:
+     - each signal type and its look-ahead boundary;
+     - the 1 ATR / 3R eligibility edges;
+     - the pmX-distance filter;
+     - the stop never loosens;
+     - the short mirror.
+   - Add the step to `run-after.sh`.
 
-Chris (2026-12-01) runs the NAS once, after 23o and 23p merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:
-- Every item from 23h to 23p that needs data or a run adds its step to `scripts/nas/run-after.sh`, in item order, after the steps already there. Don't add new NAS scripts and don't touch the superseded ones.
+23r. **E12: sympathetic earnings protection** (Chris, 2026-12-01: "we may also want to consider this for 'sympathetic' earnings, like AMD & NVDA or energy stocks"). Exploration only; build it after 23o (it needs the group map).
+   - **Peers:** the 3 largest members of the trade's 23o industry group by 60-session median dollar volume at D, excluding the stock itself. Earnings dates come from EDGAR (`src/lib/harvester/edgar-earnings.ts`), and the dates must be known before D.
+   - **Rule:** an eligible trade (as in 23q: +1 ATR to +3R, not trailing) gets a bar stop at the close before a peer's earnings session, live from the next bar. It never loosens.
+   - **Variants** (tries 2, logged before the run):
+     - E12a: top-3 peers;
+     - E12b: the single largest peer only.
+   - **Paired against exit B.** Same report as 23q.
+   - Tests: peer ranking at D, earnings-date look-ahead, eligibility, and the stop never loosening.
+   - Add the step to `run-after.sh`.
+
+### NAS batch (23f to 23r)
+
+Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:
+- Every item from 23h to 23r that needs data or a run adds its step to `scripts/nas/run-after.sh`, in item order, after the steps already there. Don't add new NAS scripts and don't touch the superseded ones.
 - Each step logs its experiment rows first, prints `OK` or `FAIL <item>` with the real exit code, and doesn't stop later steps when it fails. Data steps (backfills, FINRA, EDGAR shares outstanding, ETF and twin bars) run before the simulations that need them.
 - Add the item's file to the script's `test -e` check on the checkout and on the harvester image.
 - 23j also adds estimator (e) to E4: log its row and run it.
 - Update the `Send:` line at the top of the script with every new output file.
 - The 23o PR body lists every step in `run-after.sh`, in order, with the item it belongs to.
+
+### Decisions live in the repo
+
+Every decision Chris makes is recorded in `docs/DECISIONS.md` (date, his words, what changed), in the PR that acts on it. If no PR acts on it, the reviewer adds it in a small docs PR. The code graph (`graphify update .`) indexes that file along with the code and the other docs, so every session and every model reads the same source.
+
+### Models and sessions (Chris, 2026-12-01)
+
+Chris: "Try to use the cheapest model possible for a given task but check that the results are suitable. if not use a better model until the results meet our requirements."
+
+- **One fresh builder session per item.** A session:
+  - starts from `main`;
+  - runs `graphify update .`;
+  - reads CLAUDE.md, this file and `docs/DECISIONS.md`;
+  - does exactly one item (or one round of fixes on an open PR);
+  - opens or updates the PR;
+  - writes a "Session notes" section in the PR body (what it did, what it left open, anything the next session must know);
+  - then stops.
+  No session carries more than one item, so nothing depends on chat context.
+- **Starting tier, by task:**
+
+  | Tier | Use it for |
+  |---|---|
+  | Haiku | Docs-only edits, adding a NAS step to `run-after.sh`, log rows, fixture renames, merging `main` into a branch |
+  | Sonnet (default builder) | Exploration items (`explore-*` modules, reports, tests), data-source and report work, review fixes |
+  | Opus | The reviewer; spec writing; changes to `stp-sim.ts` exit logic, look-ahead boundaries, the funnel or pairing core; debugging a failed NAS run |
+
+- **Escalation rule.** Move the item up one tier for its next session if any of these happen:
+  - a review finds a correctness defect (a wrong rule, look-ahead, mispairing, or a test that wouldn't catch the bug), as opposed to a spec ambiguity;
+  - CI fails twice in a row;
+  - the session ignores the spec or a decision in `docs/DECISIONS.md`.
+  Two clean items in a row at a tier is the signal to try the tier below for that task type.
+- **The model used goes in the PR body** (`Model: sonnet` or similar). The reviewer keeps the running record in `docs/DECISIONS.md` under "Model log".
 
 ### Pine strategy sync
 
@@ -222,8 +300,8 @@ Chris (2026-12-01) runs the NAS once, after 23o and 23p merge, with `run-next.sh
 
 ## Builder loop, for each item
 
-1. Branch from the latest `main`: `plan/<item-id>-<slug>`.
-2. Before writing code, run `/plan-eng-review` on the plan item (target: its section of docs/PLAN.md) and fix the plan where it finds problems. Then implement the item, add tests, and run the four CI checks.
+1. Branch from the latest `main`: `plan/<item-id>-<slug>`. Refresh the code graph with `graphify update .`. It's offline, needs no API key, and writes to the git-ignored `graphify-out/`. If graphify isn't installed, run `pip install graphifyy` once; Chris approved it on 2026-12-01 as a local dev tool, not a repo dependency.
+2. Before writing code, use the graph to find what already exists: `graphify explain "<function>"` for a node's neighbours, and `graphify path "A" "B"` to see how two modules connect. Reuse those helpers rather than rebuilding them, and put new exploration code in its own `explore-*` module, not in `stp-sim.ts` or `simulate-aligned.ts` `main()`, which are the two lowest-cohesion hubs. Then run `/plan-eng-review` on the plan item (target: its section of docs/PLAN.md) and fix the plan where it finds problems. Then implement the item, add tests, and run the four CI checks.
 3. Open a PR titled `[<item-id>] <summary>`. The body covers:
    - the plan item and the plan section it implements
    - what changed and why
