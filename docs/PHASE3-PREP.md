@@ -1812,7 +1812,7 @@ Spec: docs/WORKFLOW.md 23p and docs/DECISIONS.md (Chris, 2026-12-01, final at 17
 ## 23j: HTF assessment features (as built, log only)
 
 Spec: docs/WORKFLOW.md 23j (Chris, 2026-12-01). Timeframes are the course's shifted up one level: 1 D (entry), 1 W (trend), 1 M (order flow).
-- **Bars (`htf-features.ts`):** `buildTf` builds weekly and monthly bars from the daily bars: open = first, high / low = extremes, close = last, volume = sum. Weeks are calendar weeks, and a month that starts midweek starts a new week.
+- **Bars (`htf-features.ts`):** `buildTf` builds weekly and monthly bars from the daily bars: open = first, high / low = extremes, close = last, volume = sum (null when every daily volume in the period is null, so the volume tests in the triggers read it as missing). Weeks are calendar weeks, and a month that starts midweek starts a new week, also for the daily series' calendar week open (`d_opens_cal`).
   - At daily bar D, the daily series uses bars ≤ D.
   - Weekly and monthly use only the periods that ended before D's period (`completedAt`), plus the current period's open for the calendar opens state.
   - A test changes every bar after D and checks that no column moves.
@@ -1834,7 +1834,7 @@ Spec: docs/WORKFLOW.md 23j (Chris, 2026-12-01). Timeframes are the course's shif
 - **Series:** the stock (`d_` / `w_` / `m_`), the sector ETF (`sec_`), the industry ETF (`ind_`), and SPY / QQQ / DIA / IWM (`mkt_spy_` and the like). Context series are cached by date (`htf-tagger.ts`).
 - **Output:** the columns (`HTF_COLS`) are appended to the trades CSV of a default run. `simulate-aligned --years 5 --htf-csv` writes only that CSV, with no report and no log rows.
 - **Data:** IWM is added to the ETF fetch. `simulate-stp --etfs-only` fetches the ETF cache and stops.
-- **E4 estimator (e):** the near side of the nearest active opposing fair value gap above the entry, from the daily bars ≤ D and the completed weekly bars (`fvgNearSides`). It's logged with E4's other rows.
+- **E4 estimator (e):** the near side of the nearest active opposing fair value gap above the entry, from the daily bars ≤ D and the completed weekly bars (`fvgNearSides` returns each gap's near and far side). An entry inside an active opposing gap has room 0 and falls in the `< 1R` bucket, not open air; the E4 report says so. It's logged with E4's other rows.
 - **NAS (`run-after.sh`):** the ETF fetch with IWM, then the `--htf-csv` run.
 - No population, gate or score uses these columns. The 2-year default trades are unchanged; only columns are added.
 

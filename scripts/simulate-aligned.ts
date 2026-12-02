@@ -428,7 +428,7 @@ async function main() {
         const s = c.setup;
         const u = usualMoveRR(inpE, det, s.i, s.dir, s.entry, s.stop);
         const usualRoom = u.basis === "usual" && u.rr != null ? u.rr * s.dir * (s.entry - s.stop) : null;
-        return { ...base.tag(c), e4Room: e4Rooms({ bars, pivots: input.pivots, d: s.i, dir: s.dir, entry: s.entry, stop: s.stop, usualRoom, fvgLevels: fvgNearSides(bars, weekly, s.i, s.dir) }) };
+        return { ...base.tag(c), e4Room: e4Rooms({ bars, pivots: input.pivots, d: s.i, dir: s.dir, entry: s.entry, stop: s.stop, usualRoom, fvgZones: fvgNearSides(bars, weekly, s.i, s.dir) }) };
       };
       e4.trades.push(...simulateFunnelSymbol(input, c3, "e4_p3k3_all", "stop", ctx, { ...base, tag }).trades);
       if ((n + 1) % 200 === 0) console.log(`[explore e4] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);

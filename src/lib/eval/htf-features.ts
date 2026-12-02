@@ -65,7 +65,8 @@ export function buildTf(daily: readonly DailyBar[], tf: Tf): TfSeries {
       p.high = Math.max(p.high, b.high);
       p.low = Math.min(p.low, b.low);
       p.close = b.close;
-      p.volume = (p.volume ?? 0) + (b.volume ?? 0);
+      // null stays null when every daily volume in the period is null; a partly null period sums what exists
+      p.volume = p.volume == null && b.volume == null ? (null as unknown as number) : (p.volume ?? 0) + (b.volume ?? 0);
       s.last[n - 1] = i;
     }
     s.of.push(s.bars.length - 1);
@@ -84,7 +85,7 @@ function calendarOpen(daily: readonly DailyBar[], d: number, key: (date: string)
   return daily[i].open ?? null;
 }
 const CAL_KEYS: Record<Tf, Array<(date: string) => string>> = {
-  d: [(x) => weekStart(x), (x) => x.slice(0, 7)],
+  d: [(x) => periodKey(x, "w"), (x) => x.slice(0, 7)],
   w: [(x) => x.slice(0, 7), (x) => `${x.slice(0, 4)}Q${Math.floor((Number(x.slice(5, 7)) - 1) / 3)}`],
   m: [(x) => `${x.slice(0, 4)}Q${Math.floor((Number(x.slice(5, 7)) - 1) / 3)}`, (x) => x.slice(0, 4)],
 };
@@ -328,15 +329,15 @@ export function sectorRank(returns: ReadonlyMap<string, number | null>, sectorEt
 }
 
 /**
- * 23g E4 estimator (e): the near side of every active opposing fair value gap at daily bar D, on the
- * daily bars ≤ D and the completed weekly bars. Longs see bearish gaps (their bottom), shorts bullish
- * gaps (their top). `weekly` is buildTf(daily, "w"), built once per symbol.
+ * 23g E4 estimator (e): every active opposing fair value gap at daily bar D, on the daily bars ≤ D and
+ * the completed weekly bars, as its near and far side. Longs see bearish gaps (near = bottom, far =
+ * top), shorts bullish gaps (near = top, far = bottom). `weekly` is buildTf(daily, "w"), built once per symbol.
  */
-export function fvgNearSides(daily: readonly DailyBar[], weekly: TfSeries, d: number, dir: 1 | -1): number[] {
-  const out: number[] = [];
+export function fvgNearSides(daily: readonly DailyBar[], weekly: TfSeries, d: number, dir: 1 | -1): Array<{ near: number; far: number }> {
+  const out: Array<{ near: number; far: number }> = [];
   const take = (bars: readonly DailyBar[]) => {
     if (bars.length < 3) return;
-    for (const g of activeFvgs(bars, atrSeries(bars), bars.length - 1)) if (g.dir === -dir) out.push(dir === 1 ? g.bottom : g.top);
+    for (const g of activeFvgs(bars, atrSeries(bars), bars.length - 1)) if (g.dir === -dir) out.push(dir === 1 ? { near: g.bottom, far: g.top } : { near: g.top, far: g.bottom });
   };
   take(daily.slice(0, d + 1));
   take(weekly.bars.slice(0, completedAt(weekly, d)));
