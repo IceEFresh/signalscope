@@ -234,15 +234,24 @@ export type EventTier = "event_bar" | "event_be" | "event_hold";
 
 /**
  * P3-0j extra exit rules (off by default, so P3-0i is unchanged):
- * - `eventBefore`: bar indices whose close is the last close before a macro event. Open
- *   profit there (close − fill, long) ≥ 2R → bar stop (that bar's low − fudge); ≥ 1 ATR14 →
- *   breakeven (size-weighted cost); otherwise hold. Live from the next bar; never loosens.
+ * - `eventBefore`: bar indices whose close is the last close before a macro event.
+ *   The default is `be1atr` (23p, Chris 2026-12-01 17:54, "keep the b/e at 1 atr before macro events"):
+ *   open profit (close − fill, long) ≥ 1 ATR14 at that bar moves the stop to breakeven (the fill, or
+ *   the size-weighted cost after adds); below that the stop is unchanged; no bar stop. E10's variants:
+ *   `beany`: any profit → breakeven; `off`: no event rule. Live from the next bar; never loosens.
+ *   v1 (P3-0j; kept for the pre-registered forward tests F1 / F2 and E10's comparison): open
+ *   profit (close − fill, long) ≥ 2R → bar stop (that bar's low − fudge); ≥ 1 ATR14 → breakeven;
+ *   otherwise hold.
  * - `earningsAt`: bar index of the next earnings session E. The bar stop applies on E−2 and
  *   E−1 (set at the closes of E−3 and E−2) when tighter; any position is sold at the close
  *   of E−1 (`earnings`).
  */
+export type EventRule = "off" | "v1" | "be1atr" | "beany";
+
 export interface ExitExtras {
   eventBefore?: ReadonlySet<number>;
+  /** The macro event rule (default "be1atr", 23p: breakeven at ≥ 1 ATR profit). "v1": the frozen P3-0j tiers (F1 / F2, E10). "beany": breakeven on any profit (E10). "off": none (E10). */
+  eventRule?: EventRule;
   earningsAt?: number | null;
   /** P3-0k3 descriptive "build to layer size": the add's quantity on bar j given the current shares (default floor(50%)). */
   addQty?: (j: number, currentShares: number) => number;
@@ -578,16 +587,27 @@ export function simulateExitB(
     }
     if (extra) {
       const barStop = dir === 1 ? b.low - (barFudge(atr[j]) ?? fudge) : b.high + (barFudge(atr[j]) ?? fudge);
-      if (extra.eventBefore?.has(j)) {
+      const rule = extra.eventRule ?? "be1atr";
+      if (rule !== "off" && extra.eventBefore?.has(j)) {
         const profit = dir * (b.close - fill);
-        const a = atr[j];
-        if (profit >= 2 * risk) {
-          eventTiers.push("event_bar");
-          tighten(barStop, "event_stop");
-        } else if (a != null && profit >= a) {
-          eventTiers.push("event_be");
-          tighten(avgCost(), "event_stop");
-        } else eventTiers.push("event_hold");
+        if (rule === "be1atr" || rule === "beany") {
+          // 23p: profit ≥ 1 ATR14 (be1atr, the default) or any profit (beany, E10) at the close before
+          // the event → breakeven (fill or weighted cost). No bar stop; never loosens
+          const a = atr[j];
+          if (rule === "beany" ? profit > 0 : a != null && profit >= a) {
+            eventTiers.push("event_be");
+            tighten(avgCost(), "event_stop");
+          } else eventTiers.push("event_hold");
+        } else {
+          const a = atr[j];
+          if (profit >= 2 * risk) {
+            eventTiers.push("event_bar");
+            tighten(barStop, "event_stop");
+          } else if (a != null && profit >= a) {
+            eventTiers.push("event_be");
+            tighten(avgCost(), "event_stop");
+          } else eventTiers.push("event_hold");
+        }
       }
       const E = extra.earningsAt;
       if (E != null && j >= E - 3 && j < E - 1 && !held()) tighten(barStop, "earnings_stop");

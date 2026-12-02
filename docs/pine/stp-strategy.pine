@@ -3,11 +3,11 @@
 // Mirrors SignalScope's research rules (docs/STP-SIGNALS.md, src/lib/eval/stp-sim.ts simulateExitB,
 // src/lib/eval/aligned-v2*.ts). Keep the two in sync: when an exit or trigger rule changes in SignalScope,
 // change it here and bump SYNC.
-// SYNC: signalscope main 2026-12-01 (exit B, rolling inside / U-turn v2058, calendar mech1 / mech2, p3k3 v2 size)
+// SYNC: signalscope 23p 2026-12-02 (exit B with event rule breakeven at ≥ 1 ATR (not modelled: no calendar), no event half size, rolling inside / U-turn v2058, calendar mech1 / mech2, p3k3 v2 size)
 // Daily charts only.
 //
 // Not modelled here (SignalScope has them, Pine can't see them):
-//  - macro event rule (23p: breakeven before events when in profit): no economic release calendar in Pine.
+//  - macro event rule (23p: breakeven at ≥ 1 ATR profit before events): no economic release calendar in Pine.
 //    The x0.5 out-of-hours entry size was dropped in 23p, so nothing is missing there.
 //  - historical earnings dates: projected as the last report + 91 days (the live bar uses earnings.future_time)
 //  - R/R >= 3 to the nearest level, optimal entry, room to 3R, Finviz screens, industry layer

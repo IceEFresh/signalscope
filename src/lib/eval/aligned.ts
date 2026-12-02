@@ -131,10 +131,11 @@ export function optimalEntry(
 }
 
 /** Size: 1.0 when industry, sector and market are all aligned; each mixed or against layer halves; × 0.5 for an out-of-hours event; floor 0.25. */
-export function p3kSize(layers: ReadonlyArray<AlignState | null>, eventHalf: boolean): number {
+/** 23p (Chris, 2026-12-01): no out-of-hours event half size; `event_half` stays a descriptive flag. */
+export function p3kSize(layers: ReadonlyArray<AlignState | null>): number {
   const halvings = layers.filter((s) => s !== "aligned").length;
-  return Math.max(MIN_SIZE, 0.5 ** halvings * (eventHalf ? 0.5 : 1));
+  return Math.max(MIN_SIZE, 0.5 ** halvings);
 }
 
 /** Before the event halving, for the "results by size" split. */
-export const p3kLayerSize = (layers: ReadonlyArray<AlignState | null>) => p3kSize(layers, false);
+export const p3kLayerSize = (layers: ReadonlyArray<AlignState | null>) => p3kSize(layers);

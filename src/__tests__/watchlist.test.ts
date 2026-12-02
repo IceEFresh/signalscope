@@ -123,7 +123,7 @@ describe("watch_entry_ready", () => {
     expect(keys(stp(1, last.high + 0.2, last.low - 0.2), watched(null))).toMatchObject({ watch_entry_ready: true, watch_direction: "bullish", watch_direction_source: "trigger" });
     const k = keys(stp(1, last.high + 0.2, last.low - 0.2), watched("bullish"));
     expect(k.watch_size_layer).toBe(0.25); // the P3-0k layer rule: three unknown layers
-    expect(k.watch_size).toBe(convictionSize(k.watch_conviction as number, false)); // the conviction tier
+    expect(k.watch_size).toBe(convictionSize(k.watch_conviction as number)); // the conviction tier
     expect(k).toMatchObject({ watch_trigger: "mech1", rr_basis: "fallback" });
     for (const k of LIVE_WATCH_KEYS) expect(isLiveStpKey(k)).toBe(true);
   });

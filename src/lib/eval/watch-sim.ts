@@ -130,7 +130,7 @@ export function watchSimOptions(source: WatchSrc | "pooled", ctx: WatchCtx, cach
       return ok;
     },
     controlExclude: (k: number) => cache.mask[k] === true,
-    size: (c: Candidate) => Math.max(WATCH_SIZE, WATCH_SIZE * (c.eventHalf ? 0.5 : 1)),
+    size: () => WATCH_SIZE, // 23p: no event half size
     tag: (c: Candidate): Partial<FunnelTrade> => {
       const p = c as P3k4Candidate;
       const w = win(c)!;
@@ -147,7 +147,7 @@ export function watchSimOptions(source: WatchSrc | "pooled", ctx: WatchCtx, cach
         watchConvOpens: cv.opens,
         watchConvVolHigh: cv.volHigh,
         watchConvChop: cv.chop,
-        watchConvSize: convictionSize(cv.score, c.eventHalf),
+        watchConvSize: convictionSize(cv.score),
         watchSizeLayer: p3kLayerSize([p.industry, p.sector, p.market]),
         rrBasis: u.basis,
         watchRr: u.rr,

@@ -1791,3 +1791,21 @@ Spec: docs/WORKFLOW.md 23i (Order Flow Masterclass module 3).
 - **Scoring:** per setup and paired against exit B, with the E1 report. `e1Lines` now takes a `SetupExploration` spec (title, item, tries, base, variants); with no spec, E1's output is byte-identical.
 - **Proof of no change:** the 2-year default trades CSV and the E1 report are byte-identical before and after.
 
+## 23p: event rule, breakeven at ≥ 1 ATR (as built)
+
+Spec: docs/WORKFLOW.md 23p and docs/DECISIONS.md (Chris, 2026-12-01, final at 17:54: "keep the b/e at 1 atr before macro events"). It's a scope decision, not a tested result, and has experiment-log row 29.
+- **Exit B's event rule** (`ExitExtras.eventRule`, default `be1atr`): at the close before every macro event (in-hours or out-of-hours), open profit (close − fill) of at least ATR14 at that bar moves the stop to breakeven (the fill, or the size-weighted cost after adds). Below 1 ATR the stop is unchanged. There's no bar stop at any profit level, and the stop never loosens. After the event, exit B's own rules manage the trade. Other rules:
+  - `v1` keeps the P3-0j tiers (bar stop at ≥ 2R, breakeven at ≥ 1 ATR14). Forward tests F1 and F2 use it on their trades and controls (`fwdSimOptions`), because they're pre-registered.
+  - `off`: no event rule (E10's comparison; 16:31's reading).
+  - `beany`: breakeven on any profit (the 10:14 version, as first built in #155; E10's comparison).
+- **No event half size:** the ×0.5 is gone from `p3k3Size`, `p3kSize`, `funnelSize`, `convictionSize`, the watch size and `wykSize`, so live and research sizes are the layers only. `event_half` stays a descriptive flag (live key and trades CSV).
+- **Unchanged:** the earnings rule (bar stop at the closes of E−3 and E−2, sold at the close of E−1). The frozen 5-year results stay as they are.
+- **`--explore e10`:** three tries, logged before the run. It runs `p3k3_all` under be1atr, v1, off and beany (controls on the same rule) and reports:
+  - the paired mean of be1atr minus each, by half and for the newest 30%;
+  - total R and R per month;
+  - the exit-reason mix;
+  - how many trades be1atr and beany moved to breakeven and then stopped there;
+  - the trend-change study: SPY's 22u weekly state flipping within 5 and 20 sessions after FOMC / CPI / NFP / PPI sessions vs other sessions, and, for every trade v1 event-stopped, whether the stock's HTF state left the trade's direction or its move ended (and on an mX / pmX break) within 10 sessions, plus its best excursion in R.
+- **Effect on the 2-year default run:** 1,075 → 1,061 trades (all populations).
+- **Pine:** `docs/pine/stp-strategy.pine` doesn't model macro events (no calendar), so only its `SYNC:` line and notes change; it already had no event half size.
+

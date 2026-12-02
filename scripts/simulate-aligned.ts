@@ -34,6 +34,7 @@ import { loadResearchUniverse, universeLine } from "@/lib/harvester/universe/res
 import { atrSplitLines } from "@/lib/eval/funnel-report";
 import { isHeadline } from "@/lib/eval/stp-sim";
 import { E2_BASES, E2_DETECTOR_NAMES, E2_DETECTORS, E2_MOVE_GATE_STEPS, E2_VARIANTS, e2ExperimentRow, e2Lines, e2Pop, e2SimOptions, newE2Gates, newE2Stats } from "@/lib/eval/explore-e2";
+import { addSpyFlips, E10_RUNS, e10ExperimentRow, e10Lines, e10SimOptions, eventStopFollow, newFlipTable, type EventStopFollow } from "@/lib/eval/explore-e10";
 import { E6_RUNS, E6_SPEC, E6_VARIANTS, e6ExperimentRow, e6SimOptions } from "@/lib/eval/explore-e6";
 import { addTrendHazard, E5_RUNS, E5_VARIANTS, e5ExperimentRow, e5Lines, e5SimOptions, newTrendHazard, postExitMfeR } from "@/lib/eval/explore-e5";
 import { E4_ESTIMATORS, e4ExperimentRow, e4Lines, e4Rooms, e4TradesCsv } from "@/lib/eval/explore-e4";
@@ -147,7 +148,7 @@ async function main() {
   const years = Number(arg("--years") ?? 2);
   const dryRun = process.argv.includes("--dry-run");
   const explore = arg("--explore");
-  if (explore != null && !["e1", "e2", "e4", "e5", "e6"].includes(explore)) throw new Error(`--explore ${explore}: only e1, e2, e4, e5 and e6 exist`);
+  if (explore != null && !["e1", "e2", "e4", "e5", "e6", "e10"].includes(explore)) throw new Error(`--explore ${explore}: only e1, e2, e4, e5, e6 and e10 exist`);
   if (!existsSync(BARS_DIR)) throw new Error(`${BARS_DIR} not found: run scripts/backfill-snapshot.ts first`);
   const now = new Date();
   const load = (dir: string, f: string): DailyBar[] => parseChartBars(JSON.parse(readFileSync(join(dir, f), "utf8")), now);
@@ -191,6 +192,15 @@ async function main() {
     const reportPath = `scripts/output/explore-e5-${e5.date}.md`;
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E5_VARIANTS.map((v, k) => e5ExperimentRow(v, { number: n0 + k, date: e5.date, commit: e5.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e5] logged experiment rows ${n0}-${n0 + E5_VARIANTS.length - 1} in ${LOG_PATH}`);
+  }
+  // 23p: the three E10 tries (breakeven at ≥ 1 ATR vs v1, vs no rule, vs breakeven on any profit) are logged before the run
+  const e10 = explore === "e10" ? { trades: [] as FunnelTrade[], follows: [] as EventStopFollow[], flips: newFlipTable(), date: now.toISOString().slice(0, 10), commit: commitId() } : null;
+  if (e10) {
+    const md = readFileSync(LOG_PATH, "utf8");
+    const n0 = lastExperimentNumber(md) + 1;
+    const reportPath = `scripts/output/explore-e10-${e10.date}.md`;
+    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + (["v1", "off", "beany"] as const).map((r, k) => e10ExperimentRow(r, { number: n0 + k, date: e10.date, commit: e10.commit, reportPath })).join("\n") + "\n");
+    console.log(`[explore e10] logged experiment rows ${n0}-${n0 + 2} in ${LOG_PATH}`);
   }
   // 23i: the two E6 variants are logged before the run
   const e6 = explore === "e6" ? { trades: [] as FunnelTrade[], date: now.toISOString().slice(0, 10), commit: commitId() } : null;
@@ -356,6 +366,25 @@ async function main() {
       const ok = reentryOk(htfStateSeries(bars), bars.map((b) => b.close));
       for (const [p, v] of E1_RUNS) e1.trades.push(...simulateFunnelSymbol(input, c3, p, "stop", ctx, e1SimOptions(p3k3SimOptions("p3k3_all"), v, ok)).trades);
       if ((n + 1) % 200 === 0) console.log(`[explore e1] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+      continue;
+    }
+    if (e10) {
+      // 23p: p3k3_all under exit B (breakeven at ≥ 1 ATR), v1, no event rule and breakeven on any profit; nothing else runs
+      const c3 = p3k3Candidates(input, layers, ctx);
+      const barDates = bars.map((b) => barDateOf(b) ?? "");
+      const states = htfStateSeries(bars);
+      const det = symbolMoves(moveInputs(bars, input.pivots, atrSeries(bars), undefined, RESEARCH_SCREEN_BASE));
+      for (const [p, rule] of E10_RUNS) {
+        const ts = simulateFunnelSymbol(input, c3, p, "stop", ctx, e10SimOptions(p3k3SimOptions("p3k3_all"), rule)).trades;
+        e10.trades.push(...ts);
+        // The old rule's event stops: what the stock did next (hindsight, descriptive)
+        if (rule === "v1")
+          for (const t of ts.filter((x) => x.reason === "event_stop")) {
+            const x = barDates.indexOf(t.exitDate);
+            e10.follows.push(eventStopFollow({ states, activeAt: det[t.dir].activeAt, exitIndex: x, dir: t.dir, runR: postExitMfeR(bars, x, t.dir, t.fill, t.risk) }));
+          }
+      }
+      if ((n + 1) % 200 === 0) console.log(`[explore e10] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       continue;
     }
     if (e6) {
@@ -566,7 +595,7 @@ async function main() {
   }
   // 23e: every trade records whether its symbol was in the PR 1-0 universe (null: unknown)
   const old = research?.oldUniverse ?? null;
-  for (const t of [...trades, ...(e1?.trades ?? []), ...(e2?.trades ?? []), ...(e4?.trades ?? []), ...(e5?.trades ?? []), ...(e6?.trades ?? [])]) t.inOldUniverse = research ? (old ? old.has(t.symbol) : null) : true;
+  for (const t of [...trades, ...(e1?.trades ?? []), ...(e2?.trades ?? []), ...(e4?.trades ?? []), ...(e5?.trades ?? []), ...(e6?.trades ?? []), ...(e10?.trades ?? [])]) t.inOldUniverse = research ? (old ? old.has(t.symbol) : null) : true;
   sample();
   const uLine = universeLine(research, used);
   console.log(`[aligned] ${uLine}`);
@@ -579,6 +608,20 @@ async function main() {
     writeFileSync(reportPath, e1Lines(e1.trades, { universe: uLine, date: e1.date, commit: e1.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts, logRows: `${E1_VARIANTS.length} rows` }).join("\n"));
     writeFileSync(`scripts/output/explore-e1-${e1.date}-trades.csv`, e1TradesCsv(e1.trades));
     console.log(`[explore e1] ${used} symbols, ${e1.trades.length} trades. Report: ${reportPath}`);
+    return;
+  }
+  if (e10) {
+    const spyDates = spy.map((b) => barDateOf(b) ?? "");
+    const eventsOn = new Map<string, string[]>();
+    for (const e of events) if (["FOMC", "CPI", "NFP", "PPI"].includes(e.event)) (eventsOn.get(e.date) ?? eventsOn.set(e.date, []).get(e.date)!).push(e.event);
+    addSpyFlips(e10.flips, htfStateSeries(spy), spyDates, (d) => sessions.has(d), eventsOn);
+    const base = e10.trades.filter((t) => t.population === "e10_be1atr");
+    const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(base.map((t) => t.scanId)) };
+    const reportPath = `scripts/output/explore-e10-${e10.date}.md`;
+    mkdirSync("scripts/output", { recursive: true });
+    writeFileSync(reportPath, e10Lines(e10.trades, e10.follows, e10.flips, { universe: uLine, date: e10.date, commit: e10.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
+    writeFileSync(`scripts/output/explore-e10-${e10.date}-trades.csv`, alignedTradesCsv(e10.trades));
+    console.log(`[explore e10] ${used} symbols, ${e10.trades.length} trades. Report: ${reportPath}`);
     return;
   }
   if (e6) {

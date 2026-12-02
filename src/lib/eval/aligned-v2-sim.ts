@@ -99,8 +99,8 @@ export function p3k3Candidates(
       slope: slopeOk(closes, i, dir),
     };
     const sizeOn = (j: number) =>
-      p3k3Size({ monthlyR20Green: monthlyAndRolling20Green(bars, j, dir), sector: sectorAt(dates[j], dir), market: marketAt(dates[j], dir), industry: industryAt(dates[j], dir) }, false);
-    return { ...c, v2, maOrder: ma.order, screenIds, monthlyR20Green, industryV2, room, layerSizeV2: p3k3Size(inputs, false), sizeV2: p3k3Size(inputs, c.eventHalf), sizeOn };
+      p3k3Size({ monthlyR20Green: monthlyAndRolling20Green(bars, j, dir), sector: sectorAt(dates[j], dir), market: marketAt(dates[j], dir), industry: industryAt(dates[j], dir) });
+    return { ...c, v2, maOrder: ma.order, screenIds, monthlyR20Green, industryV2, room, layerSizeV2: p3k3Size(inputs), sizeV2: p3k3Size(inputs), sizeOn };
   });
 }
 
