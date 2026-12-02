@@ -86,3 +86,5 @@ data/
 *.sqlite
 *.sqlite3
 
+# graphify code graph (local, rebuilt per item)
+graphify-out/

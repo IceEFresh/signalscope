@@ -235,10 +235,10 @@ export type EventTier = "event_bar" | "event_be" | "event_hold";
 /**
  * P3-0j extra exit rules (off by default, so P3-0i is unchanged):
  * - `eventBefore`: bar indices whose close is the last close before a macro event.
- *   Event rule v2 (23p, Chris 2026-12-01; the default): open profit (close − fill, long) ≥ 1 ATR14
- *   at that bar moves the stop to breakeven (the fill, or the size-weighted cost after adds); below
- *   that the stop is unchanged. No bar stop. Live from the next bar; never loosens.
- *   v2any (E10's third try, the first version as built): any profit → breakeven.
+ *   The default is `off` (23p, Chris 2026-12-01: no calendar-based stop change before macro events).
+ *   E10's variants: `be1atr`: open profit (close − fill, long) ≥ 1 ATR14 at that bar moves the stop
+ *   to breakeven (the fill, or the size-weighted cost after adds), no bar stop; `beany`: any profit
+ *   → breakeven. Both live from the next bar and never loosen.
  *   v1 (P3-0j; kept for the pre-registered forward tests F1 / F2 and E10's comparison): open
  *   profit (close − fill, long) ≥ 2R → bar stop (that bar's low − fudge); ≥ 1 ATR14 → breakeven;
  *   otherwise hold.
@@ -246,11 +246,11 @@ export type EventTier = "event_bar" | "event_be" | "event_hold";
  *   E−1 (set at the closes of E−3 and E−2) when tighter; any position is sold at the close
  *   of E−1 (`earnings`).
  */
-export type EventRule = "v2" | "v2any" | "v1" | "off";
+export type EventRule = "off" | "v1" | "be1atr" | "beany";
 
 export interface ExitExtras {
   eventBefore?: ReadonlySet<number>;
-  /** The macro event rule (default v2, 23p). "v2any": breakeven on any profit (E10). "v1": the frozen P3-0j tiers (F1 / F2). "off": none (E10). */
+  /** The macro event rule (default "off", 23p). "v1": the frozen P3-0j tiers (F1 / F2, E10). "be1atr" / "beany": breakeven at ≥ 1 ATR / any profit (E10). */
   eventRule?: EventRule;
   earningsAt?: number | null;
   /** P3-0k3 descriptive "build to layer size": the add's quantity on bar j given the current shares (default floor(50%)). */
@@ -587,14 +587,14 @@ export function simulateExitB(
     }
     if (extra) {
       const barStop = dir === 1 ? b.low - (barFudge(atr[j]) ?? fudge) : b.high + (barFudge(atr[j]) ?? fudge);
-      const rule = extra.eventRule ?? "v2";
+      const rule = extra.eventRule ?? "off";
       if (rule !== "off" && extra.eventBefore?.has(j)) {
         const profit = dir * (b.close - fill);
-        if (rule === "v2" || rule === "v2any") {
-          // 23p (Chris, 2026-12-01): profit ≥ 1 ATR14 at the close before the event → breakeven (fill or
-          // weighted cost); v2any: any profit. No bar stop; never loosens
+        if (rule === "be1atr" || rule === "beany") {
+          // 23p E10 variants: profit ≥ 1 ATR14 (be1atr) or any profit (beany) at the close before the
+          // event → breakeven (fill or weighted cost). No bar stop; never loosens
           const a = atr[j];
-          if (rule === "v2any" ? profit > 0 : a != null && profit >= a) {
+          if (rule === "beany" ? profit > 0 : a != null && profit >= a) {
             eventTiers.push("event_be");
             tighten(avgCost(), "event_stop");
           } else eventTiers.push("event_hold");
