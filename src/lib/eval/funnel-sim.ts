@@ -82,7 +82,8 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "e10_be1atr" | "e10_v1" | "e10_off" | "e10_beany"
   | "e3_base"
   | "e7_formation" | "e7_retest"
-  | "e8_squeeze";
+  | "e8_squeeze"
+  | "e9_base";
 
 export interface SymbolInput {
   symbol: string;

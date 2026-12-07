@@ -1878,3 +1878,19 @@ Code: `src/lib/eval/squeeze.ts`, `explore-e8.ts`, `src/lib/harvester/shares-outs
 - **One split basis:** FINRA short interest and the share count are raw shares at their own date; our bars are Yahoo split-adjusted. `backfill-splits.ts` caches the split events per symbol (Yahoo chart `events=split`) in `backfill-splits/`; a failed fetch leaves no file. In `squeezeSeries`, `si_pct_out` converts both counts to D's basis with the splits dated after their own date up to D (short interest after its settlement date, shares after the count's as-of `end`). `days_to_cover` uses short interest at D's basis over the bars' 20-session average with the splits after D divided out (a unit conversion only). No split list for a symbol: every squeeze column is null for it, counted in the report's coverage line. `si_change` is null when a split fell in the ~20 days before the settlement (FINRA's `previous` has no date).
 - **Null volume:** `days_to_cover` is null when any of the 20 volumes in the window is missing.
 - **SEC fair access:** `backfill-shares.ts` goes through `SecThrottle`: at most 5 requests per second; a 429 / 403 / 5xx waits (10 s, doubling) and retries up to 3 times, then that CIK is skipped (not cached, so a rerun retries it) and the skipped count is printed. Ten skips in a row stop the run.
+
+## 23n: exploration E9, emerging trends vs established (as built)
+
+Code: `src/lib/eval/explore-e9.ts` (conditions, report, log rows), `e9-cols.ts` (column names, a leaf module for the CSV writer), `rsPath` in `htf-tagger.ts`; `--explore e9` in `simulate-aligned.ts`. Log only (no score, stage or label changes). No new data: it reads the bars and the 23j series already cached.
+
+- **Base and scoring:** the E3 base (`e3Base`), size 1.0, exit B. Each test is scored against the bare base, against E3-1 (`d_opens_cal` = up, the established-trend reference) and against its matched control, with the share of its trades that are also E3-1. Seven tries, rows logged before the run, judged against the promotion bar.
+- **Columns on every trade** (in the trades CSV, after the 23j columns): `m_open_dist_pct`, `w_open_dist_pct`, `m_open_dist_atr`, `w_open_dist_atr` (close at D vs the calendar monthly / weekly open, % and ATR14 at D), `perf_1w_pct`, `perf_1m_pct`, and `e9_1` … `e9_7`. A test is null, not false, where its history is too short.
+- **Readings of the spec** (the report intro repeats them):
+  - E9-1: "≤ 0 or within ±2% of flat" is a 4-week slope of the 30-week SMA ≤ +2% on each of the 13 weeks before the signal week; the 10-week volume average is the 10 weeks before the signal week; the signal week is one of the last 2 completed weeks.
+  - E9-2: the k = 2 ATR zigzag, only pivots confirmed by each session; the break (first close above the last lower swing high, after a higher swing low formed below it) must fall in the last 10 sessions.
+  - E9-3: the slope must have turned within 20 sessions; it need not still be up at D.
+  - E9-5: the 26-week RS percentile at D ≥ 80 and < 50 on some session in the 40 before. The percentile on each earlier date is across the symbols read on that date, as `rs26_pct` is at D.
+  - E9-6: the current month counts on its close at D.
+  - E9-7: both minimums; the calendar-open version is a split in the report, not a try. The open-distance bands are % (< 0, 0–0.25, 0.25–1, 1–3, 3–6, ≥ 6) and ATR14 (< 0, 0–0.25, 0.25–0.5, 0.5–1, 1–2, ≥ 2; the ATR bands are my choice, the spec gives none).
+- **No look-ahead:** completed weeks and months plus D's close and the current period's open only. Tests change or cut off every bar after D and the columns stay the same.
+- **NAS:** one step in `scripts/nas/run-after.sh`, `--years 5 --explore e9`.

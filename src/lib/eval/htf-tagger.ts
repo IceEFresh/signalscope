@@ -43,6 +43,8 @@ export function newHtfTagger(loadBars: (symbol: string) => readonly DailyBar[] |
   const ctx = new Map<string, Features>();
   const rsByDate = new Map<string, number[]>();
   const pending: Array<{ t: FunnelTrade; r: number }> = [];
+  // 23n: each trade's 26-week returns on the sessions D−n … D, turned into percentiles by finish()
+  const paths: Array<{ t: FunnelTrade; dates: string[]; rs: Array<number | null>; apply: (t: FunnelTrade, pcts: Array<number | null>) => void }> = [];
 
   /** A context series' prefixed features at a date (cached). */
   const contextAt = (prefix: string, sym: string | null, date: string, withRs: boolean): Features => {
@@ -91,10 +93,29 @@ export function newHtfTagger(loadBars: (symbol: string) => readonly DailyBar[] |
         if (r != null) pending.push({ t, r });
       }
     },
+    /**
+     * 23n: records each trade's 26-week return on the n sessions before D and on D; finish() turns them into
+     * percentiles across the symbols read on each of those dates (all known at their own date) and calls apply.
+     */
+    rsPath(trades: readonly FunnelTrade[], bars: readonly DailyBar[], n: number, apply: (t: FunnelTrade, pcts: Array<number | null>) => void): void {
+      const index = new Map(bars.map((b, i) => [barDateOf(b) ?? "", i]));
+      for (const t of trades) {
+        const d = index.get(t.scanId);
+        if (d == null) continue;
+        const dates: string[] = [];
+        const rs: Array<number | null> = [];
+        for (let j = d - n; j <= d; j++) {
+          dates.push(j >= 0 ? barDateOf(bars[j]) ?? "" : "");
+          rs.push(j >= RS26_SESSIONS && bars[j - RS26_SESSIONS].close > 0 ? bars[j].close / bars[j - RS26_SESSIONS].close - 1 : null);
+        }
+        paths.push({ t, dates, rs, apply });
+      }
+    },
     /** Fills each trade's 26-week RS percentile across every symbol read on its trigger date. */
     finish(): void {
       for (const a of rsByDate.values()) a.sort((x, y) => x - y);
       for (const { t, r } of pending) if (t.htf) t.htf.rs26_pct = percentileOf(rsByDate.get(t.scanId) ?? [], r);
+      for (const { t, dates, rs, apply } of paths) apply(t, rs.map((r, k) => (r == null || !dates[k] ? null : percentileOf(rsByDate.get(dates[k]) ?? [], r))));
     },
   };
 }
