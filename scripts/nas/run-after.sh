@@ -13,7 +13,7 @@
 #
 #   git pull && nohup bash scripts/nas/run-after.sh > scripts/output/run-after.log 2>&1 &
 #
-# Send: this log, scripts/output/illiquid-vs-universe-*.md, explore-e3-*.md (and -splits.csv), explore-e4-*.md, explore-e5-*.md, explore-e6-*.md, explore-e7-*.md, explore-e8-*.md, explore-e10-*.md and htf-features-*-trades.csv.
+# Send: this log, scripts/output/illiquid-vs-universe-*.md, explore-e3-*.md (and -splits.csv), explore-e4-*.md, explore-e5-*.md, explore-e6-*.md, explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e10-*.md and htf-features-*-trades.csv.
 set -u
 cd "$(dirname "$0")/../.."
 OUT="$PWD/scripts/output"
@@ -26,6 +26,7 @@ OUT="$PWD/scripts/output"
 [ -e src/lib/eval/htf-features.ts ] || { echo "[after] 23j isn't on this checkout (git pull). Stopping."; exit 1; }
 [ -e src/lib/eval/explore-e3.ts ] || { echo "[after] 23k isn't on this checkout (git pull). Stopping."; exit 1; }
 [ -e src/lib/eval/explore-e7.ts ] || { echo "[after] 23l isn't on this checkout (git pull). Stopping."; exit 1; }
+[ -e src/lib/eval/explore-e9.ts ] || { echo "[after] 23n isn't on this checkout (git pull). Stopping."; exit 1; }
 [ -e src/lib/eval/explore-e8.ts ] && [ -e scripts/backfill-shares.ts ] && [ -e scripts/backfill-splits.ts ] || { echo "[after] 23m isn't on this checkout (git pull). Stopping."; exit 1; }
 while pgrep -f "run-next.sh" > /dev/null; do
   echo "[after] $(date -Is) waiting for run-next.sh to finish"
@@ -36,7 +37,7 @@ COMMIT=$(git rev-parse --short HEAD)
 echo "[after] $(date -Is) commit $COMMIT, docker compose --profile harvest build"
 docker ps -aq --filter "name=_signalscope-migrate-1" | xargs -r docker rm -f > /dev/null
 docker compose --profile harvest build || { echo "[after] build failed. Stopping."; exit 1; }
-docker compose --profile harvest run --rm --no-deps harvester sh -c 'test -e scripts/illiquid-report.ts && test -e src/lib/eval/explore-e4.ts && test -e src/lib/eval/explore-e5.ts && test -e src/lib/eval/explore-e6.ts && test -e src/lib/eval/explore-e10.ts && test -e src/lib/eval/htf-features.ts && test -e src/lib/eval/explore-e3.ts && test -e src/lib/eval/explore-e7.ts && test -e src/lib/eval/explore-e8.ts && test -e scripts/backfill-shares.ts && test -e scripts/backfill-splits.ts' \
+docker compose --profile harvest run --rm --no-deps harvester sh -c 'test -e scripts/illiquid-report.ts && test -e src/lib/eval/explore-e4.ts && test -e src/lib/eval/explore-e5.ts && test -e src/lib/eval/explore-e6.ts && test -e src/lib/eval/explore-e10.ts && test -e src/lib/eval/htf-features.ts && test -e src/lib/eval/explore-e3.ts && test -e src/lib/eval/explore-e7.ts && test -e src/lib/eval/explore-e8.ts && test -e src/lib/eval/explore-e9.ts && test -e scripts/backfill-shares.ts && test -e scripts/backfill-splits.ts' \
   || { echo "[after] the harvester image doesn't have this checkout's code. Stopping."; exit 1; }
 
 echo "[after] $(date -Is) START 23f illiquid vs universe report"
@@ -130,4 +131,11 @@ docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
   harvester npx tsx scripts/simulate-aligned.ts --years 5 --explore e8
 rc=$?
 if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E8"; else echo "[after] $(date -Is) FAIL  E8 (exit $rc)"; fi
-echo "[after] $(date -Is) DONE. Send this log, scripts/output/illiquid-vs-universe-*.md, explore-e3-*.md (and -splits.csv), explore-e4-*.md, explore-e5-*.md, explore-e6-*.md, explore-e7-*.md, explore-e8-*.md, explore-e10-*.md and htf-features-*-trades.csv."
+echo "[after] $(date -Is) START 23n E9 emerging trends vs established (5-year)"
+docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
+  -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
+  -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT="$COMMIT" \
+  harvester npx tsx scripts/simulate-aligned.ts --years 5 --explore e9
+rc=$?
+if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E9"; else echo "[after] $(date -Is) FAIL  E9 (exit $rc)"; fi
+echo "[after] $(date -Is) DONE. Send this log, scripts/output/illiquid-vs-universe-*.md, explore-e3-*.md (and -splits.csv), explore-e4-*.md, explore-e5-*.md, explore-e6-*.md, explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e10-*.md and htf-features-*-trades.csv."
