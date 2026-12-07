@@ -2,6 +2,11 @@
 
 Chris's decisions, newest first: the date, his words where given, and what changed. Every session reads this file (see WORKFLOW "Decisions live in the repo"). Earlier decisions (Phases 1 to 3, up to 2026-11-30) live in PLAN.md, PHASE3-PREREG.md and PHASE3-PREP.md.
 
+## 2026-12-06
+
+### AI scoring
+- **Prove Claude scoring without the API first (23s).** "I'd like to prove out our approach before investing money." The harvester records the PR 1d shadow-scoring requests to files (`SHADOW_SCORING=queue`), a Claude session answers them, and an import writes `session_ai_*` into `features`. Log only. The API stays the long-term path ("I would like to use that in the future").
+
 ## 2026-12-01
 
 ### Exits and events
