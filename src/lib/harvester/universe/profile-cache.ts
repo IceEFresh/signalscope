@@ -1,8 +1,9 @@
 /**
  * 23o: Yahoo sector / industry for research-universe symbols the live universe doesn't cover (the 23e
  * directory stocks). Cached at scripts/output/backfill-profiles.json, additive: an entry, once written,
- * is kept. Used only for group membership, coverage and the 23o log columns; the P3-0k layers keep the
- * live universe's profiles, so no population or size changes.
+ * is kept. Used for group membership, coverage and the 23o log columns, and (23o2, Chris 2026-12-07) for the
+ * P3-0k sector / industry layers in research runs (`simulate-aligned`): live universe first, the cache for
+ * the rest. The live harvest and forward tests F1 / F2 never read it.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -45,4 +46,32 @@ export function mergeProfileCache(cache: ProfileCacheFile | null, fetched: Reado
 /** Group profiles: the live universe's where present, the cache for the rest. */
 export function groupProfiles(live: UniverseProfiles, cache: ProfileCacheFile | null): UniverseProfiles {
   return { ...(cache?.profiles ?? {}), ...live };
+}
+
+/** 23o2: where the P3-0k layers take each symbol's sector / industry from in a research run. */
+export type LayerBasis = "live" | "live+cache";
+
+/**
+ * 23o2: the profiles the P3-0k layers read. `live+cache` (the research default) is the group profiles
+ * (live universe first, then the cache); `live` keeps the pre-23o2 basis (live universe only).
+ */
+export function layerProfiles(live: UniverseProfiles, cache: ProfileCacheFile | null, basis: LayerBasis): UniverseProfiles {
+  return basis === "live" ? live : groupProfiles(live, cache);
+}
+
+/** 23o2: how many of the run's symbols got their layer profile from the live universe, from the cache, or from neither. */
+export function layerCoverage(symbols: readonly string[], live: UniverseProfiles, layer: UniverseProfiles): { live: number; cache: number; none: number } {
+  const out = { live: 0, cache: 0, none: 0 };
+  for (const s of symbols) {
+    if (live[s]) out.live++;
+    else if (layer[s]) out.cache++;
+    else out.none++;
+  }
+  return out;
+}
+
+/** 23o2: the report-header line for the layer basis and its coverage. */
+export function layerLine(basis: LayerBasis, cov: { live: number; cache: number; none: number }, cachePresent: boolean): string {
+  const src = basis === "live" ? "live universe only (--live-layers)" : cachePresent ? "live universe, then the research profile cache (23o2)" : `live universe only: no ${PROFILE_CACHE_FILE} (run backfill-research-profiles)`;
+  return `Sector / industry layers: ${src}; ${cov.live} symbols from the live universe, ${cov.cache} from the cache, ${cov.none} with neither (those layers count as not aligned).`;
 }

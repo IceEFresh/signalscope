@@ -2,6 +2,12 @@
 
 Chris's decisions, newest first: the date, his words where given, and what changed. Every session reads this file (see WORKFLOW "Decisions live in the repo"). Earlier decisions (Phases 1 to 3, up to 2026-11-30) live in PLAN.md, PHASE3-PREREG.md and PHASE3-PREP.md.
 
+## 2026-12-07
+
+### Groups and layers (answers to the 23o PR's questions, relayed by the reviewer)
+- **Q3 = B: the research profile cache feeds the P3-0k layers** in research runs; the live harvest and F1 / F2 are unchanged. Built in 23o2. It changes research results for the 23e directory symbols with no live profile (their sector and industry layers used to count as not aligned, halving the size), so it is logged as a scope decision (`backtesting-experiments.md` row 30). E4, E5, E6 and E10, which ran on 2026-12-06 on the old basis, re-run as `-layers`.
+- **Q2: WGMI is tied to the bitcoin miners' industry** (Yahoo "Capital Markets"), for coverage only. IAI stays the primary ETF for that industry.
+
 ## 2026-12-06
 
 ### Models and the graph
@@ -66,3 +72,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-07 | #170 (23r E12), fix round 1 | opus (claude-opus-5-5) | Answering REQUEST_CHANGES at d786bd9: industry key normalized with `normalizeIndustry` in `PeerUniverse.add`, a three-spelling test, and the in-run-peers sentence in PHASE3-PREP and the report header. |
 | 2026-12-07 | 23s offline Claude shadow scoring (plan/23s-session-scoring), new item | opus (claude-opus-5-5) | New. Table row: Opus (live-harvester change). Queue mode wins over the key and only warns on a write failure; the API shadow path is unchanged. Spec gap: the shadow call runs in the `web` container (ingest), not the harvester, so the queue is a `web` bind mount. Import SQL checked on a local Postgres. |
 | 2026-12-07 | #171 23s, second unit (manual fire: byte-identical unset/off test vs main, exact-string `SHADOW_SCORING` as main) | opus (claude-opus-5-5) | No review yet. Kept plan/23s-session-scoring rather than a duplicate PR on plan/23s-ai-shadow-queue. Fixture recorded by running main 23a1783; a mutation (case-insensitive `off`) fails it. |
+| 2026-12-07 | 23o2 profile cache into the P3-0k layers, WGMI on the miners (plan/23o2-profile-layers), new item | opus (claude-opus-5-5) | New. Table rows: Opus (it changes the sizes of research populations, a default research rule, and moves a NAS data step) and Haiku (`run-after.sh`, docs). `stp-sim.ts` exit logic and the live harvester are untouched. |
