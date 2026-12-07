@@ -294,7 +294,7 @@ Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `r
 
 Every decision Chris makes is recorded in `docs/DECISIONS.md` (date, his words, what changed), in the PR that acts on it. If no PR acts on it, the reviewer adds it in a small docs PR. The code graph (`graphify update .`) indexes that file along with the code and the other docs, so every session and every model reads the same source.
 
-### Models and sessions (Chris, 2026-12-01)
+### Models and sessions (Chris, 2026-12-01; tiers and graph rule 2026-12-06)
 
 Chris: "Try to use the cheapest model possible for a given task but check that the results are suitable. if not use a better model until the results meet our requirements."
 
@@ -307,20 +307,25 @@ Chris: "Try to use the cheapest model possible for a given task but check that t
   - writes a "Session notes" section in the PR body (what it did, what it left open, anything the next session must know);
   - then stops.
   No session carries more than one item, so nothing depends on chat context.
-- **Starting tier, by task:**
+- **Starting tier, by unit of work** (Chris, 2026-12-06: "delegating work to the model that is cheapest but still capable of completing the work"):
 
-  | Tier | Use it for |
-  |---|---|
-  | Haiku | Docs-only edits, adding a NAS step to `run-after.sh`, log rows, fixture renames, merging `main` into a branch |
-  | Sonnet (default builder) | Exploration items (`explore-*` modules, reports, tests), data-source and report work, review fixes |
-  | Opus | The reviewer; spec writing; changes to `stp-sim.ts` exit logic, look-ahead boundaries, the funnel or pairing core; debugging a failed NAS run |
+  | Tier | Scheduled task | Use it for |
+  |---|---|---|
+  | Haiku | SignalScope builder (Haiku) | Rebuilding a branch on main when the conflict resolutions are already written down; review fixes where every point is a test or report wording; docs-only edits; adding a NAS step to `run-after.sh`; log rows |
+  | Sonnet | SignalScope builder (one item per session) | New exploration items (`explore-*` modules, reports, tests); review fixes that change logic; data-source and report work |
+  | Opus | SignalScope builder (Opus) | Changes to default trading rules (exit B, triggers, event and earnings rules, size), `stp-sim.ts` exit logic, look-ahead boundaries, the funnel or pairing core; live-harvester changes; any unit escalated twice |
 
-- **Escalation rule.** Move the item up one tier for its next session if any of these happen:
-  - a review finds a correctness defect (a wrong rule, look-ahead, mispairing, or a test that wouldn't catch the bug), as opposed to a spec ambiguity;
+  The reviewer runs as "SignalScope reviewer (hourly overnight)" on Sonnet. It hands a PR to Opus (this Project's reviewer chat) when the PR changes a default trading rule, when the spec is ambiguous and the reading changes results, or when it is unsure.
+- **Escalation rule.** The reviewer fires the next unit for that item one tier up if any of these happen:
+  - a review finds a correctness defect (a wrong rule, look-ahead, mispairing, a null stored as a value, or a test that wouldn't catch the bug), as opposed to a spec ambiguity or a missing test;
+  - the same PR gets two REQUEST_CHANGES rounds at that tier;
   - CI fails twice in a row;
+  - a run ends with no push and no comment twice;
   - the session ignores the spec or a decision in `docs/DECISIONS.md`.
-  Two clean items in a row at a tier is the signal to try the tier below for that task type.
-- **The model used goes in the PR body** (`Model: sonnet` or similar). The reviewer keeps the running record in `docs/DECISIONS.md` under "Model log".
+  Three clean units in a row (approved with no CRITICAL finding) at a tier, for one row of the table, is the signal to try the tier below for that row.
+- **Model log.** Every builder PR adds one row to "Model log" in `docs/DECISIONS.md` for its session: date, item or PR with the unit type (a row of the table above), model, and the outcome so far (the verdict it answers, and whether a finding was a correctness defect). The reviewer reads the log before choosing a tier, so the record lives in the repo and the code graph indexes it.
+- **The model used also goes in the PR body** (`Model: <model>`).
+- **The code graph is the shared source.** Every session runs `graphify update .` on the commit it works from and reads the report before changing shared code. After every merge, and after every docs PR that records a decision, the reviewer rebuilds the graph on the new main and rewrites the Project doc `claude/signalscope-code-graph.md` (header "main @ <hash>, <date>"). Decisions, specs and the model log are only in the graph if they are in the repo, so they go in `docs/` and never only in a chat.
 
 ### Pine strategy sync
 
