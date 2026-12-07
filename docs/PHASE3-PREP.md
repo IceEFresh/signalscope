@@ -1858,3 +1858,13 @@ Spec: docs/WORKFLOW.md 23k (Chris, 2026-12-01).
 - **Scoring:** each test reports its trades, share of the base, net and control expectancy, the difference from the bare base and from its control, and the promotion bar (11 tries).
 - **Splits (descriptive):** every 23j column on the base. Numeric columns with more than 6 distinct values go by quintile; the rest by value, plus n/a.
 
+## 23l: exploration E7, well-bid FVG entry (as built)
+
+Spec: docs/WORKFLOW.md 23l (Chris, 2026-12-01).
+- **Run:** `simulate-aligned --years 5 --explore e7`. It first appends one `pending` row, then writes `explore-e7-<date>.md` and `-trades.csv`. The report uses the headline trades (ATR14 at D ≥ $1.50).
+- **Trigger (`wellBidFvgSetups`):** D is well-bid (higher high, higher low, close above the prior high, close > open) and completes a bullish FVG (low[D] − high[D−2] ≥ 0.25 ATR14(D)). Shorts are mirrored (well-offered, bearish FVG). The trigger type is `fvg_wb`.
+- **Order:** a buy-stop at D's high + fudge. The initial stop is high[D−2] − fudge, the gap's far side.
+- **Base:** the 23e base gate, `earnings5` not true, size 1.0, exit B with adds, matched controls.
+- **Report:** whole, by half, the newest 30% (`heldOutFrom` of the formation trades), long and short, and the promotion bar (1 try).
+- **Retest (descriptive, `retestOf`):** for each E7 gap, the first BUTN long (BRUTN short) trigger within 60 bars whose low (high) entered the still-active gap in the last 3 bars, as E3-11. It's reported for every retested gap, plus formation vs retest on the gaps that have both.
+

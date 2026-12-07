@@ -52,3 +52,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-06 | #157 23k rebuild on main | sonnet | Blocked for 3 runs by the Prisma network allowlist (environment, not model). Clean once fixed. |
 | 2026-12-06 | #157 23k fixes (tests, one report line) | sonnet | One REQUEST_CHANGES round (missing tests, no correctness defect). Approved, merged 42e1a1c. |
 | 2026-12-06 | #158 23l rebuild on main | sonnet | REQUEST_CHANGES: missing short-setup and retest edge tests, no correctness defect. |
+| 2026-12-07 | #158 23l fixes (tests only) | haiku merge-main | clean, approved |
