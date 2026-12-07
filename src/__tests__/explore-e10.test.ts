@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { FunnelTrade } from "@/lib/eval/funnel-sim";
-import { addSpyFlips, E10_TRIES, e10ExperimentRow, e10Lines, e10SimOptions, eventStopFollow, htfFlippedWithin, newFlipTable } from "@/lib/eval/explore-e10";
+import { addSpyFlips, E10_ALTS, E10_DEFAULT, E10_RUNS, E10_TRIES, e10ExperimentRow, e10Lines, e10SimOptions, eventStopFollow, htfFlippedWithin, newFlipTable } from "@/lib/eval/explore-e10";
 
 describe("23p E10 options and log rows", () => {
   it("the event rule goes on the trade and its controls; three tries", () => {
@@ -10,6 +10,17 @@ describe("23p E10 options and log rows", () => {
     expect(E10_TRIES).toBe(3);
     expect(e10ExperimentRow("beany", { number: 1, date: "d", commit: "c", reportPath: "r" })).toContain("(c) breakeven on any profit");
     expect(e10ExperimentRow("off", { number: 1, date: "d", commit: "c", reportPath: "r" }).split(" | ")).toHaveLength(14);
+  });
+
+  it("23p2: (a) v1 is the default and the pairing base; the 23p rule be1atr is one of the three alternatives; four populations", () => {
+    expect(E10_DEFAULT).toBe("e10_v1");
+    expect(E10_RUNS.map(([p]) => p)).toEqual(["e10_v1", "e10_be1atr", "e10_off", "e10_beany"]);
+    expect(E10_ALTS).toEqual(["be1atr", "off", "beany"]);
+    expect(E10_ALTS).toHaveLength(E10_TRIES);
+    const row = e10ExperimentRow("be1atr", { number: 1, date: "d", commit: "c", reportPath: "r" });
+    expect(row).toContain("Exploration E10 v1 vs be1atr");
+    expect(row).toContain("default macro event rule ((a) the P3-0j rule");
+    expect(row).toContain("breakeven at ≥ 1 ATR (the 23p rule)");
   });
 });
 
@@ -44,7 +55,7 @@ describe("23p trend-change study", () => {
 });
 
 describe("23p E10 report", () => {
-  it("pairs the default (be1atr) with v1, off and beany, counts breakeven moves and the ones stopped there", () => {
+  it("pairs the default (a) v1 with be1atr, off and beany, counts breakeven moves and the ones stopped there", () => {
     const tr = (population: string, scanId: string, netR: number, extra: Partial<FunnelTrade> = {}) =>
       ({ population, arm: "stop", symbol: "X", scanId, dir: 1, type: "inside", netR, controlNetR: 0, reason: "stop", eventTiers: [], path: { atrEntry: 2 }, ...extra }) as unknown as FunnelTrade;
     const lines = e10Lines(
@@ -60,12 +71,12 @@ describe("23p E10 report", () => {
       { "no event": { n: 10, flipped5: 4, flipped20: 8 } },
       { date: "d", commit: "c", from: "2025-01-01", to: "2025-12-31", symbols: 1, cuts: { mid: "2025-03-01", heldFrom: null } },
     ).join("\n");
-    expect(lines).toContain("| (a) the old P3-0j rule | 2 | 0.750 | 0.000 | 1.5 |");
-    expect(lines).toMatch(/\| breakeven at ≥ 1 ATR \(the new exit B\) \| 2 \| 0\.450 .*\| – \| – \| – \| – \|/);
-    expect(lines).toMatch(/\| \(a\) the old P3-0j rule .*\| -0\.300 \(2\) \| -0\.600 \| 0\.000 \|/);
-    expect(lines).toMatch(/\| \(b\) no event rule .*\| 0\.900 \(1\) \|/);
+    expect(lines).toMatch(/\| \(a\) the P3-0j rule \(exit B default, 23p2\) \| 2 \| 0\.750 \| 0\.000 \| 1\.5 .*\| – \| – \| – \| – \|/);
+    expect(lines).toMatch(/\| breakeven at ≥ 1 ATR \(the 23p rule\) \| 2 \| 0\.450 .*\| 0\.300 \(2\) \| 0\.600 \| 0\.000 \|/);
+    expect(lines).toMatch(/\| \(b\) no event rule .*\| 1\.500 \(1\) \|/);
     expect(lines).toMatch(/\| \(c\) breakeven on any profit .*\| 0\.500 \(1\) \|/);
-    expect(lines).toContain("**Breakeven at ≥ 1 ATR (exit B) at work:** 2 of 2 trades (100.0%) were moved to breakeven before an event; 1 of those (50.0%) were then stopped at breakeven");
+    expect(lines.indexOf("| (a) the P3-0j rule")).toBeLessThan(lines.indexOf("| breakeven at ≥ 1 ATR (the 23p rule) |"));
+    expect(lines).toContain("**Breakeven at ≥ 1 ATR (the 23p rule) at work:** 2 of 2 trades (100.0%) were moved to breakeven before an event; 1 of those (50.0%) were then stopped at breakeven");
     expect(lines).toContain("**(c) Breakeven on any profit at work:** 1 of 1 trades");
     expect(lines).toContain("| no event | 10 | 40.0% | 80.0% |");
     expect(lines).toContain("≥ 3R in 100.0%");

@@ -197,12 +197,12 @@ Chris is the decision-maker. Questions either session can't answer go to him.
      - The SPDR industry ETFs (XBI, XME, XOP…) are already modified equal-weight; they get the synthetic index as a twin too.
    - **Size rotation** (Chris, 2026-12-01: "monitor for rotation from large cap to smaller names"). IWM ÷ SPY as a ratio with the same 22x rule: `small_state` = `small_leading` / `mixed` / `large_leading`, plus the ratio's distance from its 20 SMA, on every trade. IWM is already in `MACRO_ETFS`, so no new fetch is needed. Descriptive only; testing it as a gate is its own logged try.
    - Tests on fixtures: the index arithmetic (a member missing a bar is excluded that day, not zero), the 5-member minimum, the map being the single source (no other ETF list in `src/`).
-23p. **Event rule: breakeven at ≥ 1 ATR before macro events** (Chris, 2026-12-01, final). Build it before 23j.
+23p. **Event rule: breakeven at ≥ 1 ATR before macro events** (Chris, 2026-12-01; superseded by 23p2 on 2026-12-07, when exit B's default went back to the P3-0j rule). Build it before 23j.
    - **Decisions, in order.**
      - About 13:50, Chris picked the option "BE only at ≥ 1 ATR profit". The #155 smoke run had shown breakeven on any profit losing to both the old rule and no rule.
      - 16:31: "we've established that the trailing stop leading up to economic data is hurting us. This was intended to protect profits but i don't think we need it."
      - 17:54: "keep the b/e at 1 atr before macro events."
-     - **Final rule (exit B default).** At the close before every macro event (in-hours or out-of-hours), a trade with close − fill ≥ ATR14 at that bar moves its stop to breakeven (the fill, or the weighted cost after adds). Below that, the stop is unchanged. There is no bar stop at any profit level, and the stop never loosens. Other profit protection is tested separately in 23q.
+     - **Final rule on 2026-12-01 (exit B default until 23p2; now E10's `be1atr` alternative).** At the close before every macro event (in-hours or out-of-hours), a trade with close − fill ≥ ATR14 at that bar moves its stop to breakeven (the fill, or the weighted cost after adds). Below that, the stop is unchanged. There is no bar stop at any profit level, and the stop never loosens. Other profit protection is tested separately in 23q.
    - **E10** (`--explore e10`, tries 3, logged before the run): `p3k3_all` under the final rule, paired by trade against:
      - (a) v1, the P3-0j tiers;
      - (b) `off`, no event rule;
@@ -218,6 +218,15 @@ Chris is the decision-maker. Questions either session can't answer go to him.
      - the earnings rule is unchanged;
      - F1 / F2 use v1.
    - Add the step to `run-after.sh`.
+
+23p2. **Revert exit B's macro event rule to the old P3-0j rule** (Chris, 2026-12-07 07:51 PT, "Proceed"; a default trading-rule change, Opus tier). Branch `plan/23p2-event-rule-revert`.
+   - **Evidence.** E10 on the 5-year backfill at fcb0b95, 19,745 paired trades: the 23p default `be1atr` minus (a) the old P3-0j rule was −0.022R per trade, negative in half 1 (−0.024), half 2 (−0.021) and the newest 30% (−0.008). `be1atr` minus no rule was +0.004R; `be1atr` minus beany was −0.007R. The results stay off GitHub; only these summary numbers are quoted.
+   - **Rule.** Exit B's default `eventRule` becomes exactly what E10 ran as (a), `v1`: at the close before a macro event, open profit ≥ 2R → bar stop (that bar's low − fudge); ≥ 1 ATR14 → breakeven (the fill, or the weighted cost after adds); otherwise hold. It never loosens. The ×0.5 out-of-hours size stays dropped (#154): E10's (a) only changed the event rule, and every E10 population used the same p3k3 v2 size without the half.
+   - **Unchanged:** F1 / F2 (they pin `v1` explicitly), the earnings rule, every size.
+   - **E10** keeps its four populations. (a) `v1` is the default and the pairing base; `be1atr` (the 23p rule), (b) `off` and (c) `beany` are the three alternatives, so a re-run reads correctly.
+   - **Pine:** `docs/pine/stp-strategy.pine`'s `SYNC:` line and notes name the reverted rule; Pine still has no event calendar, so it isn't modelled.
+   - **Records:** DECISIONS 2026-12-07 (supersedes 2026-12-01 17:54), PHASE3-PREP "23p" as built, experiment-log row 29's note and a new scope-decision row.
+   - **Tests on fixtures:** the default equals `v1` trade for trade on the exit-B fixture; F1 / F2 unchanged; tests that expected `be1atr` as the default updated.
 
 23q. **E11: market and sector reversal protection.** Chris, 2026-12-01, 16:31: "if the market or sector hits a reversal signal - BRUTN, exhaustion candle, distribution, we should set a bar stop, esp if we're more than 1 atr from the pmX. Do this for trades between 1 ATR and 3R." And at 16:41: "protect 'small' profits if the market/sector are rolling over or pausing". Exploration only; exit B is unchanged until E11 passes the promotion bar. Build it after 23o (it needs 23j's market and sector series), then 23r.
    - **Eligible trades:** at the close of session j, open profit is between +1 ATR14 and +3R, and the trade hasn't touched 3R yet (it isn't trailing).

@@ -2,6 +2,15 @@
 
 Chris's decisions, newest first: the date, his words where given, and what changed. Every session reads this file (see WORKFLOW "Decisions live in the repo"). Earlier decisions (Phases 1 to 3, up to 2026-11-30) live in PLAN.md, PHASE3-PREREG.md and PHASE3-PREP.md.
 
+## 2026-12-07
+
+### Exits and events
+- **Event rule back to the old P3-0j rule (23p2).** 07:51 PT: "Proceed". Exit B's default macro event rule is `v1` again, exactly as E10 ran it as (a): at the close before a macro event, open profit ≥ 2R → bar stop; ≥ 1 ATR14 → breakeven; otherwise hold.
+  - **This supersedes the 2026-12-01 17:54 `be1atr` decision** ("keep the b/e at 1 atr before macro events"). `be1atr` stays as one of E10's alternatives.
+  - **Evidence:** E10 on the 5-year backfill at fcb0b95, 19,745 paired trades. `be1atr` minus (a) the old P3-0j rule was −0.022R per trade, and negative in half 1 (−0.024), half 2 (−0.021) and the newest 30% (−0.008). `be1atr` minus no rule was +0.004R; `be1atr` minus beany was −0.007R.
+  - **Unchanged:** no out-of-hours half size (#154; E10's (a) didn't include it), the earnings rule, F1 / F2 (still pinned to `v1`).
+  - It's a scope decision based on an exploration, not a vault result: experiment-log row 30.
+
 ## 2026-12-06
 
 ### Models and the graph
@@ -66,3 +75,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-07 | #170 (23r E12), fix round 1 | opus (claude-opus-5-5) | Answering REQUEST_CHANGES at d786bd9: industry key normalized with `normalizeIndustry` in `PeerUniverse.add`, a three-spelling test, and the in-run-peers sentence in PHASE3-PREP and the report header. |
 | 2026-12-07 | 23s offline Claude shadow scoring (plan/23s-session-scoring), new item | opus (claude-opus-5-5) | New. Table row: Opus (live-harvester change). Queue mode wins over the key and only warns on a write failure; the API shadow path is unchanged. Spec gap: the shadow call runs in the `web` container (ingest), not the harvester, so the queue is a `web` bind mount. Import SQL checked on a local Postgres. |
 | 2026-12-07 | #171 23s, second unit (manual fire: byte-identical unset/off test vs main, exact-string `SHADOW_SCORING` as main) | opus (claude-opus-5-5) | No review yet. Kept plan/23s-session-scoring rather than a duplicate PR on plan/23s-ai-shadow-queue. Fixture recorded by running main 23a1783; a mutation (case-insensitive `off`) fails it. |
+| 2026-12-07 | 23p2 event rule revert (plan/23p2-event-rule-revert), default trading-rule change | opus (claude-opus-5-5) | New. Default `eventRule` → `v1`; E10 relabelled with (a) as the base; the exit-B fixture shows default ≡ v1 on all 106 entries, only 2 of 424 exits change versus the 23p default. |

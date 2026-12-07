@@ -304,7 +304,9 @@ describe("23q E11 report", () => {
 
 describe("23q proof of no change: exit B is byte-identical to main", () => {
   // exitb-default-main.json was written by fixtures/e11/exitb-cases.ts run on main @ ae44111 (424 exits:
-  // stops, gaps, breakeven after adds, the 3R trail, earnings bar stop and sale, end of data)
+  // stops, gaps, breakeven after adds, the 3R trail, earnings bar stop and sale, end of data), then
+  // rewritten by 23p2 when exit B's default event rule went back to v1 (2 exits changed; the 23p file is
+  // kept as exitb-23p-be1atr.json, see event-rule-default.test.ts)
   const main = readFileSync(join(__dirname, "fixtures/e11/exitb-default-main.json"), "utf8");
   const noRecord = (x: object) => {
     const { reversal, ...rest } = x as { reversal?: unknown };
