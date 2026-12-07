@@ -47,7 +47,7 @@ import type { SharesRow } from "@/lib/harvester/shares-outstanding";
 import type { SplitEvent } from "@/lib/harvester/splits";
 import { E9_TESTS, e9Base, e9ExperimentRow, e9Lines, accumulationAt, changeOfCharacterAt, E9_PERF_1M, E9_PERF_1W, openDistAt, openTurnAt, perfAt, perfPass, rsTurnFrom, sma50TurnAt, stage12At } from "@/lib/eval/explore-e9";
 import { E3_TESTS, e3Base, e3ExperimentRow, e3Lines, e3SplitsCsv, leaderFirstAt, sma20gt50At, weeklyTrendAt, weeklyTriggerAt, type E3Extras } from "@/lib/eval/explore-e3";
-import { addSpyFlips, E10_RUNS, e10ExperimentRow, e10Lines, e10SimOptions, eventStopFollow, newFlipTable, type EventStopFollow } from "@/lib/eval/explore-e10";
+import { addSpyFlips, E10_ALTS, E10_DEFAULT, E10_RUNS, e10ExperimentRow, e10Lines, e10SimOptions, eventStopFollow, newFlipTable, type EventStopFollow } from "@/lib/eval/explore-e10";
 import { E6_RUNS, E6_SPEC, E6_VARIANTS, e6ExperimentRow, e6SimOptions } from "@/lib/eval/explore-e6";
 import { E12_PEERS, E12_RUNS, E12_VARIANTS, PeerUniverse, e12CoverageLine, e12ExperimentRow, e12Lines, e12SimOptions, rankPeers, type E12Coverage } from "@/lib/eval/explore-e12";
 import { datedKinds, E11_MARKET, E11_RUNS, E11_VARIANTS, e11ExperimentRow, e11Lines, e11SimOptions, type DatedKinds, type E11Context } from "@/lib/eval/explore-e11";
@@ -252,13 +252,13 @@ async function main() {
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E9_TESTS.map((x, k) => e9ExperimentRow(x, { number: n0 + k, date: e9.date, commit: e9.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e9] logged experiment rows ${n0}-${n0 + E9_TESTS.length - 1} in ${LOG_PATH}`);
   }
-  // 23p: the three E10 tries (breakeven at ≥ 1 ATR vs v1, vs no rule, vs breakeven on any profit) are logged before the run
+  // 23p / 23p2: the three E10 tries (the default v1 vs the 23p rule be1atr, vs no rule, vs breakeven on any profit) are logged before the run
   const e10 = explore === "e10" ? { trades: [] as FunnelTrade[], follows: [] as EventStopFollow[], flips: newFlipTable(), date: now.toISOString().slice(0, 10), commit: commitId() } : null;
   if (e10) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
     const reportPath = `scripts/output/explore-e10-${e10.date}${runTag}.md`;
-    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + (["v1", "off", "beany"] as const).map((r, k) => e10ExperimentRow(r, { number: n0 + k, date: e10.date, commit: e10.commit, reportPath })).join("\n") + "\n");
+    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E10_ALTS.map((r, k) => e10ExperimentRow(r, { number: n0 + k, date: e10.date, commit: e10.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e10] logged experiment rows ${n0}-${n0 + 2} in ${LOG_PATH}`);
   }
   // 23i: the two E6 variants are logged before the run
@@ -613,7 +613,7 @@ async function main() {
       continue;
     }
     if (e10) {
-      // 23p: p3k3_all under exit B (breakeven at ≥ 1 ATR), v1, no event rule and breakeven on any profit; nothing else runs
+      // 23p / 23p2: p3k3_all under exit B's default (v1), be1atr, no event rule and breakeven on any profit; nothing else runs
       const c3 = p3k3Candidates(input, layers, ctx);
       const barDates = bars.map((b) => barDateOf(b) ?? "");
       const states = htfStateSeries(bars);
@@ -621,7 +621,7 @@ async function main() {
       for (const [p, rule] of E10_RUNS) {
         const ts = simulateFunnelSymbol(input, c3, p, "stop", ctx, e10SimOptions(p3k3SimOptions("p3k3_all"), rule)).trades;
         e10.trades.push(...ts);
-        // The old rule's event stops: what the stock did next (hindsight, descriptive)
+        // The P3-0j rule's (a) event stops: what the stock did next (hindsight, descriptive)
         if (rule === "v1")
           for (const t of ts.filter((x) => x.reason === "event_stop")) {
             const x = barDates.indexOf(t.exitDate);
@@ -933,7 +933,7 @@ async function main() {
     const eventsOn = new Map<string, string[]>();
     for (const e of events) if (["FOMC", "CPI", "NFP", "PPI"].includes(e.event)) (eventsOn.get(e.date) ?? eventsOn.set(e.date, []).get(e.date)!).push(e.event);
     addSpyFlips(e10.flips, htfStateSeries(spy), spyDates, (d) => sessions.has(d), eventsOn);
-    const base = e10.trades.filter((t) => t.population === "e10_be1atr");
+    const base = e10.trades.filter((t) => t.population === E10_DEFAULT);
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(base.map((t) => t.scanId)) };
     const reportPath = `scripts/output/explore-e10-${e10.date}${runTag}.md`;
     mkdirSync("scripts/output", { recursive: true });

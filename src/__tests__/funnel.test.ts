@@ -248,13 +248,23 @@ describe("exit rules: event stop and earnings", () => {
     expect(x.exit).toBeCloseTo(119.5 - 0.22, 9);
   });
 
-  // 23p: the default is breakeven at ≥ 1 ATR profit (Chris, 2026-12-01 17:54); E10 also runs off and beany
-  it("default (be1atr): profit at 1 ATR → breakeven; just under 1 ATR → stop left as is; a ≥ 2R trade gets breakeven, never a bar stop", () => {
+  // 23p2 (Chris, 2026-12-07): the default is v1 again, the P3-0j tiers; E10 also runs be1atr (the 23p rule), off and beany
+  it("default (v1): ≥ 2R → bar stop, ≥ 1 ATR → breakeven, under 1 ATR → stop left as is; identical to an explicit v1", () => {
     const ev = { eventBefore: new Set([1]) };
+    const at2R = run([[100, 100.5, 99.5, 100], day1(125), dip(125)], ev);
+    expect(at2R).toMatchObject({ reason: "event_stop", eventTiers: ["event_bar"] });
+    expect(at2R.exit).toBeCloseTo(123.5 - 0.22, 9);
     expect(run([[100, 100.5, 99.5, 100], day1(102), dip(102)], ev)).toMatchObject({ reason: "event_stop", exit: 100, eventTiers: ["event_be"] });
     expect(run([[100, 100.5, 99.5, 100], day1(101.99), dip(101.99)], ev)).toMatchObject({ reason: "stop", exit: 90, eventTiers: ["event_hold"] });
-    expect(run([[100, 100.5, 99.5, 100], day1(125), dip(125)], ev)).toMatchObject({ reason: "event_stop", exit: 100, eventTiers: ["event_be"] });
-    expect(run([[100, 100.5, 99.5, 100], day1(102), dip(102)], { ...ev, eventRule: "be1atr" })).toEqual(run([[100, 100.5, 99.5, 100], day1(102), dip(102)], ev));
+    for (const c of [125, 120, 119.99, 102, 101.99, 100])
+      expect(run([[100, 100.5, 99.5, 100], day1(c), dip(c)], ev)).toEqual(run([[100, 100.5, 99.5, 100], day1(c), dip(c)], v1([1])));
+  });
+
+  it("be1atr (the 23p rule, now an E10 alternative): ≥ 1 ATR → breakeven, under → stop left as is; a ≥ 2R trade gets breakeven, never a bar stop", () => {
+    const be = { eventBefore: new Set([1]), eventRule: "be1atr" as const };
+    expect(run([[100, 100.5, 99.5, 100], day1(102), dip(102)], be)).toMatchObject({ reason: "event_stop", exit: 100, eventTiers: ["event_be"] });
+    expect(run([[100, 100.5, 99.5, 100], day1(101.99), dip(101.99)], be)).toMatchObject({ reason: "stop", exit: 90, eventTiers: ["event_hold"] });
+    expect(run([[100, 100.5, 99.5, 100], day1(125), dip(125)], be)).toMatchObject({ reason: "event_stop", exit: 100, eventTiers: ["event_be"] });
   });
 
   it("off: the stop is untouched before every event, in profit or not", () => {

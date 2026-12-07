@@ -1791,10 +1791,13 @@ Spec: docs/WORKFLOW.md 23i (Order Flow Masterclass module 3).
 - **Scoring:** per setup and paired against exit B, with the E1 report. `e1Lines` now takes a `SetupExploration` spec (title, item, tries, base, variants); with no spec, E1's output is byte-identical.
 - **Proof of no change:** the 2-year default trades CSV and the E1 report are byte-identical before and after.
 
-## 23p: event rule, breakeven at ≥ 1 ATR (as built)
+## 23p: event rule, breakeven at ≥ 1 ATR (as built; default reverted by 23p2)
 
 Spec: docs/WORKFLOW.md 23p and docs/DECISIONS.md (Chris, 2026-12-01, final at 17:54: "keep the b/e at 1 atr before macro events"). It's a scope decision, not a tested result, and has experiment-log row 29.
-- **Exit B's event rule** (`ExitExtras.eventRule`, default `be1atr`): at the close before every macro event (in-hours or out-of-hours), open profit (close − fill) of at least ATR14 at that bar moves the stop to breakeven (the fill, or the size-weighted cost after adds). Below 1 ATR the stop is unchanged. There's no bar stop at any profit level, and the stop never loosens. After the event, exit B's own rules manage the trade. Other rules:
+
+**23p2 (Chris, 2026-12-07, "Proceed"; WORKFLOW 23p2):** exit B's default is `v1` again (`DEFAULT_EVENT_RULE` in `stp-sim.ts`), the P3-0j tiers exactly as E10 ran them as (a): ≥ 2R → bar stop, ≥ 1 ATR14 → breakeven, otherwise hold. E10 at fcb0b95 (19,745 paired trades) had `be1atr` minus (a) at −0.022R per trade (half 1 −0.024, half 2 −0.021, newest 30% −0.008). The out-of-hours half size stays dropped, and F1 / F2 still pin `v1`. E10 keeps its four populations, now with `e10_v1` first as the pairing base (`E10_DEFAULT`) and `be1atr`, `off` and `beany` as the alternatives (`E10_ALTS`; the logged rows read "Exploration E10 v1 vs …"). The text below describes 23p as built on 2026-12-01.
+
+- **Exit B's event rule** (`ExitExtras.eventRule`, default `be1atr` until 23p2): at the close before every macro event (in-hours or out-of-hours), open profit (close − fill) of at least ATR14 at that bar moves the stop to breakeven (the fill, or the size-weighted cost after adds). Below 1 ATR the stop is unchanged. There's no bar stop at any profit level, and the stop never loosens. After the event, exit B's own rules manage the trade. Other rules:
   - `v1` keeps the P3-0j tiers (bar stop at ≥ 2R, breakeven at ≥ 1 ATR14). Forward tests F1 and F2 use it on their trades and controls (`fwdSimOptions`), because they're pre-registered.
   - `off`: no event rule (E10's comparison; 16:31's reading).
   - `beany`: breakeven on any profit (the 10:14 version, as first built in #155; E10's comparison).
