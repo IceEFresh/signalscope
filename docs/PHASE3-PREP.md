@@ -1905,7 +1905,7 @@ Code: `src/lib/harvester/universe/groups.json` (the map), `groups.ts` (typed loa
 - **One map.** `groups.json` holds the 11 sectors (each with its Invesco RSP* twin), the 33 primary industry ETFs with their Yahoo industries, extra ETFs (SOXX and XBI as second gauges for semis and biotech; LIT and MJ unmapped; QTUM, AIQ, CIBR and WGMI themes), the macro gauges (adds VXX and IBIT), SPY/RSP and QQQ/QQEW, and IWM/SPY for size. `sector-rotation.ts` derives `SECTOR_ETFS`, `INDUSTRY_ETFS` and the fetch lists from it, so every caller reads the file. A test fails if any other file under `src/` maps a sector or industry to an ETF.
   - The primary industry → ETF map is unchanged, so the layers, RS vs industry and the live features are unchanged. An extra ETF never becomes a primary. A test pins main's hand-built maps (`src/__tests__/fixtures/universe/sector-industry-etfs-pre-23o.json`) and checks every old sector and industry key (each dash form), the live `LAYER_ETFS`, and that the only additions are the five rotation charts below.
   - The live sector-rotation fetch gains SOXX, XBI, WGMI, VXX and IBIT (68 charts, from 63), stats in `Scan.sectorRotation.etfs` only. The twins are fetched for research only (`simulate-stp --etfs-only`).
-- **Profiles.** The live universe's profiles cover only its members, so `backfill-research-profiles.ts` fetches Yahoo assetProfile for the other research symbols into `scripts/output/backfill-profiles.json` (additive; empties recorded, failures retried next run). Group membership, coverage and the 23o columns use the live profiles first, then the cache. **The P3-0k layers keep the live profiles only**, so no trade, size or result changes.
+- **Profiles.** The live universe's profiles cover only its members, so `backfill-research-profiles.ts` fetches Yahoo assetProfile for the other research symbols into `scripts/output/backfill-profiles.json` (additive; empties recorded, failures retried next run). Group membership, coverage and the 23o columns use the live profiles first, then the cache. As built in 23o the P3-0k layers kept the live profiles only; 23o2 (below) changed that for research runs.
 - **Synthetic industry indices** (`EwIndexBuilder`), on SPY's sessions, bars ≤ D:
   - A member contributes a one-session return on t only with a bar on t and on the session before. A member missing a bar is left out that day and the next, never counted as zero.
   - Each day's bar is the prior index close × the members' mean open / high / low / close ratios to their prior close; high and low are widened to hold the open and close. Volume is the summed dollar volume.
@@ -1916,6 +1916,34 @@ Code: `src/lib/harvester/universe/groups.json` (the map), `groups.ts` (typed loa
 - **Coverage report** (`groupCoverageLines`): per ETF and per industry, member stocks and the count passing the 23e base screen (ATR ≥ $1.00 research base) per window session, as the mean and the last session. Flagged "no tradable members" only when none passed on any session. Themes and unmapped ETFs with no industries in the map are listed apart and never flagged, as are the macro gauges. Nothing is removed.
 - **Splits** (`groupSplitLines`, descriptive): P3-0k3 and `p3k4` by `small_state`, both market EW states, `sec_ew_state`, `ind_ew_state` and the industry index's calendar opens, long and short, full and held out. A gate on any of them is its own logged try.
 - **NAS:** three steps at the end of `run-after.sh`: the profiles, the ETF cache with the twins, then `simulate-aligned --years 5 --groups` (writes `groups-<date>.md` and `groups-<date>-trades.csv`; no experiment rows).
+
+## 23o2: the research profile cache feeds the P3-0k layers; WGMI on the miners (as built)
+
+Chris, 2026-12-07, answering the 23o PR's questions: Q3 = B, Q2 = WGMI tied to the bitcoin miners' industry.
+
+- **Layers (Q3 = B).** In every research run, the stock's sector and industry for the P3-0k layers come from the live universe's profile, then `backfill-profiles.json`. Research runs are `simulate-aligned` (the plain run, `--explore`, `--htf-csv`, `--groups`), `simulate-funnel` and `simulate-stp`.
+  - All three call `researchLayers` in `profile-cache.ts`, which gives the same profiles 23o groups, E11 and E12 already read.
+  - In `simulate-aligned` this covers:
+    - the sector and industry layers (the size halves for each layer that isn't aligned);
+    - the sector ETF closes behind RS20 vs sector;
+    - the Livermore failing-leaders pass;
+    - Wyckoff's "sector starting to move".
+  - In `simulate-funnel` and `simulate-stp` it covers the Power Pyramid sector and industry inputs (and `simulate-stp`'s §1g sector count).
+  - It changes results for the 23e directory symbols that had no live profile: their sector and industry layers were "not aligned" (halving the size) and are now judged on their own ETFs. Symbols in the live universe are unchanged; a live profile always wins over the cache.
+  - **Not changed: the live harvest.** `alignLayersFor`, `liveContextFor` and `tickerSectorFeatures` take the live profiles only, and no live module imports the cache. A test pins `LAYER_ETFS` and the live layer output for a live symbol.
+  - **Not changed: forward tests F1 / F2.** `--forward` returns before any profile is read, and `forward-run.ts` passes no layers. A test pins this.
+  - **Not changed: `fudge-sweep`.** It wasn't named in the decision, and it runs on the old cached universe.
+  - `--live-layers` keeps the pre-23o2 basis, so an earlier result can be reproduced. Each research run prints the basis and how many symbols took their layers from the live universe, from the cache, or from neither. In `simulate-aligned` this line is in every report header.
+  - Logged as a scope decision in `scripts/backtesting-experiments.md` (row 30), as PR 1-0 and 23p were.
+- **WGMI (Q2).** `groups.json` lists WGMI (a theme gauge) on Yahoo's "Capital Markets", where Yahoo puts most listed bitcoin miners, as CIBR is listed on "Software—Infrastructure". This feeds coverage counts and its synthetic twin only. IAI stays the primary ETF for Capital Markets, so no layer, RS or live feature changes. WGMI is no longer reported as an industry-less theme.
+- **NAS** (`run-after.sh`):
+  - The original 23f, E4, E5, E6 and E10 steps stay where they were. E4, E5, E6 and E10 now carry `--live-layers`, so they keep the 2026-12-06 basis even once a cache exists.
+  - The 23o research profiles backfill moves to after 23j and before E3.
+  - Right after the backfill come the re-runs on the new layers: 23f, E4, E5, E6 and E10 with `--tag layers`. They write `illiquid-vs-universe-<date>-layers.md` and `explore-e4|e5|e6|e10-<date>-layers.md`, so the 2026-12-06 files stay. The explorations log their rows again.
+  - 23f reads no profile, so its re-run differs only in its date range.
+  - E3 and everything after it run on the new layers.
+  - The 23j HTF CSV runs before the backfill. On the first batch it has no cache yet, so it stays on the old basis.
+  - `--tag <t>` (in `simulate-aligned` and `illiquid-report`) adds `-<t>` to the report and CSV names.
 
 ## 23q: exploration E11, market and sector reversal protection (as built)
 

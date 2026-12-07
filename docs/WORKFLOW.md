@@ -289,6 +289,8 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Not in this item:** the outcome comparison of `session_ai_score` vs `aiScore` / `shadow_ai_score` (it needs forward days and joins the Phase 3 shadow comparison); the PnD and report call points.
    - **NAS:** set `SHADOW_SCORING=queue` in `.env`. It's a live-harvest change, not a `run-after.sh` step. (Builder, 23s: the shadow call runs inside `processSignals` in the `web` container, behind `/api/harvest/ingest`, not in the harvester container. So the queue is a bind mount on `web`, which runs as uid 1001: `mkdir -p scripts/output/ai-queue && sudo chown 1001:1001 scripts/output/ai-queue`, then `docker compose up -d --build web`. Rebuild the harvester image too, for the import script. See `scripts/ai-session/README.md`.)
 
+23o2. **Research profile cache feeds the P3-0k layers; WGMI on the miners** (Chris, 2026-12-07, his answers to 23o's questions 3 and 2; as built in PHASE3-PREP "23o2"). In research runs (`simulate-aligned` and its explorations, `simulate-funnel`, `simulate-stp`), the layers take the live universe's profile, then the 23o cache. `--live-layers` keeps the old basis. The live harvest and F1 / F2 are unchanged, with tests. WGMI covers Yahoo's "Capital Markets" (coverage only, IAI stays primary). Scope decision logged in `backtesting-experiments.md`. NAS: the profiles backfill moves to before E3. It is followed by `-layers` re-runs of 23f, E4, E5, E6 and E10, while the original steps keep `--live-layers`.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:

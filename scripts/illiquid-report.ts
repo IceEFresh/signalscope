@@ -22,6 +22,10 @@ const PACE_MS = 300;
 async function main() {
   const now = new Date();
   const refresh = process.argv.includes("--refresh");
+  // 23o2: --tag <t> adds -<t> to the file names (the NAS -layers re-run keeps the Dec 6 files). This report reads no sector / industry profile.
+  const ti = process.argv.indexOf("--tag");
+  const tag = ti >= 0 ? process.argv[ti + 1] ?? "" : "";
+  if (ti >= 0 && !/^[a-z0-9-]+$/.test(tag)) throw new Error(`--tag ${tag}: lower-case letters, digits and hyphens only`);
   mkdirSync(CACHE, { recursive: true });
   const rows = await prisma.validatedTicker.findMany({
     where: { inUniverse: { not: null } },
@@ -91,7 +95,7 @@ async function main() {
   }
 
   const date = now.toISOString().slice(0, 10);
-  const base = `scripts/output/illiquid-vs-universe-${date}`;
+  const base = `scripts/output/illiquid-vs-universe-${date}${tag ? `-${tag}` : ""}`;
   writeFileSync(
     `${base}.md`,
     illiquidLines(obs, { date, commit: commitId(), from: rows[0]?.createdAt.toISOString().slice(0, 10) ?? null, to: rows.at(-1)?.createdAt.toISOString().slice(0, 10) ?? null, rows: rows.length, skipped }).join("\n"),

@@ -13,7 +13,7 @@
 //     -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
 //     -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT=$(git rev-parse --short HEAD) \
 //     harvester npx tsx scripts/simulate-stp.ts --dataset backfill
-// Options: --exit A|B|C (default all three), --years 2, --from / --to (23b vault: fetch the ETFs into scripts/output/vault only), --dry-run (summary only), --etfs-only (23j: fetch the ETF cache, incl. IWM and, since 23o, the equal-weight twins, and stop), --warmup-days N (default 300), --refresh (refetch the cached ETFs). Exit B (STP
+// Options: --exit A|B|C (default all three), --years 2, --from / --to (23b vault: fetch the ETFs into scripts/output/vault only), --dry-run (summary only), --etfs-only (23j: fetch the ETF cache, incl. IWM and, since 23o, the equal-weight twins, and stop), --warmup-days N (default 300), --refresh (refetch the cached ETFs), --live-layers (23o2: live universe profiles only; by default the layers fall back to the 23o research profile cache). Exit B (STP
 // management, §1e/§1j) is primary and gets the verdicts; exit A (fixed 3R) is a reference and
 // exit C (the §1j "choppy" variant: adds every 1 × ATR, trail from 2R) is descriptive, neither
 // with verdicts.
@@ -21,6 +21,7 @@
 import "dotenv/config";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { researchLayers } from "@/lib/harvester/universe/profile-cache";
 import { prisma } from "@/lib/prisma";
 import { fetchYahooChart } from "@/lib/harvester/yahoo-chart";
 import { parseChartBars, etParts, type DailyBar } from "@/lib/harvester/universe/bar-metrics";
@@ -146,6 +147,9 @@ async function main() {
   } catch (err) {
     console.warn(`[stp-sim] no sector/industry profiles (${err instanceof Error ? err.message : err}); sector and industry layers count as mixed`);
   }
+  // 23o2 (Chris, 2026-12-07): the layers fall back to the 23o research profile cache; --live-layers keeps the old lookup
+  const layers23o2 = researchLayers(profiles, process.argv.includes("--live-layers"));
+  console.log(`[stp-sim] ${layers23o2.line(symbols)}`);
   console.log(`[stp-sim] ${symbols.length} symbols (${Object.keys(profiles).length} with a sector/industry profile), ${sessionList.length} sessions ${sessionList[0]}..${sessionList.at(-1)}, exits ${exits.join(", ")}`);
 
   // P3-0i3: EDGAR earnings sessions per ticker (EGOP); a symbol without a file gets none, never a guess
@@ -195,7 +199,7 @@ async function main() {
         acc.pullbackBars.push(p.pullback.medianBars);
       }
     }
-    const prof = profiles[sym];
+    const prof = layers23o2.profiles[sym];
     const sectorEtf = prof?.sector ? SECTOR_ETFS[prof.sector] ?? null : null;
     const industryEtf = industryEtfFor(prof?.industry);
     const pyramid: PyramidInputs = {
@@ -227,7 +231,7 @@ async function main() {
   for (const exit of exits) {
     const { trades, counts, sizeSkipByType } = byExit[exit];
     // §1g needs each stock's sector: without profiles (no DB), its groups are NOT_RUN rather than judged on market-only data.
-    const withSector = trades.filter((t) => t.variant === "calendar" && !!profiles[t.symbol]?.sector).length;
+    const withSector = trades.filter((t) => t.variant === "calendar" && !!layers23o2.profiles[t.symbol]?.sector).length;
     const notRun = Object.keys(profiles).length === 0 ? [{ prefix: "pyramid:", reason: "no sector/industry profiles this run (DB unavailable)" }] : [];
     const results = evaluateGroups(trades, { verdicts: exit === PRIMARY_EXIT, notRun });
     const prim = results.filter((r) => r.primary);

@@ -12,7 +12,7 @@
 //     -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT=$(git rev-parse --short HEAD) \
 //     harvester npx tsx scripts/simulate-aligned.ts
 // 23c exploration E1 (writes its 6 experiment rows before simulating): the same command with --years 5 --explore e1
-// Options: --years 2, --dry-run (summary only), --htf-csv (23j: only the trades CSV with the HTF assessment columns), --explore e1 … e12 (23c–23r explorations only, e11 = 23q market / sector reversal protection, e12 = 23r sympathetic earnings protection: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts), --from / --to (23b vault: refused until the --candidates runner exists), --groups (23o: only the groups report, tradable-member coverage and descriptive splits, and the trades CSV with the HTF and group columns; no log rows). The plain run also carries the 23o columns and sections.
+// Options: --years 2, --dry-run (summary only), --htf-csv (23j: only the trades CSV with the HTF assessment columns), --explore e1 … e12 (23c–23r explorations only, e11 = 23q market / sector reversal protection, e12 = 23r sympathetic earnings protection: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts), --from / --to (23b vault: refused until the --candidates runner exists), --tag <t> (23o2: -<t> on the exploration file names), --live-layers (23o2: the P3-0k layers use the live universe's profiles only, the pre-23o2 basis; by default they use the live universe, then the 23o research profile cache), --groups (23o: only the groups report, tradable-member coverage and descriptive splits, and the trades CSV with the HTF and group columns; no log rows). The plain run also carries the 23o columns and sections.
 
 import "dotenv/config";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -37,7 +37,7 @@ import { E2_BASES, E2_DETECTOR_NAMES, E2_DETECTORS, E2_MOVE_GATE_STEPS, E2_VARIA
 import { newHtfTagger } from "@/lib/eval/htf-tagger";
 import { CoverageCounter, EwIndexBuilder, groupCoverageLines, groupSplitLines, newGroupTagger, sectorKey } from "@/lib/eval/group-context";
 import { normalizeIndustry } from "@/lib/harvester/universe/groups";
-import { groupProfiles, loadProfileCache, PROFILE_CACHE_FILE } from "@/lib/harvester/universe/profile-cache";
+import { groupProfiles, loadProfileCache, PROFILE_CACHE_FILE, researchLayers } from "@/lib/harvester/universe/profile-cache";
 import { buildTf, fvgNearSides, HTF_COLS } from "@/lib/eval/htf-features";
 import { E7_TYPE, e7ExperimentRow, e7Lines, retestOf, wellBidFvgSetups } from "@/lib/eval/explore-e7";
 import { E8_F19, E8_SIZE, e8ExperimentRow, e8Lines, f19Setups } from "@/lib/eval/explore-e8";
@@ -166,6 +166,10 @@ async function main() {
   const years = Number(arg("--years") ?? 2);
   const dryRun = process.argv.includes("--dry-run");
   const explore = arg("--explore");
+  // 23o2: --tag <t> adds -<t> to the exploration report and CSV names (the NAS -layers re-runs), so a re-run never overwrites a report
+  const tagArg = arg("--tag");
+  if (tagArg != null && !/^[a-z0-9-]+$/.test(tagArg)) throw new Error(`--tag ${tagArg}: lower-case letters, digits and hyphens only`);
+  const runTag = tagArg ? `-${tagArg}` : "";
   // 23o group context (log only): on the plain run and --groups; not on explorations or --htf-csv
   const groupsOn = explore == null && !process.argv.includes("--htf-csv");
   if (explore != null && !["e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "e11", "e12"].includes(explore)) throw new Error(`--explore ${explore}: only e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11 and e12 exist`);
@@ -182,7 +186,7 @@ async function main() {
   if (e1) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
-    const reportPath = `scripts/output/explore-e1-${e1.date}.md`;
+    const reportPath = `scripts/output/explore-e1-${e1.date}${runTag}.md`;
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E1_VARIANTS.map((v, k) => e1ExperimentRow(v, { number: n0 + k, date: e1.date, commit: e1.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e1] logged experiment rows ${n0}-${n0 + E1_VARIANTS.length - 1} in ${LOG_PATH}`);
   }
@@ -191,7 +195,7 @@ async function main() {
   if (e2) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
-    const reportPath = `scripts/output/explore-e2-${e2.date}.md`;
+    const reportPath = `scripts/output/explore-e2-${e2.date}${runTag}.md`;
     const rows = E2_VARIANTS.flatMap((v) => E2_BASES.map((b) => [v, b] as const));
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + rows.map(([v, b], k) => e2ExperimentRow(v, b, { number: n0 + k, date: e2.date, commit: e2.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e2] logged experiment rows ${n0}-${n0 + rows.length - 1} in ${LOG_PATH}`);
@@ -201,7 +205,7 @@ async function main() {
   if (e4) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
-    const reportPath = `scripts/output/explore-e4-${e4.date}.md`;
+    const reportPath = `scripts/output/explore-e4-${e4.date}${runTag}.md`;
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E4_ESTIMATORS.map((e, k) => e4ExperimentRow(e, { number: n0 + k, date: e4.date, commit: e4.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e4] logged experiment rows ${n0}-${n0 + E4_ESTIMATORS.length - 1} in ${LOG_PATH}`);
   }
@@ -210,7 +214,7 @@ async function main() {
   if (e5) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
-    const reportPath = `scripts/output/explore-e5-${e5.date}.md`;
+    const reportPath = `scripts/output/explore-e5-${e5.date}${runTag}.md`;
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E5_VARIANTS.map((v, k) => e5ExperimentRow(v, { number: n0 + k, date: e5.date, commit: e5.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e5] logged experiment rows ${n0}-${n0 + E5_VARIANTS.length - 1} in ${LOG_PATH}`);
   }
@@ -219,7 +223,7 @@ async function main() {
   if (e7) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
-    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + e7ExperimentRow({ number: n0, date: e7.date, commit: e7.commit, reportPath: `scripts/output/explore-e7-${e7.date}.md` }) + "\n");
+    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + e7ExperimentRow({ number: n0, date: e7.date, commit: e7.commit, reportPath: `scripts/output/explore-e7-${e7.date}${runTag}.md` }) + "\n");
     console.log(`[explore e7] logged experiment row ${n0} in ${LOG_PATH}`);
   }
   // 23m: E8's one try is logged before the run
@@ -227,7 +231,7 @@ async function main() {
   if (e8) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
-    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + e8ExperimentRow({ number: n0, date: e8.date, commit: e8.commit, reportPath: `scripts/output/explore-e8-${e8.date}.md` }) + "\n");
+    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + e8ExperimentRow({ number: n0, date: e8.date, commit: e8.commit, reportPath: `scripts/output/explore-e8-${e8.date}${runTag}.md` }) + "\n");
     console.log(`[explore e8] logged experiment row ${n0} in ${LOG_PATH}`);
   }
   // 23k: the eleven E3 tests are logged before the run
@@ -235,7 +239,7 @@ async function main() {
   if (e3) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
-    const reportPath = `scripts/output/explore-e3-${e3.date}.md`;
+    const reportPath = `scripts/output/explore-e3-${e3.date}${runTag}.md`;
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E3_TESTS.map((x, k) => e3ExperimentRow(x, { number: n0 + k, date: e3.date, commit: e3.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e3] logged experiment rows ${n0}-${n0 + E3_TESTS.length - 1} in ${LOG_PATH}`);
   }
@@ -244,7 +248,7 @@ async function main() {
   if (e9) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
-    const reportPath = `scripts/output/explore-e9-${e9.date}.md`;
+    const reportPath = `scripts/output/explore-e9-${e9.date}${runTag}.md`;
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E9_TESTS.map((x, k) => e9ExperimentRow(x, { number: n0 + k, date: e9.date, commit: e9.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e9] logged experiment rows ${n0}-${n0 + E9_TESTS.length - 1} in ${LOG_PATH}`);
   }
@@ -253,7 +257,7 @@ async function main() {
   if (e10) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
-    const reportPath = `scripts/output/explore-e10-${e10.date}.md`;
+    const reportPath = `scripts/output/explore-e10-${e10.date}${runTag}.md`;
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E10_ALTS.map((r, k) => e10ExperimentRow(r, { number: n0 + k, date: e10.date, commit: e10.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e10] logged experiment rows ${n0}-${n0 + 2} in ${LOG_PATH}`);
   }
@@ -262,7 +266,7 @@ async function main() {
   if (e6) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
-    const reportPath = `scripts/output/explore-e6-${e6.date}.md`;
+    const reportPath = `scripts/output/explore-e6-${e6.date}${runTag}.md`;
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E6_VARIANTS.map((v, k) => e6ExperimentRow(v, { number: n0 + k, date: e6.date, commit: e6.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e6] logged experiment rows ${n0}-${n0 + E6_VARIANTS.length - 1} in ${LOG_PATH}`);
   }
@@ -271,7 +275,7 @@ async function main() {
   if (e11) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
-    const reportPath = `scripts/output/explore-e11-${e11.date}.md`;
+    const reportPath = `scripts/output/explore-e11-${e11.date}${runTag}.md`;
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E11_VARIANTS.map((v, k) => e11ExperimentRow(v, { number: n0 + k, date: e11.date, commit: e11.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e11] logged experiment rows ${n0}-${n0 + E11_VARIANTS.length - 1} in ${LOG_PATH}`);
   }
@@ -281,7 +285,7 @@ async function main() {
   if (e12) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
-    const reportPath = `scripts/output/explore-e12-${e12.date}.md`;
+    const reportPath = `scripts/output/explore-e12-${e12.date}${runTag}.md`;
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E12_VARIANTS.map((v, k) => e12ExperimentRow(v, { number: n0 + k, date: e12.date, commit: e12.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e12] logged experiment rows ${n0}-${n0 + E12_VARIANTS.length - 1} in ${LOG_PATH}`);
   }
@@ -316,6 +320,12 @@ async function main() {
   } catch (err) {
     console.warn(`[aligned] no sector/industry profiles (${err instanceof Error ? err.message : err}); those layers count as not aligned (halving the size)`);
   }
+  // 23o2 (Chris, 2026-12-07): the P3-0k sector / industry layers (and the sector RS / Livermore reads) take
+  // the live universe's profile, then the 23o research profile cache, so the 23e directory symbols get
+  // layers too. --live-layers keeps the pre-23o2 basis. Research runs only: --forward returned above.
+  const layers23o2 = researchLayers(profiles, process.argv.includes("--live-layers"), dirname(BARS_DIR));
+  if (layers23o2.basis !== "live" && !layers23o2.cachePresent) console.warn(`[aligned] no ${PROFILE_CACHE_FILE}: run scripts/backfill-research-profiles.ts; the layers use the live universe's profiles only`);
+  const lProfiles = layers23o2.profiles;
 
   // HTF amendment: SPY's moves for Chris's visual check (the April 2026 move)
   const spyMoves = spy.length ? spyMoveRows(spy, symbolMoves(moveInputs(spy, zigzag(spy, LEVEL_SWING_K), atrSeries(spy), undefined, RESEARCH_SCREEN_BASE))) : undefined;
@@ -357,8 +367,8 @@ async function main() {
   const sectorEtfCloses = (sector: string | null | undefined) => (sector ? etfCloses.get(SECTOR_ETFS[sector] ?? "") ?? null : null);
   const leaderMembers: LeaderMember[] = [];
   // 23o: group profiles (the live universe's, then the 23o cache), the synthetic industry indices and
-  // the tradable-member coverage, built in this pass so the bar files are read once. Log only: the
-  // layers above keep the live universe's profiles.
+  // the tradable-member coverage, built in this pass so the bar files are read once. Log only. (The
+  // layers read lProfiles, the same profiles unless --live-layers: 23o2.)
   const profileCache = groupsOn ? loadProfileCache(dirname(BARS_DIR)) : null;
   if (groupsOn && !profileCache) console.warn(`[aligned] no ${PROFILE_CACHE_FILE}: run scripts/backfill-research-profiles.ts; 23o groups use the live universe's profiles only`);
   const gProfiles = groupsOn ? groupProfiles(profiles, profileCache) : null;
@@ -366,7 +376,7 @@ async function main() {
   const gCoverage = groupsOn ? new CoverageCounter() : null;
   const gSectorMembers = new Map<string, number>();
   for (const symbol of symbols) {
-    const sector = profiles[symbol]?.sector;
+    const sector = lProfiles[symbol]?.sector;
     const gp = gProfiles?.[symbol];
     if (!sector && !gp) continue;
     let bars: DailyBar[];
@@ -479,7 +489,7 @@ async function main() {
     used++;
     const ef = join(EARNINGS_DIR, `${symbol}.json`);
     const efJson = existsSync(ef) ? (JSON.parse(readFileSync(ef, "utf8")) as unknown) : null;
-    const prof = profiles[symbol];
+    const prof = lProfiles[symbol];
     const sectorEtf = prof?.sector ? SECTOR_ETFS[prof.sector] ?? null : null;
     const industryEtf = industryEtfFor(prof?.industry);
     const input: SymbolInput = {
@@ -868,53 +878,53 @@ async function main() {
   const old = research?.oldUniverse ?? null;
   for (const t of [...trades, ...(e1?.trades ?? []), ...(e2?.trades ?? []), ...(e4?.trades ?? []), ...(e5?.trades ?? []), ...(e6?.trades ?? []), ...(e11?.trades ?? []), ...(e12?.trades ?? []), ...(e10?.trades ?? []), ...(e3?.trades ?? []), ...(e9?.trades ?? []), ...(e7?.trades ?? []), ...(e8?.trades ?? [])]) t.inOldUniverse = research ? (old ? old.has(t.symbol) : null) : true;
   sample();
-  const uLine = universeLine(research, used);
+  const uLine = `${universeLine(research, used)} ${layers23o2.line(symbols)}`;
   console.log(`[aligned] ${uLine}`);
   console.log(`[aligned] runtime ${((Date.now() - t0) / 60000).toFixed(1)} min, peak RSS ${(peak.rss / 2 ** 30).toFixed(2)} GB, peak heap ${(peak.heap / 2 ** 30).toFixed(2)} GB`);
   if (e1) {
     const base = e1.trades.filter((t) => t.population === E1_RUNS[0][0]);
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(base.map((t) => t.scanId)) };
-    const reportPath = `scripts/output/explore-e1-${e1.date}.md`;
+    const reportPath = `scripts/output/explore-e1-${e1.date}${runTag}.md`;
     mkdirSync("scripts/output", { recursive: true });
     writeFileSync(reportPath, e1Lines(e1.trades, { universe: uLine, date: e1.date, commit: e1.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts, logRows: `${E1_VARIANTS.length} rows` }).join("\n"));
-    writeFileSync(`scripts/output/explore-e1-${e1.date}-trades.csv`, e1TradesCsv(e1.trades));
+    writeFileSync(`scripts/output/explore-e1-${e1.date}${runTag}-trades.csv`, e1TradesCsv(e1.trades));
     console.log(`[explore e1] ${used} symbols, ${e1.trades.length} trades. Report: ${reportPath}`);
     return;
   }
   if (e7) {
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(e7.trades.filter((t) => t.population === "e7_formation").map((t) => t.scanId)) };
-    const reportPath = `scripts/output/explore-e7-${e7.date}.md`;
+    const reportPath = `scripts/output/explore-e7-${e7.date}${runTag}.md`;
     mkdirSync("scripts/output", { recursive: true });
     writeFileSync(reportPath, e7Lines(e7.trades, { universe: uLine, date: e7.date, commit: e7.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
-    writeFileSync(`scripts/output/explore-e7-${e7.date}-trades.csv`, alignedTradesCsv(e7.trades));
+    writeFileSync(`scripts/output/explore-e7-${e7.date}${runTag}-trades.csv`, alignedTradesCsv(e7.trades));
     console.log(`[explore e7] ${used} symbols, ${e7.trades.length} trades. Report: ${reportPath}`);
     return;
   }
   if (e8) {
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(e8.trades.filter(isHeadline).map((t) => t.scanId)) };
-    const reportPath = `scripts/output/explore-e8-${e8.date}.md`;
+    const reportPath = `scripts/output/explore-e8-${e8.date}${runTag}.md`;
     const c = e8.cov;
     const coverage = `Coverage: ${c.symbols} symbols read; FINRA short interest for ${c.si}, EDGAR shares outstanding for ${c.shares}; ${c.noSplits} without a split list (squeeze columns null); ${c.candidateDays} long trigger days on a candidate day (si_pct_out ≥ 20%) before the base screen and earnings filter.`;
     mkdirSync("scripts/output", { recursive: true });
     writeFileSync(reportPath, e8Lines(e8.trades, { universe: uLine, date: e8.date, commit: e8.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts, coverage }).join("\n"));
-    writeFileSync(`scripts/output/explore-e8-${e8.date}-trades.csv`, alignedTradesCsv(e8.trades));
+    writeFileSync(`scripts/output/explore-e8-${e8.date}${runTag}-trades.csv`, alignedTradesCsv(e8.trades));
     console.log(`[explore e8] ${used} symbols, ${e8.trades.length} trades. ${coverage} Report: ${reportPath}`);
     return;
   }
   if (e9) {
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(e9.trades.map((t) => t.scanId)) };
-    const reportPath = `scripts/output/explore-e9-${e9.date}.md`;
+    const reportPath = `scripts/output/explore-e9-${e9.date}${runTag}.md`;
     writeFileSync(reportPath, e9Lines(e9.trades, { universe: uLine, date: e9.date, commit: e9.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
-    writeFileSync(`scripts/output/explore-e9-${e9.date}-trades.csv`, alignedTradesCsv(e9.trades));
+    writeFileSync(`scripts/output/explore-e9-${e9.date}${runTag}-trades.csv`, alignedTradesCsv(e9.trades));
     console.log(`[explore e9] ${used} symbols, ${e9.trades.length} trades. Report: ${reportPath}`);
   }
   if (e3) {
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(e3.trades.map((t) => t.scanId)) };
-    const reportPath = `scripts/output/explore-e3-${e3.date}.md`;
+    const reportPath = `scripts/output/explore-e3-${e3.date}${runTag}.md`;
     mkdirSync("scripts/output", { recursive: true });
     writeFileSync(reportPath, e3Lines(e3.trades, { universe: uLine, date: e3.date, commit: e3.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
-    writeFileSync(`scripts/output/explore-e3-${e3.date}-splits.csv`, e3SplitsCsv(e3.trades, HTF_COLS));
-    writeFileSync(`scripts/output/explore-e3-${e3.date}-trades.csv`, alignedTradesCsv(e3.trades));
+    writeFileSync(`scripts/output/explore-e3-${e3.date}${runTag}-splits.csv`, e3SplitsCsv(e3.trades, HTF_COLS));
+    writeFileSync(`scripts/output/explore-e3-${e3.date}${runTag}-trades.csv`, alignedTradesCsv(e3.trades));
     console.log(`[explore e3] ${used} symbols, ${e3.trades.length} trades. Report: ${reportPath}`);
     return;
   }
@@ -925,62 +935,62 @@ async function main() {
     addSpyFlips(e10.flips, htfStateSeries(spy), spyDates, (d) => sessions.has(d), eventsOn);
     const base = e10.trades.filter((t) => t.population === E10_DEFAULT);
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(base.map((t) => t.scanId)) };
-    const reportPath = `scripts/output/explore-e10-${e10.date}.md`;
+    const reportPath = `scripts/output/explore-e10-${e10.date}${runTag}.md`;
     mkdirSync("scripts/output", { recursive: true });
     writeFileSync(reportPath, e10Lines(e10.trades, e10.follows, e10.flips, { universe: uLine, date: e10.date, commit: e10.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
-    writeFileSync(`scripts/output/explore-e10-${e10.date}-trades.csv`, alignedTradesCsv(e10.trades));
+    writeFileSync(`scripts/output/explore-e10-${e10.date}${runTag}-trades.csv`, alignedTradesCsv(e10.trades));
     console.log(`[explore e10] ${used} symbols, ${e10.trades.length} trades. Report: ${reportPath}`);
     return;
   }
   if (e12) {
     const base = e12.trades.filter((t) => t.population === E12_RUNS[0][0]);
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(base.map((t) => t.scanId)) };
-    const reportPath = `scripts/output/explore-e12-${e12.date}.md`;
+    const reportPath = `scripts/output/explore-e12-${e12.date}${runTag}.md`;
     const coverage = e12CoverageLine(e12.cov);
     mkdirSync("scripts/output", { recursive: true });
     writeFileSync(reportPath, e12Lines(e12.trades, { universe: uLine, coverage, date: e12.date, commit: e12.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
-    writeFileSync(`scripts/output/explore-e12-${e12.date}-trades.csv`, alignedTradesCsv(e12.trades));
+    writeFileSync(`scripts/output/explore-e12-${e12.date}${runTag}-trades.csv`, alignedTradesCsv(e12.trades));
     console.log(`[explore e12] ${used} symbols, ${e12.trades.length} trades. ${coverage} Report: ${reportPath}`);
     return;
   }
   if (e11) {
     const base = e11.trades.filter((t) => t.population === E11_RUNS[0][0]);
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(base.map((t) => t.scanId)) };
-    const reportPath = `scripts/output/explore-e11-${e11.date}.md`;
+    const reportPath = `scripts/output/explore-e11-${e11.date}${runTag}.md`;
     const missing = E11_MARKET.filter((m) => !e11Kinds(m));
     const coverage = `Context coverage: ${e11.cov.symbols} symbols simulated; ${e11.cov.sector} with sector ETF bars, ${e11.cov.industry} with industry ETF bars (a stock without one gets no signal from that scope).${missing.length ? ` Market series missing: ${missing.join(", ")}.` : ""}`;
     mkdirSync("scripts/output", { recursive: true });
     writeFileSync(reportPath, e11Lines(e11.trades, { universe: uLine, coverage, date: e11.date, commit: e11.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
-    writeFileSync(`scripts/output/explore-e11-${e11.date}-trades.csv`, alignedTradesCsv(e11.trades));
+    writeFileSync(`scripts/output/explore-e11-${e11.date}${runTag}-trades.csv`, alignedTradesCsv(e11.trades));
     console.log(`[explore e11] ${used} symbols, ${e11.trades.length} trades. ${coverage} Report: ${reportPath}`);
     return;
   }
   if (e6) {
     const base = e6.trades.filter((t) => t.population === E6_RUNS[0][0]);
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(base.map((t) => t.scanId)) };
-    const reportPath = `scripts/output/explore-e6-${e6.date}.md`;
+    const reportPath = `scripts/output/explore-e6-${e6.date}${runTag}.md`;
     mkdirSync("scripts/output", { recursive: true });
     writeFileSync(reportPath, e1Lines(e6.trades, { universe: uLine, date: e6.date, commit: e6.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts, logRows: `${E6_VARIANTS.length} rows` }, E6_SPEC).join("\n"));
-    writeFileSync(`scripts/output/explore-e6-${e6.date}-trades.csv`, e1TradesCsv(e6.trades));
+    writeFileSync(`scripts/output/explore-e6-${e6.date}${runTag}-trades.csv`, e1TradesCsv(e6.trades));
     console.log(`[explore e6] ${used} symbols, ${e6.trades.length} trades. Report: ${reportPath}`);
     return;
   }
   if (e5) {
     // The newest 30% of exit B's trigger dates (the same cut for every variant), as E1
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(e5.trades.filter((t) => t.population === E5_RUNS[0][0]).map((t) => t.scanId)) };
-    const reportPath = `scripts/output/explore-e5-${e5.date}.md`;
+    const reportPath = `scripts/output/explore-e5-${e5.date}${runTag}.md`;
     mkdirSync("scripts/output", { recursive: true });
     writeFileSync(reportPath, e5Lines(e5.trades, { hazard: e5.hazard, universe: uLine, date: e5.date, commit: e5.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
-    writeFileSync(`scripts/output/explore-e5-${e5.date}-trades.csv`, alignedTradesCsv(e5.trades));
+    writeFileSync(`scripts/output/explore-e5-${e5.date}${runTag}-trades.csv`, alignedTradesCsv(e5.trades));
     console.log(`[explore e5] ${used} symbols, ${e5.trades.length} trades. Report: ${reportPath}`);
     return;
   }
   if (e4) {
     const head = e4.trades.filter(isHeadline);
-    const reportPath = `scripts/output/explore-e4-${e4.date}.md`;
+    const reportPath = `scripts/output/explore-e4-${e4.date}${runTag}.md`;
     mkdirSync("scripts/output", { recursive: true });
     writeFileSync(reportPath, e4Lines(head, { universe: uLine, date: e4.date, commit: e4.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, split: e4.trades.length - head.length }).join("\n"));
-    writeFileSync(`scripts/output/explore-e4-${e4.date}-trades.csv`, e4TradesCsv(e4.trades));
+    writeFileSync(`scripts/output/explore-e4-${e4.date}${runTag}-trades.csv`, e4TradesCsv(e4.trades));
     console.log(`[explore e4] ${used} symbols, ${e4.trades.length} trades (${head.length} headline). Report: ${reportPath}`);
     return;
   }
@@ -988,10 +998,10 @@ async function main() {
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: sessionList[Math.floor(sessionList.length * 0.7)] ?? null };
     const spyInp = spy.length ? moveInputs(spy, zigzag(spy, LEVEL_SWING_K), atrSeries(spy), undefined, RESEARCH_SCREEN_BASE) : null;
     const spyRows = Object.fromEntries(E2_DETECTOR_NAMES.map((d) => [d, spyInp ? spyMoveRows(spy, symbolMoves(spyInp, E2_DETECTORS[d])) : undefined])) as Parameters<typeof e2Lines>[3];
-    const reportPath = `scripts/output/explore-e2-${e2.date}.md`;
+    const reportPath = `scripts/output/explore-e2-${e2.date}${runTag}.md`;
     mkdirSync("scripts/output", { recursive: true });
     writeFileSync(reportPath, e2Lines(e2.trades, e2.stats, e2.gates, spyRows, { universe: uLine, date: e2.date, commit: e2.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
-    writeFileSync(`scripts/output/explore-e2-${e2.date}-trades.csv`, alignedTradesCsv(e2.trades));
+    writeFileSync(`scripts/output/explore-e2-${e2.date}${runTag}-trades.csv`, alignedTradesCsv(e2.trades));
     console.log(`[explore e2] ${used} symbols, ${e2.trades.length} trades. Report: ${reportPath}`);
     return;
   }

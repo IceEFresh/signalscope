@@ -4,12 +4,22 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 
 ## 2026-12-07
 
+### Groups and layers (00:27 PT, answers to the 23o PR's questions in #168)
+- **Q3 = B.** Chris: "B. I have no problem running more tasks on the NAS. We definitely want the sector & industry alignment."
+  - The 23o research profile cache (`profile-cache.ts`, `backfill-research-profiles.ts`) also feeds the P3-0k sector and industry alignment layers in research runs. So the 23e directory symbols get real sector and industry ETFs instead of "unknown", which halved the size.
+  - Built in 23o2 for `simulate-aligned` (and its explorations), `simulate-funnel` and `simulate-stp`. The live harvest and F1 / F2 are unchanged.
+  - Logged as a scope decision (`backtesting-experiments.md` row 30), not a tested result.
+  - 23f, E4, E5, E6 and E10, which ran on 2026-12-06 on the old basis, re-run as `-layers`.
+- **Q2 = OK.** WGMI is tied to the bitcoin miners' Yahoo industry ("Capital Markets") in `groups.json`, as proposed in #168. This is coverage only, with no primary-map change: IAI stays primary.
+- **Q1:** Chris sends the TradingView blue list today. Nothing to do yet.
+- **23r (E12):** the reviewer's reading, that realised EDGAR earnings dates count as announced in advance, stands. Chris can overrule it.
+
 ### Exits and events
 - **Event rule back to the old P3-0j rule (23p2).** 07:51 PT: "Proceed". Exit B's default macro event rule is `v1` again, exactly as E10 ran it as (a): at the close before a macro event, open profit ≥ 2R → bar stop; ≥ 1 ATR14 → breakeven; otherwise hold.
   - **This supersedes the 2026-12-01 17:54 `be1atr` decision** ("keep the b/e at 1 atr before macro events"). `be1atr` stays as one of E10's alternatives.
   - **Evidence:** E10 on the 5-year backfill at fcb0b95, 19,745 paired trades. `be1atr` minus (a) the old P3-0j rule was −0.022R per trade, and negative in half 1 (−0.024), half 2 (−0.021) and the newest 30% (−0.008). `be1atr` minus no rule was +0.004R; `be1atr` minus beany was −0.007R.
   - **Unchanged:** no out-of-hours half size (#154; E10's (a) didn't include it), the earnings rule, F1 / F2 (still pinned to `v1`).
-  - It's a scope decision based on an exploration, not a vault result: experiment-log row 30.
+  - It's a scope decision based on an exploration, not a vault result: experiment-log row 31.
 
 ## 2026-12-06
 
@@ -75,4 +85,6 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-07 | #170 (23r E12), fix round 1 | opus (claude-opus-5-5) | Answering REQUEST_CHANGES at d786bd9: industry key normalized with `normalizeIndustry` in `PeerUniverse.add`, a three-spelling test, and the in-run-peers sentence in PHASE3-PREP and the report header. |
 | 2026-12-07 | 23s offline Claude shadow scoring (plan/23s-session-scoring), new item | opus (claude-opus-5-5) | New. Table row: Opus (live-harvester change). Queue mode wins over the key and only warns on a write failure; the API shadow path is unchanged. Spec gap: the shadow call runs in the `web` container (ingest), not the harvester, so the queue is a `web` bind mount. Import SQL checked on a local Postgres. |
 | 2026-12-07 | #171 23s, second unit (manual fire: byte-identical unset/off test vs main, exact-string `SHADOW_SCORING` as main) | opus (claude-opus-5-5) | No review yet. Kept plan/23s-session-scoring rather than a duplicate PR on plan/23s-ai-shadow-queue. Fixture recorded by running main 23a1783; a mutation (case-insensitive `off`) fails it. |
+| 2026-12-07 | 23o2 profile cache into the P3-0k layers, WGMI on the miners (plan/23o2-profile-layers), new item | opus (claude-opus-5-5) | New. Table rows: Opus (it changes the sizes of research populations, a default research rule, and moves a NAS data step) and Haiku (`run-after.sh`, docs). `stp-sim.ts` exit logic and the live harvester are untouched. |
+| 2026-12-07 | #172 23o2, second unit (manual fire: simulate-funnel and simulate-stp fall back to the cache, live-identity and F1 / F2 tests, NAS -layers re-runs placed before E3) | opus (claude-opus-5-5) | No review yet. Kept plan/23o2-profile-layers rather than a duplicate PR on plan/23o2-layer-profiles. The graph shows `alignLayersFor`, `liveContextFor` and `tickerSectorFeatures` have only live callers, so they are untouched. |
 | 2026-12-07 | 23p2 event rule revert (plan/23p2-event-rule-revert), default trading-rule change | opus (claude-opus-5-5) | New. Default `eventRule` → `v1`; E10 relabelled with (a) as the base; the exit-B fixture shows default ≡ v1 on all 106 entries, only 2 of 424 exits change versus the 23p default. |
