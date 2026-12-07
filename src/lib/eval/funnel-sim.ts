@@ -226,6 +226,8 @@ export interface FunnelTrade extends Trade {
   e8Triggers?: string;
   /** 23j HTF assessment features (log only): column → value, see htf-features.ts HTF_COLS. */
   htf?: Record<string, number | string | boolean | null>;
+  /** 23o group context (log only): column → value, see group-context.ts GROUP_COLS. */
+  groups?: Record<string, number | string | boolean | null>;
   /** 23h: Σ shares × fill over every leg (the position's dollar cost at its peak). */
   peakCost?: number;
   /** 23h E5 descriptive (hindsight): best excursion from the fill in the 10 sessions after the exit, any exit reason. */
