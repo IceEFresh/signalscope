@@ -4,6 +4,11 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 
 ## 2026-12-06
 
+### Models and the graph
+- **Cheapest capable model per unit, escalate on poor results.** "can the builder get some tasks done with sonnet or even haiku? I would like to be delegating work to the model that is cheapest but still capable of completing the work. Monitor the work and if a model is producing poor quality work, then we clearly need a better model." WORKFLOW "Models and sessions" has the tier table (Haiku / Sonnet / Opus builder tasks), the escalation rule and the model log below.
+- **Graphify is the shared source** (restated from 2026-12-01). From now on the reviewer rebuilds the graph and the Project graph doc after every merge and every decision PR, not only in the daily backup.
+- **The overnight reviewer runs on Sonnet** (22:49), and hands default-rule changes and ambiguous specs to the Opus reviewer.
+
 ### AI scoring
 - **Prove Claude scoring without the API first (23s).** "I'd like to prove out our approach before investing money." The harvester records the PR 1d shadow-scoring requests to files (`SHADOW_SCORING=queue`), a Claude session answers them, and an import writes `session_ai_*` into `features`. Log only. The API stays the long-term path ("I would like to use that in the future").
 
@@ -44,3 +49,7 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | Date | Item / PR | Model | Outcome |
 |---|---|---|---|
 | 2026-12-01 | 23f–23i (#146–#151), 23p (#155), 23j–23l (#156–#158) | builder session, model not recorded | #149 needed two rounds: the second, because it built a decision not in the reviewer thread. #155 went back on spec. 23j–23l were started without waiting for review. |
+| 2026-12-06 | #157 23k rebuild on main | sonnet | Blocked for 3 runs by the Prisma network allowlist (environment, not model). Clean once fixed. |
+| 2026-12-06 | #157 23k fixes (tests, one report line) | sonnet | One REQUEST_CHANGES round (missing tests, no correctness defect). Approved, merged 42e1a1c. |
+| 2026-12-06 | #158 23l rebuild on main | sonnet | REQUEST_CHANGES: missing short-setup and retest edge tests, no correctness defect. |
+| 2026-12-07 | #158 23l fixes (tests only) | haiku merge-main | clean, approved |
