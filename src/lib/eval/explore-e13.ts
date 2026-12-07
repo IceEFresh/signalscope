@@ -181,6 +181,8 @@ export function e13Lines(all: readonly FunnelTrade[], meta: { date: string; comm
     "",
     `Risk, shares and R use the new stop; adds, breakeven and the trail key off the new initial risk, as exit B does; matched controls use the same stop rule on their own bar. Trades are paired by (symbol, trigger date, direction, type) against the default; a wider stop can change which triggers fill, size to at least 1 share or overlap an open position, so a trade can exist on one side only (the unpaired counts are listed). Halves split at ${meta.cuts.mid}; the newest 30% starts ${meta.cuts.heldFrom ?? "–"}.`,
     "",
+    "Post-stop ≥ 3R uses each trade's own risk, so a wider stop puts 3R further from the fill; the paired net R is the verdict.",
+    "",
     `**Columns.** *stopped ≤ 1 day*: a stop or a gap through it with a holding of at most ${STOPPED_FAST_SESSIONS} session (fill day = session 1), of all the run's trades. *median stop (ATR14)*: |entry − initial stop| over ATR14(D), median over the run's trades. *post-stop ≥ 3R*: of the stopped trades with ${POST_STOP_SESSIONS} bars after the exit, the share where a later bar reached fill ± ${POST_STOP_R} × the trade's own risk within ${POST_STOP_SESSIONS} sessions after the stop-out (R is each run's own initial risk, so it is a higher bar for a wider stop). *paired mean R*: the variant's net R minus the default's, over trades that exist in both.`,
     "",
   ];
