@@ -7,14 +7,16 @@
 # the 23k E3 trend and context decomposition (after the IWM fetch, which its market test uses), the 23l E7
 # well-bid FVG entry, then 23m: EDGAR shares outstanding (5-year and the vault, data only; SEC_USER_AGENT from
 # .env) and the E8 short-squeeze longs exploration, then 23o: the research profiles cache, the ETF cache with the
-# equal-weight twins, and the groups report (tradable-member coverage, group columns; log only).
+# equal-weight twins, and the groups report (tradable-member coverage, group columns; log only), then the 23q E11
+# market and sector reversal protection exploration (after 23o's profiles and ETF cache, which give it the sector and
+# industry ETFs).
 # If an older copy of this script is already waiting, stop it BEFORE git pull (bash reads a script as it runs):
 #   pkill -f run-after.sh
 # Safe to start while run-next.sh is running: it waits. From the repo root on the NAS:
 #
 #   git pull && nohup bash scripts/nas/run-after.sh > scripts/output/run-after.log 2>&1 &
 #
-# Send: this log, scripts/output/illiquid-vs-universe-*.md, explore-e3-*.md (and -splits.csv), explore-e4-*.md, explore-e5-*.md, explore-e6-*.md, explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e10-*.md, htf-features-*-trades.csv, groups-*.md and groups-*-trades.csv.
+# Send: this log, scripts/output/illiquid-vs-universe-*.md, explore-e3-*.md (and -splits.csv), explore-e4-*.md, explore-e5-*.md, explore-e6-*.md, explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e10-*.md, explore-e11-*.md, htf-features-*-trades.csv, groups-*.md and groups-*-trades.csv.
 set -u
 cd "$(dirname "$0")/../.."
 OUT="$PWD/scripts/output"
@@ -30,6 +32,7 @@ OUT="$PWD/scripts/output"
 [ -e src/lib/eval/explore-e9.ts ] || { echo "[after] 23n isn't on this checkout (git pull). Stopping."; exit 1; }
 [ -e src/lib/eval/explore-e8.ts ] && [ -e scripts/backfill-shares.ts ] && [ -e scripts/backfill-splits.ts ] || { echo "[after] 23m isn't on this checkout (git pull). Stopping."; exit 1; }
 [ -e src/lib/harvester/universe/groups.json ] && [ -e src/lib/eval/group-context.ts ] && [ -e scripts/backfill-research-profiles.ts ] || { echo "[after] 23o isn't on this checkout (git pull). Stopping."; exit 1; }
+[ -e src/lib/eval/explore-e11.ts ] || { echo "[after] 23q isn't on this checkout (git pull). Stopping."; exit 1; }
 while pgrep -f "run-next.sh" > /dev/null; do
   echo "[after] $(date -Is) waiting for run-next.sh to finish"
   sleep 600
@@ -39,7 +42,7 @@ COMMIT=$(git rev-parse --short HEAD)
 echo "[after] $(date -Is) commit $COMMIT, docker compose --profile harvest build"
 docker ps -aq --filter "name=_signalscope-migrate-1" | xargs -r docker rm -f > /dev/null
 docker compose --profile harvest build || { echo "[after] build failed. Stopping."; exit 1; }
-docker compose --profile harvest run --rm --no-deps harvester sh -c 'test -e scripts/illiquid-report.ts && test -e src/lib/eval/explore-e4.ts && test -e src/lib/eval/explore-e5.ts && test -e src/lib/eval/explore-e6.ts && test -e src/lib/eval/explore-e10.ts && test -e src/lib/eval/htf-features.ts && test -e src/lib/eval/explore-e3.ts && test -e src/lib/eval/explore-e7.ts && test -e src/lib/eval/explore-e8.ts && test -e src/lib/eval/explore-e9.ts && test -e scripts/backfill-shares.ts && test -e scripts/backfill-splits.ts && test -e src/lib/harvester/universe/groups.json && test -e src/lib/eval/group-context.ts && test -e scripts/backfill-research-profiles.ts' \
+docker compose --profile harvest run --rm --no-deps harvester sh -c 'test -e scripts/illiquid-report.ts && test -e src/lib/eval/explore-e4.ts && test -e src/lib/eval/explore-e5.ts && test -e src/lib/eval/explore-e6.ts && test -e src/lib/eval/explore-e10.ts && test -e src/lib/eval/htf-features.ts && test -e src/lib/eval/explore-e3.ts && test -e src/lib/eval/explore-e7.ts && test -e src/lib/eval/explore-e8.ts && test -e src/lib/eval/explore-e9.ts && test -e scripts/backfill-shares.ts && test -e scripts/backfill-splits.ts && test -e src/lib/harvester/universe/groups.json && test -e src/lib/eval/group-context.ts && test -e scripts/backfill-research-profiles.ts && test -e src/lib/eval/explore-e11.ts' \
   || { echo "[after] the harvester image doesn't have this checkout's code. Stopping."; exit 1; }
 
 echo "[after] $(date -Is) START 23f illiquid vs universe report"
@@ -159,4 +162,13 @@ docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
   harvester npx tsx scripts/simulate-aligned.ts --years 5 --groups
 rc=$?
 if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    23o groups"; else echo "[after] $(date -Is) FAIL  23o groups (exit $rc)"; fi
-echo "[after] $(date -Is) DONE. Send this log, scripts/output/illiquid-vs-universe-*.md, explore-e3-*.md (and -splits.csv), explore-e4-*.md, explore-e5-*.md, explore-e6-*.md, explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e10-*.md, htf-features-*-trades.csv, groups-*.md and groups-*-trades.csv."
+
+# 23q: E11 logs its four rows first; it reads the ETF cache (SPY, QQQ, sector and industry ETFs) and 23o's research profiles
+echo "[after] $(date -Is) START 23q E11 market and sector reversal protection (5-year)"
+docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
+  -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
+  -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT="$COMMIT" \
+  harvester npx tsx scripts/simulate-aligned.ts --years 5 --explore e11
+rc=$?
+if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E11"; else echo "[after] $(date -Is) FAIL  E11 (exit $rc)"; fi
+echo "[after] $(date -Is) DONE. Send this log, scripts/output/illiquid-vs-universe-*.md, explore-e3-*.md (and -splits.csv), explore-e4-*.md, explore-e5-*.md, explore-e6-*.md, explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e10-*.md, explore-e11-*.md, htf-features-*-trades.csv, groups-*.md and groups-*-trades.csv."

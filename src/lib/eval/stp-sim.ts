@@ -227,7 +227,33 @@ export function trailCandidate(
   return null;
 }
 
-export type ExitReason = "stop" | "stop_gap" | "trail_stop" | "be_stop" | "target" | "time" | "time_cap" | "end_of_data" | "event_stop" | "earnings_stop" | "earnings" | "move_end";
+export type ExitReason = "stop" | "stop_gap" | "trail_stop" | "be_stop" | "target" | "time" | "time_cap" | "end_of_data" | "event_stop" | "earnings_stop" | "earnings" | "move_end" | "reversal_stop";
+
+/**
+ * 23q E11 (exploration; never a live rule): market and sector reversal protection. At the close of
+ * bar j, a trade whose open profit (close − fill, long) is between +1 ATR14(j) and +3R, and that hasn't
+ * touched 3R (so isn't trailing), gets the bar stop (low of j − fudge; shorts mirrored) when `signals`
+ * names a reversal against it at j. Live from j + 1; never loosens.
+ */
+export interface ReversalRule {
+  /** The reversal signals against a trade in `dir` at the close of bar j, from bars ≤ j only (empty or null: none). */
+  signals: (j: number, dir: Dir) => readonly string[] | null;
+  /** E11d: only when the close is more than 1 ATR14(j) beyond the 10 SMA (the pmX distance). */
+  pmxAtr?: boolean;
+}
+
+/** 23q E11d: the close at j is more than `a` (ATR14 at j) beyond the 10 SMA, in the trade's direction. */
+export function pmxBeyond(closes: readonly number[], j: number, dir: Dir, a: number): boolean {
+  const s10 = sma(closes, 10, j);
+  return s10 != null && dir * (closes[j] - s10) > a;
+}
+
+/** 23q E11: open profit at the close of j is ≥ 1 ATR14(j) and ≤ 3R, and 3R hasn't been touched. */
+export function reversalEligible(close: number, fill: number, dir: Dir, risk: number, a: number | null, reached3R: boolean): boolean {
+  if (reached3R || a == null || !(a > 0)) return false;
+  const profit = dir * (close - fill);
+  return profit >= a - 1e-12 && profit <= 3 * risk + 1e-12;
+}
 
 /** P3-0j event stop tiers, set at the close of the session before a macro event. */
 export type EventTier = "event_bar" | "event_be" | "event_hold";
@@ -296,6 +322,8 @@ export interface ExitExtras {
    * still applies.
    */
   holdThroughEvents?: boolean;
+  /** 23q E11 (exploration): market / sector reversal protection (ReversalRule). */
+  reversal?: ReversalRule;
 }
 
 /**
@@ -380,6 +408,8 @@ export interface TradeExit {
   addCapReached: boolean;
   /** P3-0j: the event-stop tier applied at each macro event during the trade, in order. */
   eventTiers?: EventTier[];
+  /** 23q E11: how many times a reversal signal tightened the stop, and the signals of the last time (set only with `reversal`). */
+  reversal?: { moves: number; last: string[] | null };
   reached3R: boolean;
   /** Shares at the exit over the initial shares (1, 1.5, 2.2, …). */
   size: number;
@@ -496,12 +526,15 @@ export function simulateExitB(
 
   const eventTiers: EventTier[] = [];
   /** P3-0j: the rule that last set the stop, when it was an event or earnings rule. */
-  let setBy: "event_stop" | "earnings_stop" | null = null;
+  let setBy: "event_stop" | "earnings_stop" | "reversal_stop" | null = null;
+  /** 23q E11: reversal-stop moves and the signals of the last one. */
+  const rev = { moves: 0, last: null as string[] | null };
   const maxAdds = extra?.maxAdds ?? MAX_ADDS;
   const done = (j: number, exit: number, reason: ExitReason) =>
     finish(legs, dir, exit, baseRisk, {
       exitIndex: j, reason, holding: j - f, adds: legs.length - 1, addGapSkips, addCapReached: legs.length - 1 >= maxAdds, reached3R,
       ...(extra ? { eventTiers } : {}),
+      ...(extra?.reversal ? { reversal: { moves: rev.moves, last: rev.last } } : {}),
     });
   const stopReason = (): ExitReason => setBy ?? (trailed ? "trail_stop" : movedToBE ? "be_stop" : "stop");
   /** 23i E6: the first bar that reached fill + 1 ATR14(D). */
@@ -583,6 +616,19 @@ export function simulateExitB(
         stop = c;
         trailed = true;
         setBy = null;
+      }
+    }
+    // 23q E11: a market / sector reversal signal at j on a trade between +1 ATR and +3R (not trailing) → the bar stop
+    if (extra?.reversal && reversalEligible(b.close, fill, dir, risk, atr[j], reached3R)) {
+      const sig = extra.reversal.signals(j, dir);
+      if (sig && sig.length > 0 && (!extra.reversal.pmxAtr || pmxBeyond(closes, j, dir, atr[j]!))) {
+        const c = dir === 1 ? b.low - (barFudge(atr[j]) ?? fudge) : b.high + (barFudge(atr[j]) ?? fudge);
+        if (tighter(stop, c) === c && c !== stop) {
+          stop = c;
+          setBy = "reversal_stop";
+          rev.moves++;
+          rev.last = [...sig];
+        }
       }
     }
     if (extra) {
