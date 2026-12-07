@@ -1,4 +1,7 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { exitBCases } from "./fixtures/e11/exitb-cases";
 import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import type { Pivot } from "@/lib/harvester/universe/swings";
 import { pmxBeyond, reversalEligible, simulateExitB, type Dir, type ExitExtras, type ReversalRule } from "@/lib/eval/stp-sim";
@@ -296,5 +299,38 @@ describe("23q E11 report", () => {
     expect(row.split(" | ")).toHaveLength(14);
     expect(row).toContain("Exploration E11 E11d");
     expect(row).toContain("Tries: 4");
+  });
+});
+
+describe("23q proof of no change: exit B is byte-identical to main", () => {
+  // exitb-default-main.json was written by fixtures/e11/exitb-cases.ts run on main @ ae44111 (424 exits:
+  // stops, gaps, breakeven after adds, the 3R trail, earnings bar stop and sale, end of data)
+  const main = readFileSync(join(__dirname, "fixtures/e11/exitb-default-main.json"), "utf8");
+  const noRecord = (x: object) => {
+    const { reversal, ...rest } = x as { reversal?: unknown };
+    void reversal;
+    return rest;
+  };
+
+  it("with no E11 rule set, every exit matches main byte for byte (and carries no reversal record)", () => {
+    expect(exitBCases()).toBe(main);
+  });
+
+  it("with an E11 rule that never fires, every exit matches main apart from the reversal record", () => {
+    // main's simulateExitB already writes eventTiers: [] whenever any extras object is passed, so the cases
+    // that had none on main (ex: null) drop that empty list here; every other field must match
+    const strip = (x: object) => {
+      const r = noRecord(x) as { ex: unknown; eventTiers?: unknown[] };
+      if (r.ex === null && Array.isArray(r.eventTiers) && r.eventTiers.length === 0) delete r.eventTiers;
+      return r;
+    };
+    expect(exitBCases({ reversal: { signals: () => null } }, strip)).toBe(main);
+    expect(exitBCases({ reversal: { signals: () => [] } }, strip)).toBe(main);
+  });
+
+  it("the cases can see the rule: one that always fires changes some exits", () => {
+    const fired = JSON.parse(exitBCases({ reversal: { signals: () => ["mkt:brutn"] } }, noRecord)) as Array<{ reason: string }>;
+    expect(fired.some((x) => x.reason === "reversal_stop")).toBe(true);
+    expect(JSON.stringify(fired)).not.toBe(main);
   });
 });
