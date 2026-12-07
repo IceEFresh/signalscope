@@ -1,28 +1,27 @@
 #!/usr/bin/env bash
 # NAS run after run-next.sh: rebuilds the harvester image (so it has the code merged since run-next
-# started), then runs the 23f illiquid vs universe report (live DB read-only, Yahoo charts; log only) and
-# the 23g E4 room calibration, the 23h E5 adds / events exploration, the 23i E6 structural breakeven and the
-# 23p E10 macro event rule measurement, then the 23j HTF assessment CSV (IWM fetched first) (5-year, on the 23e
-# research universe run-next.sh built; each exploration logs its rows first; E4 includes 23j's estimator (e)), then
-# the 23k E3 trend and context decomposition (after the IWM fetch, which its market test uses), the 23l E7
-# well-bid FVG entry, then 23m: EDGAR shares outstanding (5-year and the vault, data only; SEC_USER_AGENT from
-# .env) and the E8 short-squeeze longs exploration, then 23o: the research profiles cache, the ETF cache with the
-# equal-weight twins, and the groups report (tradable-member coverage, group columns; log only), then the 23q E11
-# market and sector reversal protection exploration (after 23o's profiles and ETF cache, which give it the sector and
-# industry ETFs), then the 23r E12 sympathetic earnings protection exploration (after 23o's profiles, which give it the
-# industry groups; it reads the 5-year bars and EDGAR earnings caches).
+# started), then runs, on the 23e research universe run-next.sh built (each exploration logs its rows first): the 23o
+# research profiles cache (data), the 23o2 -layers re-runs of the 23f illiquid vs universe report (live DB read-only,
+# Yahoo charts; log only) and the 23g E4, 23h E5, 23i E6 and 23p E10 explorations, the 23j HTF assessment CSV on the
+# new layers (23o3), then the 23k E3 trend and context decomposition, the 23l E7 well-bid FVG entry, then 23m: EDGAR
+# shares outstanding (5-year and the vault, data only; SEC_USER_AGENT from .env) and the E8 short-squeeze longs
+# exploration, the 23n E9, then 23o: the ETF cache with the equal-weight twins and the groups report (tradable-member
+# coverage, group columns; groups with no tradable members are dropped, 23o3; log only), then the 23q E11 market and
+# sector reversal protection exploration (after 23o's profiles and ETF cache), then the 23r E12 sympathetic earnings
+# protection exploration (after 23o's profiles, which give it the industry groups).
 # 23o2 (Chris, 2026-12-07): the research profile cache also feeds the P3-0k sector and industry layers in research
-# runs. So the 23o research profiles backfill now runs after 23j and before E3, followed by re-runs of 23f, E4, E5, E6
-# and E10 on the new layers, written with a -layers suffix (--tag layers) so the 2026-12-06 files stay. The original
-# E4, E5, E6 and E10 steps keep the old basis with --live-layers. 23f reads no profile, so its re-run differs only in
-# its date range.
+# runs, so the profiles backfill runs before the re-runs and E3. The re-runs are written with a -layers suffix (--tag
+# layers) so the 2026-12-06 files stay.
+# 23o3 (Chris, 2026-12-07): the steps that repeated the 2026-12-06 basis are gone: the original 23f, the --live-layers
+# runs of E4, E5, E6 and E10, and the 23j ETF cache and HTF CSV (their outputs exist; the IWM cache is already on the
+# NAS). The 23j HTF CSV is re-run as -layers after the profiles.
 # If an older copy of this script is already waiting, stop it BEFORE git pull (bash reads a script as it runs):
 #   pkill -f run-after.sh
 # Safe to start while run-next.sh is running: it waits. From the repo root on the NAS:
 #
 #   git pull && nohup bash scripts/nas/run-after.sh > scripts/output/run-after.log 2>&1 &
 #
-# Send: this log, scripts/output/illiquid-vs-universe-*.md (and -layers.md), the 23o2 re-runs explore-e4|e5|e6|e10-*-layers.md, explore-e3-*.md (and -splits.csv), explore-e4-*.md, explore-e5-*.md, explore-e6-*.md, explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e10-*.md, explore-e11-*.md, explore-e12-*.md, htf-features-*-trades.csv, groups-*.md and groups-*-trades.csv.
+# Send: this log, scripts/output/illiquid-vs-universe-*-layers.md, the 23o2 re-runs explore-e4|e5|e6|e10-*-layers.md, explore-e3-*.md (and -splits.csv), explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e11-*.md, explore-e12-*.md, htf-features-*-layers-trades.csv, groups-*.md and groups-*-trades.csv.
 set -u
 cd "$(dirname "$0")/../.."
 OUT="$PWD/scripts/output"
@@ -53,57 +52,6 @@ docker compose --profile harvest build || { echo "[after] build failed. Stopping
 docker compose --profile harvest run --rm --no-deps harvester sh -c 'test -e scripts/illiquid-report.ts && test -e src/lib/eval/explore-e4.ts && test -e src/lib/eval/explore-e5.ts && test -e src/lib/eval/explore-e6.ts && test -e src/lib/eval/explore-e10.ts && test -e src/lib/eval/htf-features.ts && test -e src/lib/eval/explore-e3.ts && test -e src/lib/eval/explore-e7.ts && test -e src/lib/eval/explore-e8.ts && test -e src/lib/eval/explore-e9.ts && test -e scripts/backfill-shares.ts && test -e scripts/backfill-splits.ts && test -e src/lib/harvester/universe/groups.json && test -e src/lib/eval/group-context.ts && test -e scripts/backfill-research-profiles.ts && test -e src/lib/eval/explore-e11.ts && test -e src/lib/eval/explore-e12.ts && grep -q researchLayers src/lib/harvester/universe/profile-cache.ts' \
   || { echo "[after] the harvester image doesn't have this checkout's code. Stopping."; exit 1; }
 
-echo "[after] $(date -Is) START 23f illiquid vs universe report"
-docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" -e GIT_COMMIT="$COMMIT" \
-  harvester npx tsx scripts/illiquid-report.ts --refresh
-rc=$?
-if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    23f"; else echo "[after] $(date -Is) FAIL  23f (exit $rc)"; fi
-
-echo "[after] $(date -Is) START 23g E4 room calibration (5-year)"
-docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
-  -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
-  -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT="$COMMIT" \
-  harvester npx tsx scripts/simulate-aligned.ts --years 5 --explore e4 --live-layers
-rc=$?
-if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E4"; else echo "[after] $(date -Is) FAIL  E4 (exit $rc)"; fi
-
-echo "[after] $(date -Is) START 23h E5 more adds / hold through events (5-year)"
-docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
-  -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
-  -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT="$COMMIT" \
-  harvester npx tsx scripts/simulate-aligned.ts --years 5 --explore e5 --live-layers
-rc=$?
-if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E5"; else echo "[after] $(date -Is) FAIL  E5 (exit $rc)"; fi
-
-echo "[after] $(date -Is) START 23i E6 structural breakeven (5-year)"
-docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
-  -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
-  -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT="$COMMIT" \
-  harvester npx tsx scripts/simulate-aligned.ts --years 5 --explore e6 --live-layers
-rc=$?
-if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E6"; else echo "[after] $(date -Is) FAIL  E6 (exit $rc)"; fi
-
-echo "[after] $(date -Is) START 23p E10 macro event rule (5-year)"
-docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
-  -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
-  -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT="$COMMIT" \
-  harvester npx tsx scripts/simulate-aligned.ts --years 5 --explore e10 --live-layers
-rc=$?
-if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E10"; else echo "[after] $(date -Is) FAIL  E10 (exit $rc)"; fi
-
-# 23j: IWM joins the ETF cache (data step), then the 5-year trades CSV with the HTF assessment columns
-echo "[after] $(date -Is) START 23j ETF cache incl. IWM (5-year)"
-docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" -e GIT_COMMIT="$COMMIT" \
-  harvester npx tsx scripts/simulate-stp.ts --dataset backfill --years 5 --etfs-only
-rc=$?
-if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    23j ETFs"; else echo "[after] $(date -Is) FAIL  23j ETFs (exit $rc)"; fi
-echo "[after] $(date -Is) START 23j HTF assessment features CSV (5-year)"
-docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
-  -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT="$COMMIT" \
-  harvester npx tsx scripts/simulate-aligned.ts --years 5 --htf-csv
-rc=$?
-if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    23j HTF CSV"; else echo "[after] $(date -Is) FAIL  23j HTF CSV (exit $rc)"; fi
-
 # 23o / 23o2: Yahoo sector / industry for the research symbols the live universe lacks (data step, additive). Every
 # research run from here on reads it for the P3-0k layers, so it runs before the 23o2 re-runs and E3.
 echo "[after] $(date -Is) START 23o research profiles"
@@ -111,6 +59,15 @@ docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" -e GIT_C
   harvester npx tsx scripts/backfill-research-profiles.ts
 rc=$?
 if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    23o profiles"; else echo "[after] $(date -Is) FAIL  23o profiles (exit $rc)"; fi
+
+# 23o3: the 23j HTF assessment CSV on the new layers (5-year, -layers), after the profiles. The 2026-12-06 CSV and the IWM
+# ETF cache it needed already exist, so the original 23j steps are gone from this batch.
+echo "[after] $(date -Is) START 23o3 23j HTF assessment features CSV on the new layers (5-year, -layers)"
+docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
+  -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT="$COMMIT" \
+  harvester npx tsx scripts/simulate-aligned.ts --years 5 --htf-csv --tag layers
+rc=$?
+if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    23j HTF CSV layers"; else echo "[after] $(date -Is) FAIL  23j HTF CSV layers (exit $rc)"; fi
 
 # 23o2: re-runs on the new layers, -layers suffix, so the 2026-12-06 files stay. Each exploration logs its rows again.
 echo "[after] $(date -Is) START 23o2 re-run: 23f illiquid vs universe report (-layers)"
@@ -227,4 +184,4 @@ docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
   harvester npx tsx scripts/simulate-aligned.ts --years 5 --explore e12
 rc=$?
 if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E12"; else echo "[after] $(date -Is) FAIL  E12 (exit $rc)"; fi
-echo "[after] $(date -Is) DONE. Send this log, scripts/output/illiquid-vs-universe-*.md (and -layers.md), the 23o2 re-runs explore-e4|e5|e6|e10-*-layers.md, explore-e3-*.md (and -splits.csv), explore-e4-*.md, explore-e5-*.md, explore-e6-*.md, explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e10-*.md, explore-e11-*.md, explore-e12-*.md, htf-features-*-trades.csv, groups-*.md and groups-*-trades.csv."
+echo "[after] $(date -Is) DONE. Send this log, scripts/output/illiquid-vs-universe-*-layers.md, the 23o2 re-runs explore-e4|e5|e6|e10-*-layers.md, explore-e3-*.md (and -splits.csv), explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e11-*.md, explore-e12-*.md, htf-features-*-layers-trades.csv, groups-*.md and groups-*-trades.csv."

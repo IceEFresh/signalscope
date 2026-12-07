@@ -35,7 +35,7 @@ import { atrSplitLines } from "@/lib/eval/funnel-report";
 import { isHeadline } from "@/lib/eval/stp-sim";
 import { E2_BASES, E2_DETECTOR_NAMES, E2_DETECTORS, E2_MOVE_GATE_STEPS, E2_VARIANTS, e2ExperimentRow, e2Lines, e2Pop, e2SimOptions, newE2Gates, newE2Stats } from "@/lib/eval/explore-e2";
 import { newHtfTagger } from "@/lib/eval/htf-tagger";
-import { CoverageCounter, EwIndexBuilder, groupCoverageLines, groupSplitLines, newGroupTagger, sectorKey } from "@/lib/eval/group-context";
+import { CoverageCounter, EwIndexBuilder, groupCoverageLines, groupExclusions, groupSplitLines, newGroupTagger, sectorKey } from "@/lib/eval/group-context";
 import { normalizeIndustry } from "@/lib/harvester/universe/groups";
 import { groupProfiles, loadProfileCache, PROFILE_CACHE_FILE, researchLayers } from "@/lib/harvester/universe/profile-cache";
 import { buildTf, fvgNearSides, HTF_COLS } from "@/lib/eval/htf-features";
@@ -404,7 +404,10 @@ async function main() {
   }
   const sectorLeaders = new SectorLeaders(leaderMembers, allSessions, sectorEtfCloses);
   console.log(`[aligned] Livermore pass 1: ${leaderMembers.length} symbols with a sector, ${etfCloses.size} sector ETFs`);
-  const gTagger = gBuilder ? newGroupTagger({ spy, loadEtf: (sym) => (existsSync(join(ETF_DIR, `${sym}.json`)) ? load(ETF_DIR, `${sym}.json`) : null), builder: gBuilder }) : null;
+  // 23o3: groups with 0 member stocks passing the base screen over the window are dropped from the research context columns
+  const gExcluded = gBuilder && gCoverage ? groupExclusions(gBuilder, gCoverage, sessionList) : undefined;
+  const gTagger = gBuilder ? newGroupTagger({ spy, loadEtf: (sym) => (existsSync(join(ETF_DIR, `${sym}.json`)) ? load(ETF_DIR, `${sym}.json`) : null), builder: gBuilder, excluded: gExcluded }) : null;
+  if (gExcluded) console.log(`[aligned] 23o3 dropped groups (no tradable members over the window): ${gExcluded.sectors.size} sectors, ${gExcluded.industries.size} industries, ${gExcluded.etfs.size} ETFs`);
   if (gBuilder) console.log(`[aligned] 23o groups: ${Object.keys(gProfiles ?? {}).filter((s) => symbols.includes(s)).length} research symbols with a profile, ${gBuilder.keys().length} industries, ${gBuilder.qualifying().length} with a synthetic index (≥ 5 members)`);
   const gBrk: { long: GateRows | null; short: GateRows | null } = { long: null, short: null };
   // Wyckoff: sign-of-strength gate counts, range statistics, and "sector starting to move" (sector ETF RS20 vs SPY)
@@ -1070,7 +1073,7 @@ async function main() {
   }
   // 23j: --htf-csv writes only the trades CSV with the HTF assessment columns (no report, no log rows)
   if (process.argv.includes("--htf-csv")) {
-    const out = `scripts/output/htf-features-${now.toISOString().slice(0, 10)}-trades.csv`;
+    const out = `scripts/output/htf-features-${now.toISOString().slice(0, 10)}${runTag}-trades.csv`;
     mkdirSync("scripts/output", { recursive: true });
     writeFileSync(out, alignedTradesCsv(allTrades));
     console.log(`[aligned] --htf-csv: ${allTrades.length} trades with ${trades.length} in the headline subset → ${out}`);
