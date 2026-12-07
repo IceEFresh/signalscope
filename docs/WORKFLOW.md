@@ -315,6 +315,12 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests:** both stop rules on fixtures (long and short), the risk and share recalculation, and that the default inside-day path is unchanged when E13 is unset.
    - **NAS:** one step in `run-after.sh` after E12.
 
+23u. **Session AI score in the Phase 3 harness** (approved 2026-12-07; log only, needs 23s; as built in PHASE3-PREP "23u"). Branch `plan/23u-session-shadow-compare`.
+   - PHASE3-PREREG gets a `session_ai` family, marked "added 2026-12-07, before any session score existed". `session_ai_model` and `session_ai_answered_at` are never tested.
+   - A paired comparison per horizon of `session_ai_score`, `aiScore` and `shadow_ai_score`: Spearman with excess vs SPY, top-minus-bottom quintile and the pairwise correlations. "interim" when n < 100.
+   - Session answers dated before their scan are dropped and counted.
+   - No score, stage, label or migration change.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:
