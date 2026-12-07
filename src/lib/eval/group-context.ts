@@ -45,20 +45,53 @@ const seriesOf = (daily: readonly DailyBar[]): Series => ({
   index: new Map(daily.map((b, i) => [barDateOf(b) ?? "", i])),
 });
 
-/** The industries of an ETF that have a synthetic index (≥ 5 members), for its synthetic twin. */
-export function synthTwinKeys(e: GroupEtf, builder: EwIndexBuilder): string[] {
+/**
+ * 23o3 (Chris, 2026-12-07): the research groups with no tradable members. A sector, an industry or an ETF is
+ * excluded when 0 member stocks passed the 23e base screen on any window session. Nothing is excluded when the
+ * window has no sessions (then no coverage can be read). An ETF with no industry in the map (theme / unmapped) is
+ * not a stock group and is never excluded; macro gauges are not groups either. Research only: the live rotation
+ * fetch and the live layers never read this.
+ */
+export interface GroupExclusions {
+  /** Normalized Yahoo industry keys with member stocks in the research universe, none ever passing the screen. */
+  industries: ReadonlySet<string>;
+  /** Yahoo sector names, none of whose stocks ever passed the screen (including a sector with no members). */
+  sectors: ReadonlySet<string>;
+  /** Group ETFs (sector, industry, extra) whose sector or industries had no passing member. */
+  etfs: ReadonlySet<string>;
+}
+
+export const NO_EXCLUSIONS: GroupExclusions = { industries: new Set(), sectors: new Set(), etfs: new Set() };
+
+export function groupExclusions(builder: EwIndexBuilder, cov: CoverageCounter, sessions: readonly string[]): GroupExclusions {
+  if (!sessions.length) return NO_EXCLUSIONS;
+  const none = (keys: readonly string[]) => cov.over(keys, sessions).total === 0;
+  const industries = new Set(builder.keys().filter((k) => none([k])));
+  const sectors = new Set(GROUPS.sectors.filter((s) => none([sectorKey(s.sector)])).map((s) => s.sector));
+  const etfs = new Set<string>();
+  for (const e of groupEtfs()) {
+    if (e.role === "sector" ? sectors.has(e.sector!) : e.industries.length > 0 && none(e.industries)) etfs.add(e.etf);
+  }
+  return { industries, sectors, etfs };
+}
+
+/** The industries of an ETF that have a synthetic index (≥ 5 members), for its synthetic twin; excluded industries are left out. */
+export function synthTwinKeys(e: GroupEtf, builder: EwIndexBuilder, excluded: GroupExclusions = NO_EXCLUSIONS): string[] {
   const q = new Set(builder.qualifying());
-  return e.industries.filter((k) => q.has(k));
+  return e.industries.filter((k) => q.has(k) && !excluded.industries.has(k));
 }
 
 export interface GroupTaggerOpts {
   spy: readonly DailyBar[];
   loadEtf: (symbol: string) => readonly DailyBar[] | null;
   builder: EwIndexBuilder;
+  /** 23o3: groups with no tradable members are dropped from the columns (null). Omitted: nothing dropped. */
+  excluded?: GroupExclusions;
 }
 
 export function newGroupTagger(o: GroupTaggerOpts) {
   const spyS = seriesOf(o.spy);
+  const excluded = o.excluded ?? NO_EXCLUSIONS;
   const twins = realTwins();
   const etfs = new Map(groupEtfs().map((e) => [e.etf, e]));
   const idxCache = new Map<string, Series | null>();
@@ -83,7 +116,7 @@ export function newGroupTagger(o: GroupTaggerOpts) {
           if (tb?.length) v = { twin: real, at: ratioStateSeries(base, tb) };
         } else {
           const e = etfs.get(etf);
-          const keys = e ? synthTwinKeys(e, o.builder) : [];
+          const keys = e ? synthTwinKeys(e, o.builder, excluded) : [];
           const tb = keys.length ? o.builder.index(keys) : null;
           if (tb?.length) v = { twin: `syn:${etf}`, at: ratioStateSeries(base, tb) };
         }
@@ -104,10 +137,11 @@ export function newGroupTagger(o: GroupTaggerOpts) {
   return {
     /** Tags one symbol's trades. `industry` and `sector` are the stock's Yahoo profile (any dash form). */
     tag(trades: readonly FunnelTrade[], industry: string | null | undefined, sectorEtf: string | null, industryEtf: string | null): void {
-      const key = industry ? normalizeIndustry(industry) : null;
+      const norm = industry ? normalizeIndustry(industry) : null;
+      const key = norm && !excluded.industries.has(norm) ? norm : null;
       const idx = key ? industrySeries(key) : null;
-      const sec = ewOf(sectorEtf);
-      const ind = ewOf(industryEtf);
+      const sec = ewOf(sectorEtf && !excluded.etfs.has(sectorEtf) ? sectorEtf : null);
+      const ind = ewOf(industryEtf && !excluded.etfs.has(industryEtf) ? industryEtf : null);
       const mSpy = ewOf(GROUPS.size.large);
       const mQqq = ewOf("QQQ");
       for (const t of trades) {
@@ -146,21 +180,21 @@ const f1 = (v: number) => v.toFixed(1);
 
 /**
  * Per ETF and per industry: member stocks, how many passed the 23e base screen per session (mean over
- * the window, and the last session), and the flag "no tradable members" when none passed on any
- * session. Nothing is removed: Chris decides. Macro / theme ETFs with no industries in the map can't
- * have members and are listed apart, unflagged.
+ * the window, and the last session), and "dropped" when none passed on any session (23o3: those groups
+ * are left out of the research context columns, see `groupExclusions`, and listed here with the reason).
+ * Macro / theme ETFs with no industries in the map can't have members and are listed apart, never dropped.
  */
 export function groupCoverageLines(builder: EwIndexBuilder, cov: CoverageCounter, sectorMembers: ReadonlyMap<string, number>, sessions: readonly string[]): string[] {
   const q = new Set(builder.qualifying());
+  const ex = groupExclusions(builder, cov, sessions);
   const out: string[] = [
-    "## 23o sector and industry groups: tradable-member coverage",
+    "## 23o / 23o3 sector and industry groups: tradable-member coverage",
     "",
-    `Members: research-universe stocks with a Yahoo sector / industry (the live universe's profiles, then the 23o profile cache). Tradable on D: passes the 23e base screen (price ≥ $5, 63-session average volume ≥ 1M, ATR14 ≥ $1.00) on bars ≤ D. Mean over ${sessions.length} window sessions (${sessions[0] ?? "?"}..${sessions.at(-1) ?? "?"}) and the last session. "no tradable members" = none passed on any window session; nothing is removed automatically. Industries are Yahoo's current classification, not point in time.`,
+    `Members: research-universe stocks with a Yahoo sector / industry (the live universe's profiles, then the 23o profile cache). Tradable on D: passes the 23e base screen (price ≥ $5, 63-session average volume ≥ 1M, ATR14 ≥ $1.00) on bars ≤ D. Mean over ${sessions.length} window sessions (${sessions[0] ?? "?"}..${sessions.at(-1) ?? "?"}) and the last session. "dropped" = none passed on any window session (23o3, Chris 2026-12-07): the group is left out of the research context columns (grp_*, sec_ew_*, ind_ew_*) and out of the synthetic twins. Every Finviz / Yahoo sector and industry is otherwise a group: its groups.json ETF where one exists, its synthetic equal-weighted index (≥ 5 members) in the grp_ columns. The live rotation fetch and the live layers are unchanged. Industries are Yahoo's current classification, not point in time.`,
     "",
     "| ETF | group | weight | twin | member stocks | tradable (mean) | tradable (last) | status |",
     "|---|---|---|---|---|---|---|---|",
   ];
-  const flagged: string[] = [];
   for (const e of groupEtfs()) {
     const keys = e.role === "sector" ? [sectorKey(e.sector!)] : e.industries;
     const members = e.role === "sector" ? sectorMembers.get(e.sector!) ?? 0 : e.industries.reduce((s, k) => s + builder.memberCount(k), 0);
@@ -170,14 +204,18 @@ export function groupCoverageLines(builder: EwIndexBuilder, cov: CoverageCounter
     const group = e.role === "sector" ? `sector: ${e.sector}` : e.industries.length ? e.industries.join("; ") : `${e.kind} (no industry in the map)`;
     let status: string;
     if (e.role !== "sector" && !e.industries.length) status = "no member industries (theme / unmapped)";
-    else if (c.total === 0) {
-      status = "**no tradable members**";
-      flagged.push(e.etf);
-    } else status = "ok";
+    else if (ex.etfs.has(e.etf)) status = "**dropped: no tradable members**";
+    else status = "ok";
     out.push(`| ${e.etf} | ${group} | ${e.weight} | ${twin} | ${members} | ${f1(c.mean)} | ${c.latest} | ${status} |`);
   }
   out.push("", `Macro gauges (no member stocks by design, never flagged): ${GROUPS.macroEtfs.join(", ")}.`, "");
-  out.push(flagged.length ? `**Flagged for Chris (no tradable members over the window): ${flagged.join(", ")}.**` : "No ETF in the map was without tradable members over the window.", "");
+  const droppedEtfs = groupEtfs().filter((e) => ex.etfs.has(e.etf)).map((e) => e.etf);
+  out.push(
+    droppedEtfs.length
+      ? `**Dropped from the research context columns (0 member stocks passing the 23e base screen over the window): ${droppedEtfs.join(", ")}.** Chris can add a group back as a line in groups.json.`
+      : "No ETF in the map was without tradable members over the window, so none was dropped.",
+    "",
+  );
   const etfsOf = new Map<string, string[]>();
   for (const e of groupEtfs()) for (const k of e.industries) (etfsOf.get(k) ?? etfsOf.set(k, []).get(k)!).push(e.etf);
   out.push(
@@ -188,9 +226,19 @@ export function groupCoverageLines(builder: EwIndexBuilder, cov: CoverageCounter
   );
   for (const k of builder.keys().sort((a, b) => builder.memberCount(b) - builder.memberCount(a) || a.localeCompare(b))) {
     const c = cov.over([k], sessions);
-    out.push(`| ${k} | ${etfsOf.get(k)?.join(", ") ?? "none"} | ${builder.memberCount(k)} | ${q.has(k) ? "yes" : "no (< 5)"} | ${f1(c.mean)} | ${c.latest} | ${c.total === 0 ? "**no tradable members**" : "ok"} |`);
+    out.push(`| ${k} | ${etfsOf.get(k)?.join(", ") ?? "none"} | ${builder.memberCount(k)} | ${q.has(k) ? "yes" : "no (< 5)"} | ${f1(c.mean)} | ${c.latest} | ${ex.industries.has(k) ? "**dropped: no tradable members**" : "ok"} |`);
   }
   out.push("");
+  const droppedInd = [...ex.industries].sort();
+  const droppedSec = [...ex.sectors].sort();
+  out.push(
+    "**Dropped groups (23o3)**",
+    "",
+    `- Sectors (no member stock passed the screen over the window, or no member): ${droppedSec.length ? droppedSec.join("; ") : "none"}.`,
+    `- Industries (member stocks, none ever passing the screen): ${droppedInd.length ? droppedInd.join("; ") : "none"}.`,
+    `- ETFs: ${droppedEtfs.length ? droppedEtfs.join(", ") : "none"}.`,
+    "",
+  );
   return out;
 }
 

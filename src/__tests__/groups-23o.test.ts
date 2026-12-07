@@ -5,7 +5,7 @@ import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { GROUPS, groupEtfs, normalizeIndustry, primaryIndustryMap, realTwins, sectorEtfMap, twinEtfs } from "@/lib/harvester/universe/groups";
 import { INDUSTRY_ETFS, SECTOR_ETFS, industryEtfFor } from "@/lib/harvester/universe/sector-rotation";
 import { CoverageCounter, EwIndexBuilder, GROUP_MIN_MEMBERS, INDEX_BASE } from "@/lib/eval/group-index";
-import { GROUP_COLS, groupCoverageLines, groupSplitLines, newGroupTagger, sectorKey, synthTwinKeys } from "@/lib/eval/group-context";
+import { GROUP_COLS, NO_EXCLUSIONS, groupCoverageLines, groupExclusions, groupSplitLines, newGroupTagger, sectorKey, synthTwinKeys } from "@/lib/eval/group-context";
 import { ratioStateSeries } from "@/lib/eval/breadth";
 import { funnelTradesCsv } from "@/lib/eval/funnel-report";
 import { groupProfiles, mergeProfileCache, missingProfiles } from "@/lib/harvester/universe/profile-cache";
@@ -281,10 +281,10 @@ describe("23o coverage report and splits", () => {
     const lines = groupCoverageLines(b, cov, new Map([["Technology", 5]]), sessions).join("\n");
     expect(lines).toMatch(/\| SMH \| Semiconductors; Semiconductor Equipment & Materials \| cap \| synthetic \(1 ind\.\) \| 5 \| 1\.1 \| 1 \| ok \|/);
     expect(lines).toMatch(/\| XLK \| sector: Technology \| cap \| RSPT \| 5 \| 0\.1 \| 1 \| ok \|/);
-    expect(lines).toMatch(/\| COPX \| Copper \| cap \| none \| 1 \| 0\.0 \| 0 \| \*\*no tradable members\*\* \|/);
+    expect(lines).toMatch(/\| COPX \| Copper \| cap \| none \| 1 \| 0\.0 \| 0 \| \*\*dropped: no tradable members\*\* \|/);
     expect(lines).toMatch(/\| LIT \| unmapped \(no industry in the map\) .*no member industries/);
-    expect(lines).toMatch(/Flagged for Chris .*COPX/);
-    expect(lines).not.toMatch(/Flagged for Chris .*LIT/);
+    expect(lines).toMatch(/Dropped from the research context columns .*COPX/);
+    expect(lines).not.toMatch(/Dropped from the research context columns .*LIT/);
   });
 
   it("splits a family by each state, and the trades CSV carries GROUP_COLS when tagged", () => {
@@ -331,5 +331,97 @@ describe("23o2: WGMI tied to the bitcoin miners' Yahoo industry (Chris, 2026-12-
     expect(lines).toMatch(/\| WGMI \| Capital Markets \|.*\| 1\.0 \| 1 \| ok \|/);
     expect(lines).toMatch(/\| IAI \| Capital Markets \|.*\| 1\.0 \| 1 \| ok \|/);
     expect(lines).not.toMatch(/Flagged for Chris .*WGMI/);
+  });
+});
+
+describe("23o3: groups with no tradable members are dropped from the research columns (Chris, 2026-12-07)", () => {
+  const sessions = calendar.slice(50).map(dateOf);
+  const up = (n: number, r: number) => Array.from({ length: n }, (_, j) => 100 * (1 + r) ** j);
+  /** Semiconductors: 6 members, 1 passing on one session. Copper: 1 member, none passing. Technology sector passes, Basic Materials does not. */
+  const setup = () => {
+    const b = new EwIndexBuilder(calendar);
+    for (let m = 0; m < 6; m++) b.add("Semiconductors", bars(flat(60, 50 + m)));
+    b.add("Copper", bars(flat(60)));
+    const cov = new CoverageCounter();
+    cov.pass("Semiconductors", sessions[3]);
+    cov.pass(sectorKey("Technology"), sessions[3]);
+    return { b, cov };
+  };
+
+  it("drops a group with 0 passing members over the window and keeps one with at least 1", () => {
+    const { b, cov } = setup();
+    const ex = groupExclusions(b, cov, sessions);
+    expect(ex.industries.has("Copper")).toBe(true);
+    expect(ex.industries.has("Semiconductors")).toBe(false);
+    expect(ex.etfs.has("COPX")).toBe(true);
+    expect(ex.etfs.has("SMH")).toBe(false);
+    expect(ex.sectors.has("Basic Materials")).toBe(true);
+    expect(ex.sectors.has("Technology")).toBe(false);
+    expect(ex.etfs.has("XLK")).toBe(false);
+    expect(ex.etfs.has("XLB")).toBe(true);
+  });
+
+  it("a pass on any one session keeps the group, even a session far from the last", () => {
+    const { b, cov } = setup();
+    cov.pass("Copper", sessions[0]);
+    expect(groupExclusions(b, cov, sessions).industries.has("Copper")).toBe(false);
+    expect(groupExclusions(b, cov, sessions).etfs.has("COPX")).toBe(false);
+  });
+
+  it("never drops a theme / unmapped ETF with no industry in the map, and drops nothing for an empty window", () => {
+    const { b, cov } = setup();
+    expect(groupExclusions(b, cov, sessions).etfs.has("LIT")).toBe(false);
+    expect(groupExclusions(b, cov, [])).toBe(NO_EXCLUSIONS);
+  });
+
+  it("lists what was dropped, and why, in the report", () => {
+    const { b, cov } = setup();
+    const lines = groupCoverageLines(b, cov, new Map([["Technology", 6]]), sessions).join("\n");
+    expect(lines).toMatch(/\*\*Dropped groups \(23o3\)\*\*/);
+    expect(lines).toMatch(/- Industries \(member stocks, none ever passing the screen\): Copper\./);
+    expect(lines).toMatch(/- Sectors .*: .*Basic Materials/);
+    expect(lines).toMatch(/- ETFs: .*COPX/);
+    expect(lines).toMatch(/\| Copper \| COPX \| 1 \| no \(< 5\) \| 0\.0 \| 0 \| \*\*dropped: no tradable members\*\* \|/);
+    expect(lines).toMatch(/\| Semiconductors \| SMH, SOXX \| 6 \| yes \| .* \| ok \|/);
+  });
+
+  it("the tagger writes null group columns for a dropped industry and ETF, and the same values as before for a kept one", () => {
+    const spy = bars(Array.from({ length: 300 }, (_, j) => 100 + j * 0.1));
+    const etfs: Record<string, DailyBar[]> = { XLK: bars(flat(300)), RSPT: bars(up(300, 0.001)), SMH: bars(up(300, 0.002)), QQQ: bars(flat(300)), QQEW: bars(up(300, -0.001)), RSP: bars(flat(300)), IWM: bars(spy.map((b) => b.close)) };
+    const b = new EwIndexBuilder(spy);
+    for (let m = 0; m < 6; m++) b.add("Semiconductors", bars(flat(300, 50 + m)));
+    const trade = () => ({ scanId: dateOf(spy[280]) }) as unknown as FunnelTrade;
+    const mk = (excluded?: Parameters<typeof newGroupTagger>[0]["excluded"]) => newGroupTagger({ spy, loadEtf: (s) => etfs[s] ?? null, builder: b, excluded });
+    const kept = trade();
+    mk().tag([kept], "Semiconductors", "XLK", "SMH");
+    const keptWithEmptyExclusions = trade();
+    mk(NO_EXCLUSIONS).tag([keptWithEmptyExclusions], "Semiconductors", "XLK", "SMH");
+    expect(keptWithEmptyExclusions.groups).toEqual(kept.groups);
+    expect(kept.groups).toMatchObject({ grp_industry: "Semiconductors", sec_ew_state: "broad", ind_ew_state: "narrow" });
+
+    const dropped = trade();
+    mk({ industries: new Set(["Semiconductors"]), sectors: new Set(), etfs: new Set(["XLK", "SMH"]) }).tag([dropped], "Semiconductors", "XLK", "SMH");
+    expect(dropped.groups).toMatchObject({ grp_industry: null, grp_members: null, sec_ew_twin: null, sec_ew_state: null, ind_ew_twin: null, ind_ew_state: null });
+    expect(dropped.groups!.grp_d_ma_stack ?? null).toBeNull();
+    // the market and size columns don't depend on a stock group
+    expect(dropped.groups!.small_state).toBe(kept.groups!.small_state);
+    expect(dropped.groups!.mkt_spy_ew_state).toBe(kept.groups!.mkt_spy_ew_state);
+    for (const k of Object.keys(dropped.groups!)) expect(GROUP_COLS).toContain(k);
+  });
+
+  it("leaves a dropped industry out of its ETF's synthetic twin", () => {
+    const { b } = setup();
+    const smh = groupEtfs().find((e) => e.etf === "SMH")!;
+    expect(synthTwinKeys(smh, b)).toEqual(["Semiconductors"]);
+    expect(synthTwinKeys(smh, b, { industries: new Set(["Semiconductors"]), sectors: new Set(), etfs: new Set() })).toEqual([]);
+  });
+
+  it("does not touch the groups map or the live rotation fetch lists", () => {
+    const before = JSON.stringify({ g: GROUPS, rot: ROTATION_ETFS, sec: SECTOR_ETFS, ind: INDUSTRY_ETFS, layers: LAYER_ETFS });
+    const { b, cov } = setup();
+    const ex = groupExclusions(b, cov, sessions);
+    groupCoverageLines(b, cov, new Map(), sessions);
+    expect(ex.etfs.size).toBeGreaterThan(0);
+    expect(JSON.stringify({ g: GROUPS, rot: ROTATION_ETFS, sec: SECTOR_ETFS, ind: INDUSTRY_ETFS, layers: LAYER_ETFS })).toBe(before);
   });
 });

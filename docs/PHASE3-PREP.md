@@ -1945,6 +1945,23 @@ Chris, 2026-12-07, answering the 23o PR's questions: Q3 = B, Q2 = WGMI tied to t
   - The 23j HTF CSV runs before the backfill. On the first batch it has no cache yet, so it stays on the old basis.
   - `--tag <t>` (in `simulate-aligned` and `illiquid-report`) adds `-<t>` to the report and CSV names.
 
+## 23o3: groups from the Finviz lists, and the next NAS batch cleaned up (as built, log only)
+
+Chris, 2026-12-07 08:16 PT: the TradingView blue list is unavailable while his subscription is lapsed. "For now use the lists from FinViz, exclude any sectors or industries without stocks that meet our volume/volatility screen. I can add the specific list back in the future."
+
+- **Group set.** Every Finviz / Yahoo sector and industry (the two use the same names) is a research group. A group uses its `groups.json` ETF where one exists (the 11 SPDR sectors, the industry ETFs and the extras), and its 23o synthetic equal-weighted index (≥ 5 member stocks) otherwise; the `grp_` columns are always on the synthetic index. That was already how 23o worked, so 23o3 adds no new group and no new column.
+- **Exclusion** (`groupExclusions` in `group-context.ts`). Computed after the coverage pass and before any trade is tagged, on the whole window:
+  - an industry (with member stocks) is excluded when 0 members passed the 23e base screen (research base, ATR14 ≥ $1.00) on any window session;
+  - a sector is excluded the same way, and a sector with no member at all is too;
+  - an ETF is excluded when its sector, or all its industries together, had 0 passing members. A theme / unmapped ETF with no industry in the map is not a stock group and is never excluded, and neither are the macro gauges;
+  - an empty window excludes nothing.
+- **What an excluded group loses.** In the research columns: `grp_*` and `grp_industry` / `grp_members` are null for a stock in an excluded industry; `sec_ew_*` and `ind_ew_*` are null when the stock's sector or industry ETF is excluded; an excluded industry is left out of its ETF's synthetic twin. The market and size columns (`mkt_*`, `small_*`) are unchanged. In practice a stock with a trade passed the screen, so its own groups are kept; the exclusion mainly decides what the coverage report and the twins contain.
+- **Report.** The coverage tables mark each excluded ETF and industry `dropped: no tradable members`, and a "Dropped groups (23o3)" list gives the sectors, industries and ETFs with the reason. This replaces 23o's "flagged for Chris, nothing removed" for research.
+- **Not changed:** the live sector-rotation fetch, `groups.json`, the live layers, F1 / F2, every population, gate, size and score. A test pins `GROUPS`, `ROTATION_ETFS`, `SECTOR_ETFS`, `INDUSTRY_ETFS` and `LAYER_ETFS` as identical after the exclusion runs.
+- **Adding the blue list back:** extra lines in `groups.json`, nothing else.
+- **Also:** `--htf-csv` now honours `--tag` (`htf-features-<date>-<tag>-trades.csv`), so its re-run keeps the 2026-12-06 file. No change without `--tag`.
+- **`run-after.sh`:** removed the steps that repeat the 2026-12-06 basis: the original 23f, the `--live-layers` runs of E4, E5, E6 and E10, and the 23j ETF cache and HTF CSV. Added the 23j HTF CSV as `-layers` after the profiles backfill. The `-layers` re-run of 23f stays: Chris's wording lists "23f" among the Dec 6 repeats, and the 23o2 spec re-runs it as `-layers` only for its date range, so I read the cut as the original step (see the PR's questions). The `test -e` checks and the `Send:` lines match the remaining steps. The 23j ETF cache (IWM) is cached from the Dec 6 batch; E3's market test reads it.
+
 ## 23q: exploration E11, market and sector reversal protection (as built)
 
 Spec: docs/WORKFLOW.md 23q (Chris, 2026-12-01, 16:31 and 16:41; docs/DECISIONS.md). Code: `ExitExtras.reversal` (`ReversalRule`, `reversalEligible`, `pmxBeyond`) in `stp-sim.ts`, `src/lib/eval/explore-e11.ts` (signals, options, report, log rows); `--explore e11` in `simulate-aligned.ts`. Exploration only: exit B, F1, F2 and the Pine strategy are unchanged (the rule is off unless a run sets it).
