@@ -1,5 +1,6 @@
 import { chatJSON } from "@/lib/ai";
-import { shadowChatJSON, shadowScoringEnabled } from "@/lib/ai/shadow";
+import { shadowChatJSON, shadowScoringMode } from "@/lib/ai/shadow";
+import { buildQueueRequest, writeQueueRequest } from "@/lib/ai/session-queue";
 import type { AggregatedSymbol, AiScoreResult, FundamentalData, NoveltyContext } from "./types";
 
 /** Scoring system prompt, shared by the production call and the PR 1d shadow call. */
@@ -218,6 +219,11 @@ export interface ShadowScore {
  * PR 1d shadow scoring: the same prompt and payload scored by Claude Haiku 5.5.
  * Never throws and never touches the production score: any failure returns an
  * empty map, and symbols the model skipped are simply absent (no heuristic).
+ *
+ * 23s: with SHADOW_SCORING=queue the request is written to the session queue
+ * instead (`batch` is its index in the scan) and nothing is called; the map is
+ * empty because the answers arrive later through scripts/import-ai-answers.ts.
+ * A write failure only warns.
  */
 export async function scoreSymbolBatchShadow(
   symbols: AggregatedSymbol[],
@@ -225,15 +231,31 @@ export async function scoreSymbolBatchShadow(
   noveltyMap?: Map<string, NoveltyContext>,
   scanId?: string,
   call: typeof shadowChatJSON = shadowChatJSON,
+  batch = 0,
+  write: typeof writeQueueRequest = writeQueueRequest,
 ): Promise<Map<string, ShadowScore>> {
   const out = new Map<string, ShadowScore>();
-  if (symbols.length === 0 || !shadowScoringEnabled()) return out;
+  const mode = shadowScoringMode();
+  if (symbols.length === 0 || mode === "off") return out;
+  const userMessage = JSON.stringify(buildScoringPayload(symbols, fundamentalsMap, noveltyMap));
+  if (mode === "queue") {
+    try {
+      const req = buildQueueRequest({
+        scanId: scanId ?? "noscan",
+        batch,
+        symbols: symbols.map((s) => s.symbol),
+        systemPrompt: SCORING_SYSTEM_PROMPT,
+        userMessage,
+      });
+      const path = await write(req);
+      console.log(`[shadow-scoring] queued ${symbols.length} symbols to ${path}`);
+    } catch (err) {
+      console.warn("[shadow-scoring] queue write failed (production score unaffected):", err instanceof Error ? err.message : err);
+    }
+    return out;
+  }
   try {
-    const res = await call(
-      SCORING_SYSTEM_PROMPT,
-      JSON.stringify(buildScoringPayload(symbols, fundamentalsMap, noveltyMap)),
-      { scanId },
-    );
+    const res = await call(SCORING_SYSTEM_PROMPT, userMessage, { scanId });
     const raw = (res.json as { scores?: unknown })?.scores;
     if (!Array.isArray(raw)) return out;
     mapScores(symbols, raw, () => null).forEach((r, i) => {

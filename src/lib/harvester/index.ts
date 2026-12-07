@@ -717,13 +717,14 @@ export async function processSignals(allSignals: RawSignal[], ctx: ProcessContex
 
     // PR 1d shadow scoring (Chris: "shadow first"). Same batches scored by Claude Haiku 5.5 and
     // logged in features only; never affects aiScore, stage or labels. A failure leaves it empty.
+    // 23s: SHADOW_SCORING=queue writes each batch to the session queue instead (map stays empty).
     const shadowMap = new Map<string, ShadowScore>();
     if (!regime.skip && liquidCandidates.length > 0) {
       try {
         const batches: AggregatedSymbol[][] = [];
         for (let i = 0; i < liquidCandidates.length; i += 15) batches.push(liquidCandidates.slice(i, i + 15));
         const results = await Promise.all(
-          batches.map((b) => scoreSymbolBatchShadow(b, fundamentalsMap, noveltyMap, scan.id)),
+          batches.map((b, i) => scoreSymbolBatchShadow(b, fundamentalsMap, noveltyMap, scan.id, undefined, i)),
         );
         for (const m of results) for (const [sym, v] of m) shadowMap.set(sym, v);
         if (shadowMap.size > 0) console.log(`[shadow-scoring] ${shadowMap.size}/${liquidCandidates.length} candidates shadow-scored`);

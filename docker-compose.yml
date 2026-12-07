@@ -46,6 +46,10 @@ services:
       # resolve to this container. Set COMPOSE_DATABASE_URL to use an external database.
       DATABASE_URL: ${COMPOSE_DATABASE_URL:-postgresql://postgres:postgres@db:5432/signalscope?schema=public}
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+    # 23s: with SHADOW_SCORING=queue, ingest writes the shadow-scoring requests here (scripts/ai-session/README.md).
+    # web runs as uid 1001, so the host dir must be writable by it; otherwise the write only warns.
+    volumes:
+      - ./scripts/output/ai-queue:/app/scripts/output/ai-queue
     depends_on:
       db:
         condition: service_healthy

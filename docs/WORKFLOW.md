@@ -278,7 +278,7 @@ Chris is the decision-maker. Questions either session can't answer go to him.
      - `validate` rejects a schema break, an out-of-range score and an unknown symbol;
      - the import writes only absent keys, is idempotent, skips unknown ids and leaves `aiScore` unchanged.
    - **Not in this item:** the outcome comparison of `session_ai_score` vs `aiScore` / `shadow_ai_score` (it needs forward days and joins the Phase 3 shadow comparison); the PnD and report call points.
-   - **NAS:** rebuild with `docker compose --profile harvest build` and set `SHADOW_SCORING=queue` in `.env`. It's a live-harvest change, not a `run-after.sh` step.
+   - **NAS:** set `SHADOW_SCORING=queue` in `.env`. It's a live-harvest change, not a `run-after.sh` step. (Builder, 23s: the shadow call runs inside `processSignals` in the `web` container, behind `/api/harvest/ingest`, not in the harvester container. So the queue is a bind mount on `web`, which runs as uid 1001: `mkdir -p scripts/output/ai-queue && sudo chown 1001:1001 scripts/output/ai-queue`, then `docker compose up -d --build web`. Rebuild the harvester image too, for the import script. See `scripts/ai-session/README.md`.)
 
 ### NAS batch (23f to 23r)
 

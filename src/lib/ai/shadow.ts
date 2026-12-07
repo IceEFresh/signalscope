@@ -20,9 +20,22 @@ import { computeAnthropicCost } from "./anthropic";
 
 export const SHADOW_SCORING_MODEL = "claude-haiku-5-5";
 
-/** Shadow scoring runs only with an Anthropic key, and can be switched off with SHADOW_SCORING=off. */
+/**
+ * Which shadow path runs. `SHADOW_SCORING=queue` (23s) writes each batch request to a file for a Claude
+ * session to answer, and wins over an Anthropic key. `off` disables it. Otherwise the API shadow runs
+ * when ANTHROPIC_API_KEY is set (PR 1d).
+ */
+export type ShadowMode = "off" | "queue" | "api";
+export function shadowScoringMode(env: Record<string, string | undefined> = process.env): ShadowMode {
+  const v = (env.SHADOW_SCORING ?? "").trim().toLowerCase();
+  if (v === "queue") return "queue";
+  if (v === "off") return "off";
+  return env.ANTHROPIC_API_KEY ? "api" : "off";
+}
+
+/** The API shadow (PR 1d) runs only with an Anthropic key, not when it is off or queued. */
 export function shadowScoringEnabled(): boolean {
-  return !!process.env.ANTHROPIC_API_KEY && process.env.SHADOW_SCORING !== "off";
+  return shadowScoringMode() === "api";
 }
 
 export const SCORES_SCHEMA = {
