@@ -1,0 +1,278 @@
+import { describe, it, expect } from "vitest";
+import { readdirSync, readFileSync, statSync } from "fs";
+import { join } from "path";
+import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
+import { GROUPS, groupEtfs, normalizeIndustry, primaryIndustryMap, realTwins, sectorEtfMap, twinEtfs } from "@/lib/harvester/universe/groups";
+import { INDUSTRY_ETFS, SECTOR_ETFS, industryEtfFor } from "@/lib/harvester/universe/sector-rotation";
+import { CoverageCounter, EwIndexBuilder, GROUP_MIN_MEMBERS, INDEX_BASE } from "@/lib/eval/group-index";
+import { GROUP_COLS, groupCoverageLines, groupSplitLines, newGroupTagger, sectorKey, synthTwinKeys } from "@/lib/eval/group-context";
+import { ratioStateSeries } from "@/lib/eval/breadth";
+import { funnelTradesCsv } from "@/lib/eval/funnel-report";
+import { groupProfiles, mergeProfileCache, missingProfiles } from "@/lib/harvester/universe/profile-cache";
+import type { FunnelTrade } from "@/lib/eval/funnel-sim";
+
+/** Weekday bars from Mon 2026-01-05 with the given closes (open = previous close). */
+function bars(closes: number[], start = 0): DailyBar[] {
+  let t = Date.UTC(2026, 0, 5, 14, 30) / 1000;
+  const out: DailyBar[] = [];
+  let k = 0;
+  while (out.length < start + closes.length) {
+    if (![0, 6].includes(new Date(t * 1000).getUTCDay())) {
+      if (k >= start) {
+        const c = closes[k - start];
+        const o = k > start ? closes[k - start - 1] : c;
+        out.push({ open: o, high: Math.max(o, c) + 0.5, low: Math.min(o, c) - 0.5, close: c, volume: 1e6, time: t });
+      } else out.push(null as never);
+      k++;
+    }
+    t += 86_400;
+  }
+  return out.slice(start);
+}
+const dateOf = (b: DailyBar) => new Date(b.time! * 1000).toISOString().slice(0, 10);
+const flat = (n: number, v = 100) => Array(n).fill(v);
+const calendar = bars(flat(60));
+
+describe("23o groups.json is the only sector / industry map", () => {
+  it("derives the sector and primary industry maps the callers use", () => {
+    expect(SECTOR_ETFS).toEqual(sectorEtfMap());
+    expect(INDUSTRY_ETFS).toEqual(primaryIndustryMap());
+    expect(Object.keys(SECTOR_ETFS)).toHaveLength(11);
+    // Primaries are unchanged by the extra gauges (SOXX, XBI, CIBR)
+    expect(industryEtfFor("Semiconductors")).toBe("SMH");
+    expect(industryEtfFor("Biotechnology")).toBe("IBB");
+    expect(industryEtfFor("Software - Infrastructure")).toBe("XSW");
+  });
+
+  it("holds the blue-list additions and a real equal-weight twin for every sector, SPY and QQQ", () => {
+    const all = new Set([...groupEtfs().map((e) => e.etf), ...GROUPS.macroEtfs]);
+    for (const e of ["SOXX", "XBI", "COPX", "CIBR", "IBIT", "WGMI", "VXX", "USO", "UNG", "GLD", "SLV", "DBA", "IEF", "SHY", "TLH"]) expect(all).toContain(e);
+    expect(realTwins()).toMatchObject({ SPY: "RSP", QQQ: "QQEW", XLK: "RSPT", XLF: "RSPF", XLV: "RSPH", XLI: "RSPN", XLP: "RSPS", XLU: "RSPU", XLB: "RSPM", XLY: "RSPD", XLRE: "RSPR", XLC: "RSPC", XLE: "RSPG" });
+    expect(twinEtfs()).toHaveLength(13);
+    // Every industry in the map is a single normalized string, so "Software - Application" finds XSW's industry
+    expect(groupEtfs().find((e) => e.etf === "XSW")!.industries).toContain(normalizeIndustry("Software - Application"));
+  });
+
+  it("no other file under src/ maps a Yahoo sector or industry to an ETF", () => {
+    const names = [...GROUPS.sectors.map((s) => s.sector), ...Object.keys(primaryIndustryMap())];
+    const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pats = names.map((n) => new RegExp(`(["']?)${esc(n)}\\1\\s*:\\s*["'][A-Z]{2,5}["']`));
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const f of readdirSync(dir)) {
+        const p = join(dir, f);
+        if (statSync(p).isDirectory()) {
+          if (f !== "__tests__" && f !== "generated") walk(p);
+        } else if (/\.(ts|tsx)$/.test(f)) files.push(p);
+      }
+    };
+    walk(join(process.cwd(), "src"));
+    const offenders = files.filter((f) => pats.some((re) => re.test(readFileSync(f, "utf8"))));
+    expect(offenders).toEqual([]);
+    expect(files.some((f) => f.endsWith("sector-rotation.ts"))).toBe(true);
+  });
+});
+
+describe("23o synthetic equal-weighted index", () => {
+  it("is the mean of the members' one-session returns, starting at 100", () => {
+    const b = new EwIndexBuilder(calendar);
+    // Five members: +10%, 0, 0, 0, −10% on session 1, then flat
+    const r = [1.1, 1, 1, 1, 0.9];
+    for (const x of r) b.add("Ind", bars([100, 100 * x, ...flat(58, 100 * x)]));
+    const idx = b.index(["Ind"])!;
+    expect(dateOf(idx[0])).toBe(dateOf(calendar[1]));
+    expect(idx[0].close).toBeCloseTo(INDEX_BASE, 10);
+    expect(idx[0].volume).toBeCloseTo(5 * 100 * 1e6 + 0, -2);
+    // Day 1 return mean = 0 → level unchanged; the opens are the prior closes (ratio 1)
+    expect(idx[0].open).toBeCloseTo(100, 10);
+    expect(idx[0].high).toBeGreaterThanOrEqual(idx[0].close);
+  });
+
+  it("compounds the mean return: +2% then −1% average gives 100 × 1.02 × 0.99", () => {
+    const b = new EwIndexBuilder(calendar);
+    for (let m = 0; m < 5; m++) b.add("Ind", bars([50, 50, 51, 50.49, ...flat(56, 50.49)]));
+    const idx = b.index(["Ind"])!;
+    expect(idx[0].close).toBeCloseTo(100, 10); // session 1: 50 → 50
+    expect(idx[1].close).toBeCloseTo(102, 10); // session 2: +2%
+    expect(idx[2].close).toBeCloseTo(102 * 0.99, 10); // session 3: −1%
+  });
+
+  it("excludes a member missing a bar that day (and the next), never counting it as a zero return", () => {
+    const b = new EwIndexBuilder(calendar);
+    for (let m = 0; m < 4; m++) b.add("Ind", bars([100, ...flat(59, 100)]));
+    // The fifth member rises 10% a day but has no bar on session 3
+    const up = bars(Array.from({ length: 60 }, (_, j) => 100 * 1.1 ** j));
+    b.add("Ind", up.filter((_, j) => j !== 3));
+    const idx = b.index(["Ind"])!;
+    const on = (j: number) => idx.find((x) => dateOf(x) === dateOf(calendar[j]))!;
+    const ret = (j: number) => on(j).close / on(j - 1).close - 1;
+    expect(ret(2)).toBeCloseTo(0.1 / 5, 10); // all five contribute
+    expect(ret(3)).toBeCloseTo(0, 10); // the fifth is missing: four flat members, not five with a 0 for it
+    expect(ret(4)).toBeCloseTo(0, 10); // its prior close (session 3) is missing too: still excluded
+    expect(ret(5)).toBeCloseTo(0.1 / 5, 10); // back
+  });
+
+  it("needs ≥ 5 member stocks for an index, and starts on the first session with ≥ 5 contributors", () => {
+    const b = new EwIndexBuilder(calendar);
+    for (let m = 0; m < GROUP_MIN_MEMBERS - 1; m++) b.add("Four", bars(flat(60)));
+    expect(b.index(["Four"])).toBeNull();
+    expect(b.qualifying()).not.toContain("Four");
+    // Five members, but the fifth lists from session 10: the index starts there
+    const c = new EwIndexBuilder(calendar);
+    for (let m = 0; m < 4; m++) c.add("Late", bars(flat(60)));
+    c.add("Late", bars(flat(50), 10));
+    const idx = c.index(["Late"])!;
+    expect(dateOf(idx[0])).toBe(dateOf(calendar[11])); // its first one-session return is on session 11
+    expect(c.qualifying()).toEqual(["Late"]);
+  });
+
+  it("a twin over several industries is the equal-weighted union of their members", () => {
+    const b = new EwIndexBuilder(calendar);
+    for (let m = 0; m < 5; m++) b.add("A", bars([100, 110, ...flat(58, 110)]));
+    for (let m = 0; m < 5; m++) b.add("B", bars([100, 100, ...flat(58, 100)]));
+    expect(b.index(["A", "B"])![0].close).toBeCloseTo(105, 10);
+  });
+
+  it("has no look-ahead: changing bars after D leaves the index at D unchanged", () => {
+    const mk = (tail: number) => {
+      const b = new EwIndexBuilder(calendar);
+      for (let m = 0; m < 5; m++) b.add("Ind", bars([...Array.from({ length: 30 }, (_, j) => 100 + j + m), ...flat(30, tail)]));
+      return b.index(["Ind"])!;
+    };
+    const a = mk(50);
+    const z = mk(500);
+    for (let j = 0; j < 28; j++) expect(z[j]).toEqual(a[j]);
+  });
+});
+
+describe("23o ratio state (the 22x rule on any pair) and size rotation", () => {
+  it("above / below / mixed on twin ÷ ETF, with the SMA for the distance", () => {
+    const base = bars(flat(40));
+    const rising = bars(Array.from({ length: 40 }, (_, j) => 100 * (1 + 0.001 * j)));
+    const s = ratioStateSeries(base, rising).get(dateOf(base[39]))!;
+    expect(s.state).toBe("above");
+    expect(s.sma).toBeCloseTo((1 + 0.001 * (20 + 39) / 2), 10);
+    expect(ratioStateSeries(base, bars(flat(40))).get(dateOf(base[39]))!.state).toBe("mixed");
+    expect(ratioStateSeries(base, bars(flat(40))).get(dateOf(base[23]))!.state).toBeNull();
+  });
+});
+
+describe("23o group tagger", () => {
+  const spy = bars(Array.from({ length: 300 }, (_, j) => 100 + j * 0.1));
+  const etf = (closes: number[]) => bars(closes);
+  const up = (n: number, r: number) => Array.from({ length: n }, (_, j) => 100 * (1 + r) ** j);
+  const etfs: Record<string, DailyBar[]> = {
+    XLK: etf(flat(300)),
+    RSPT: etf(up(300, 0.001)), // equal weight leading: broad
+    SMH: etf(up(300, 0.002)), // the cap-weighted ETF beats its synthetic twin: narrow
+    QQQ: etf(flat(300)),
+    QQEW: etf(up(300, -0.001)),
+    RSP: etf(flat(300)), // flat while SPY rises: RSP ÷ SPY falls, narrow
+    IWM: etf(spy.map((b) => b.close)), // tracks SPY: mixed
+  };
+  const build = (smhSemis: number) => {
+    const b = new EwIndexBuilder(spy);
+    for (let m = 0; m < smhSemis; m++) b.add(normalizeIndustry("Semiconductors"), bars(flat(300, 50 + m)));
+    for (let m = 0; m < 3; m++) b.add("Tiny Industry", bars(flat(300)));
+    return b;
+  };
+  const trade = (j: number) => ({ scanId: dateOf(spy[j]) }) as unknown as FunnelTrade;
+
+  it("writes every GROUP_COLS column: the industry index's 23j tools, the EW states and the size state", () => {
+    const b = build(6);
+    const g = newGroupTagger({ spy, loadEtf: (s) => etfs[s] ?? null, builder: b });
+    const t = trade(280);
+    g.tag([t], "Semiconductors", "XLK", "SMH");
+    for (const k of Object.keys(t.groups!)) expect(GROUP_COLS).toContain(k);
+    expect(t.groups).toMatchObject({ grp_industry: "Semiconductors", grp_members: 6, sec_ew_twin: "RSPT", sec_ew_state: "broad", ind_ew_twin: "syn:SMH", ind_ew_state: "narrow", mkt_spy_ew_state: "narrow", mkt_qqq_ew_state: "narrow", small_state: "mixed" });
+    expect(t.groups!.grp_d_ma_stack).not.toBeUndefined();
+    expect(t.groups!.small_ratio_dist).toBeCloseTo(0, 10);
+    expect(synthTwinKeys(groupEtfs().find((e) => e.etf === "SMH")!, b)).toEqual(["Semiconductors"]);
+  });
+
+  it("small_state labels: IWM leading → small_leading, lagging → large_leading", () => {
+    const b = build(6);
+    const lead = newGroupTagger({ spy, loadEtf: (s) => (s === "IWM" ? bars(spy.map((x, j) => x.close * 1.001 ** j)) : etfs[s] ?? null), builder: b });
+    const lag = newGroupTagger({ spy, loadEtf: (s) => (s === "IWM" ? bars(spy.map((x, j) => x.close * 0.999 ** j)) : etfs[s] ?? null), builder: b });
+    const t1 = trade(200);
+    const t2 = trade(200);
+    lead.tag([t1], null, null, null);
+    lag.tag([t2], null, null, null);
+    expect(t1.groups!.small_state).toBe("small_leading");
+    expect(t1.groups!.small_ratio_dist as number).toBeGreaterThan(0);
+    expect(t2.groups!.small_state).toBe("large_leading");
+  });
+
+  it("an industry under 5 members gets null grp_ columns, and a missing twin gives null states", () => {
+    const b = build(6);
+    const g = newGroupTagger({ spy, loadEtf: (s) => (s === "RSPT" ? null : etfs[s] ?? null), builder: b });
+    const t = trade(280);
+    g.tag([t], "Tiny Industry", "XLK", null);
+    expect(t.groups!.grp_members).toBe(3);
+    expect(t.groups!.grp_d_ma_stack ?? null).toBeNull();
+    expect(t.groups!.sec_ew_state).toBeNull();
+    expect(t.groups!.ind_ew_state).toBeNull();
+  });
+
+  it("has no look-ahead: bars after D don't change any column at D", () => {
+    const cut = 250;
+    const tagWith = (tail: number) => {
+      const b = new EwIndexBuilder(spy);
+      for (let m = 0; m < 6; m++) b.add("Semiconductors", bars([...up(cut + 1, 0.001 * (m + 1)), ...flat(300 - cut - 1, tail)]));
+      const changed = (x: DailyBar[]) => bars([...x.slice(0, cut + 1).map((y) => y.close), ...flat(x.length - cut - 1, tail)]);
+      const g = newGroupTagger({ spy, loadEtf: (s) => (etfs[s] ? changed(etfs[s]) : null), builder: b });
+      const t = trade(cut);
+      g.tag([t], "Semiconductors", "XLK", "SMH");
+      return t.groups;
+    };
+    expect(tagWith(1)).toEqual(tagWith(1000));
+  });
+});
+
+describe("23o coverage report and splits", () => {
+  it("averages tradable members over the window, reads the last session, and flags an ETF with none", () => {
+    const b = new EwIndexBuilder(calendar);
+    for (let m = 0; m < 5; m++) b.add("Semiconductors", bars(flat(60)));
+    b.add("Copper", bars(flat(60)));
+    const cov = new CoverageCounter();
+    const sessions = calendar.slice(50).map(dateOf);
+    for (const d of sessions.slice(0, 5)) {
+      cov.pass("Semiconductors", d);
+      cov.pass("Semiconductors", d);
+    }
+    cov.pass("Semiconductors", sessions[9]);
+    cov.pass(sectorKey("Technology"), sessions[9]);
+    expect(cov.over(["Semiconductors"], sessions)).toEqual({ mean: 1.1, latest: 1, total: 11 });
+    const lines = groupCoverageLines(b, cov, new Map([["Technology", 5]]), sessions).join("\n");
+    expect(lines).toMatch(/\| SMH \| Semiconductors; Semiconductor Equipment & Materials \| cap \| synthetic \(1 ind\.\) \| 5 \| 1\.1 \| 1 \| ok \|/);
+    expect(lines).toMatch(/\| XLK \| sector: Technology \| cap \| RSPT \| 5 \| 0\.1 \| 1 \| ok \|/);
+    expect(lines).toMatch(/\| COPX \| Copper \| cap \| none \| 1 \| 0\.0 \| 0 \| \*\*no tradable members\*\* \|/);
+    expect(lines).toMatch(/\| LIT \| unmapped \(no industry in the map\) .*no member industries/);
+    expect(lines).toMatch(/Flagged for Chris .*COPX/);
+    expect(lines).not.toMatch(/Flagged for Chris .*LIT/);
+  });
+
+  it("splits a family by each state, and the trades CSV carries GROUP_COLS when tagged", () => {
+    const t = { population: "p3k3_all", arm: "stop", dir: 1, scanId: "2026-03-02", scanStart: new Date("2026-03-02T21:00:00Z"), netR: 1, controlNetR: 0, groups: { small_state: "small_leading" }, eventTiers: [] } as unknown as FunnelTrade;
+    const lines = groupSplitLines([t], [["P3-0k3", ["p3k3_all"]]]).join("\n");
+    expect(lines).toContain("**P3-0k3: small_state**");
+    expect(lines).toMatch(/\| p3k3_all \| long \| small_leading \| 1 \|/);
+    const header = funnelTradesCsv([t]).split("\n")[0].split(",");
+    for (const c of GROUP_COLS) expect(header).toContain(c);
+    expect(funnelTradesCsv([{ ...t, groups: undefined } as FunnelTrade]).split("\n")[0]).not.toContain("grp_industry");
+  });
+});
+
+describe("23o profile cache", () => {
+  it("fetches only symbols with no profile anywhere, keeps cached entries, records empties and lets the live universe win", () => {
+    const live = { AAA: { sector: "Technology", industry: "Semiconductors" } };
+    const cache = { builtAt: "x", profiles: { BBB: { sector: "Energy", industry: "Oil & Gas E&P" } }, empty: ["CCC"] };
+    expect(missingProfiles(["AAA", "BBB", "CCC", "DDD"], live, cache)).toEqual(["DDD"]);
+    expect(missingProfiles(["AAA", "BBB", "CCC", "DDD"], live, cache, true)).toEqual(["CCC", "DDD"]);
+    const next = mergeProfileCache(cache, new Map([["DDD", { sector: "Healthcare", industry: "Biotechnology" }], ["BBB", { sector: "X", industry: "Y" }]]), ["DDD", "EEE"], "t");
+    expect(next.profiles.BBB).toEqual({ sector: "Energy", industry: "Oil & Gas E&P" });
+    expect(next.profiles.DDD.industry).toBe("Biotechnology");
+    expect(next.empty).toEqual(["CCC", "EEE"]);
+    expect(groupProfiles({ BBB: { sector: "Live", industry: "L" } }, next).BBB.sector).toBe("Live");
+  });
+});
