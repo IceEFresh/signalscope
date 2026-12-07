@@ -14,6 +14,11 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 - **Q1:** Chris sends the TradingView blue list today. Nothing to do yet.
 - **23r (E12):** the reviewer's reading, that realised EDGAR earnings dates count as announced in advance, stands. Chris can overrule it.
 
+### Groups and the inside day (08:16 to 09:06 PT)
+- **Groups come from the Finviz lists for now (23o3).** Chris: "Blue list may have to wait. My TV subscription expired and it won't let me access the list. For now use the lists from FinViz, exclude any sectors or industries without stocks that meet our volume/volatility screen. I can add the specific list back in the future." In research, a group with 0 members passing the 23e base screen over the window is dropped automatically and listed in each report. The live fetch is unchanged.
+- **E13, inside-day stop placement (23t), approved ("Proceed", 09:06)** after the 2026-12-06 data showed a tight inside-day stop (0.85 ATR median) with 31.9% stopped within a day. Two tries, logged before the run.
+- **Autoresearch-style automated strategy search: not now** (reviewer advice, 09:00; Chris asked). Iterating hundreds of rule variants on the 5-year backfill is the multiple-testing trap the PREREG protocol guards against. Revisit once explorations show where edge exists, and only with a train-window-only loop that logs every try and sends one candidate to the vault.
+
 ### Exits and events
 - **Event rule back to the old P3-0j rule (23p2).** 07:51 PT: "Proceed". Exit B's default macro event rule is `v1` again, exactly as E10 ran it as (a): at the close before a macro event, open profit ≥ 2R → bar stop; ≥ 1 ATR14 → breakeven; otherwise hold.
   - **This supersedes the 2026-12-01 17:54 `be1atr` decision** ("keep the b/e at 1 atr before macro events"). `be1atr` stays as one of E10's alternatives.
