@@ -81,6 +81,7 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "e6_exitB" | "e6_E6" | "e6_E6R"
   | "e10_be1atr" | "e10_v1" | "e10_off" | "e10_beany"
   | "e11_exitB" | "e11_E11a" | "e11_E11b" | "e11_E11c" | "e11_E11d"
+  | "e12_exitB" | "e12_E12a" | "e12_E12b"
   | "e3_base"
   | "e7_formation" | "e7_retest"
   | "e8_squeeze"
@@ -235,7 +236,7 @@ export interface FunnelTrade extends Trade {
   postExitMfeR10?: number | null;
   /** 23g E4 (measurement only): room to resistance in R at D under each estimator ("open_air": no level). */
   e4Room?: Record<"swing" | "high60" | "usual" | "high252" | "fvg", number | "open_air" | null>;
-  /** 23q E11: reversal-stop moves on this trade and the signals of the last one (E11 runs only). */
+  /** 23q E11 / 23r E12: reversal-stop moves on this trade and the signals of the last one (E11 and E12 runs only). */
   e11?: { moves: number; last: string[] | null };
   /** 23c E1: this trade is the one re-entry of the setup with this key (pairKey of its first trade). */
   reentryOf?: string;
