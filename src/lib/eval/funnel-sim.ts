@@ -82,6 +82,7 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "e10_be1atr" | "e10_v1" | "e10_off" | "e10_beany"
   | "e11_exitB" | "e11_E11a" | "e11_E11b" | "e11_E11c" | "e11_E11d"
   | "e12_exitB" | "e12_E12a" | "e12_E12b"
+  | "e13_exitB" | "e13_E13a" | "e13_E13b"
   | "e3_base"
   | "e7_formation" | "e7_retest"
   | "e8_squeeze"
@@ -238,6 +239,8 @@ export interface FunnelTrade extends Trade {
   e4Room?: Record<"swing" | "high60" | "usual" | "high252" | "fvg", number | "open_air" | null>;
   /** 23q E11 / 23r E12: reversal-stop moves on this trade and the signals of the last one (E11 and E12 runs only). */
   e11?: { moves: number; last: string[] | null };
+  /** 23t E13: after the stop, did price reach 3R from the fill within 10 sessions (null: not stopped, or fewer than 10 bars left). E13 runs only. */
+  e13?: { post3R: boolean | null };
   /** 23c E1: this trade is the one re-entry of the setup with this key (pairKey of its first trade). */
   reentryOf?: string;
   /** 22x descriptive: the RSP/SPY breadth flag at the trigger (null: RSP or SPY data missing). */
@@ -291,6 +294,16 @@ export function extrasFor(f: number, dates: readonly string[], eventBefore: Read
  * same direction, the same arm's entry from that bar (stop: high + fudge; pullback: that
  * bar's midpoint or low + fudge), stop low − fudge, the same size and management.
  */
+/**
+ * 23t E13: a replacement for the initial stop (and so the risk, the shares and the R unit) of a trade and of
+ * its matched controls. A null stop (no ATR, a stop on the wrong side of the entry) skips the trade or the
+ * control bar. Unset: every stop is the trigger bar's own low (high) ∓ fudge, as before.
+ */
+export interface StopRule {
+  trade: (c: Candidate) => number | null;
+  control: (k: number, dir: Dir, entry: number, fudge: number) => number | null;
+}
+
 export function funnelControl(
   c: Candidate,
   bars: readonly DailyBar[],
@@ -306,6 +319,8 @@ export function funnelControl(
   exclude?: (k: number) => boolean,
   /** 23c: the trade's exit variant (an earlier breakeven), applied to the control too. */
   controlExtra?: Pick<ExitExtras, "be" | E5Keys>,
+  /** 23t E13: the initial stop of the control on bar k (null skips that bar); unset keeps the bar's own low (high) ∓ fudge. */
+  controlStop?: StopRule["control"],
 ): { i: number; netR: number } | null {
   const pool: number[] = [];
   const range = controlPoolRange(c.setup.i, c.setup.type, bars.length, mode);
@@ -318,7 +333,8 @@ export function funnelControl(
     const k = pool.splice(Math.floor(r() * pool.length), 1)[0];
     const fudge = info[k].fudge!;
     const entry = c.dir === 1 ? bars[k].high + fudge : bars[k].low - fudge;
-    const stop = c.dir === 1 ? bars[k].low - fudge : bars[k].high + fudge;
+    const stop = controlStop ? controlStop(k, c.dir, entry, fudge) : c.dir === 1 ? bars[k].low - fudge : bars[k].high + fudge;
+    if (stop == null) continue;
     const e = entryFor(arm, bars, k, c.dir, entry, stop, fudge);
     if (e.status !== "filled" || initialShares(baseRisk, e.risk) < 1) continue;
     const { extra } = extrasFor(k + 1, dates, eventBefore, earnings);
@@ -336,6 +352,8 @@ export interface FunnelCounts {
   noControl: number;
   /** 23e: candidates whose trigger bar failed the research base screen (never simulated). */
   baseSkip?: number;
+  /** 23t E13: triggers whose replacement stop was unusable (no ATR, wrong side of the entry). */
+  stopSkip?: number;
 }
 
 /**
@@ -375,6 +393,8 @@ export function simulateFunnelSymbol(
     gate?: (c: Candidate, prior: readonly FunnelTrade[]) => boolean;
     /** P3-0l: bars the matched controls may not use (inside any watch window). */
     controlExclude?: (k: number) => boolean;
+    /** 23t E13: the initial stop of the trade and of its matched controls. */
+    stopRule?: StopRule;
   } = {},
 ): { trades: FunnelTrade[]; counts: FunnelCounts; /** P3-0l: triggers refused by the per-window entry cap. */ capped: number } {
   const { bars, scanned, pyramid, earnings, symbol } = input;
@@ -409,7 +429,12 @@ export function simulateFunnelSymbol(
     // 23c: is this trigger the setup's one re-entry?
     const reentryOf: string | null =
       opts.reentry && last && REENTRY_EXITS.has(last.reason) && s.dir === last.dir && s.i - last.exitIndex <= opts.reentry.within && opts.reentry.ok(c, last) ? last.key : null;
-    const e = entryFor(arm, bars, s.i, s.dir, s.entry, s.stop, s.fudge);
+    const stop = opts.stopRule ? opts.stopRule.trade(c) : s.stop;
+    if (stop == null) {
+      counts.stopSkip = (counts.stopSkip ?? 0) + 1;
+      continue;
+    }
+    const e = entryFor(arm, bars, s.i, s.dir, s.entry, stop, s.fudge);
     if (e.status !== "filled") {
       counts.notFilled++;
       continue;
@@ -428,15 +453,15 @@ export function simulateFunnelSymbol(
     const addQty = opts.addQty?.(c, initialShares(baseRisk, e.risk), e.risk);
     const exitD = opts.exit?.(c) ?? null;
     const extra = { ...extra0, ...(addQty ? { addQty } : {}), ...(exitD ?? {}) };
-    const x = simulateExit(bars, closes, atr, f, s.dir, e.fill, e.risk, s.stop, s.fudge, s.type, "B", baseRisk, extra);
+    const x = simulateExit(bars, closes, atr, f, s.dir, e.fill, e.risk, stop, s.fudge, s.type, "B", baseRisk, extra);
     openUntil = x.exitIndex;
-    const control = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings, "after", controlExclude, opts.controlExit);
-    const controlW = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings, "window", controlExclude, opts.controlExit);
+    const control = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings, "after", controlExclude, opts.controlExit, opts.stopRule?.control);
+    const controlW = funnelControl(c, bars, closes, atr, dates, scanned.info, arm, baseRisk, eventBefore, earnings, "window", controlExclude, opts.controlExit, opts.stopRule?.control);
     // 23c: a setup's first trade can be re-entered once; a re-entry can't
-    last = opts.reentry && !reentryOf ? { key: pairKey({ symbol, scanId: s.date, dir: s.dir, type: s.type }), exitIndex: x.exitIndex, reason: x.reason, dir: s.dir, stop: s.stop } : null;
+    last = opts.reentry && !reentryOf ? { key: pairKey({ symbol, scanId: s.date, dir: s.dir, type: s.type }), exitIndex: x.exitIndex, reason: x.reason, dir: s.dir, stop } : null;
     if (control == null) counts.noControl++;
     // P3-0j3 counterfactual: the same top-5 trade with the event stop rule off
-    const noEvent = population === "top5" ? simulateExit(bars, closes, atr, f, s.dir, e.fill, e.risk, s.stop, s.fudge, s.type, "B", baseRisk, { ...extra, eventBefore: new Set() }).netR : null;
+    const noEvent = population === "top5" ? simulateExit(bars, closes, atr, f, s.dir, e.fill, e.risk, stop, s.fudge, s.type, "B", baseRisk, { ...extra, eventBefore: new Set() }).netR : null;
     const fillDate = dates[f] ?? "";
     const soonIdx = earnSession ? dates.findIndex((d, k) => k >= f && d >= earnSession) : -1;
     trades.push({
@@ -447,14 +472,14 @@ export function simulateFunnelSymbol(
       stockFactor: stock, sizeCombined: size, floorHit: stock * layers.sizeMult < 0.25, absFullFixedHalf: false,
       finvizBase: c.gates.gateFinviz, finvizScreens: [], baseRisk, shares: x.shares, sharesAtExit: x.sharesAtExit, peakCost: x.peakCost, dollarGross: x.dollarGross, dollarNet: x.dollarNet,
       alignment: null, weekUsed: null, monthUsed: null, roomW: null, symbol, scanId: s.date, scanStart: new Date(`${s.date}T21:00:00Z`),
-      fillDate, exitDate: dates[x.exitIndex] ?? "", dir: s.dir, type: s.type, firedRules: s.firedRules, entry: s.entry, fill: e.fill, stop: s.stop,
+      fillDate, exitDate: dates[x.exitIndex] ?? "", dir: s.dir, type: s.type, firedRules: s.firedRules, entry: s.entry, fill: e.fill, stop,
       exit: x.exit, risk: e.risk, grossR: x.grossR, netR: x.netR, reason: x.reason, holding: x.holding, adds: x.adds, addGapSkips: x.addGapSkips,
       addCapReached: x.addCapReached, reached3R: x.reached3R, size: x.size, initialUnitR: x.initialUnitR, controlNetR: control?.netR ?? null,
       controlPost: control ? control.i > s.i : null,
       controlWindowNetR: controlW?.netR ?? null,
       controlWindowPost: controlW ? controlW.i > s.i : null,
       netRNoEvent: noEvent,
-      stopAtr: c.stopAtr,
+      stopAtr: opts.stopRule ? (atr[s.i] != null && atr[s.i]! > 0 ? Math.abs(s.entry - stop) / atr[s.i]! : null) : c.stopAtr,
       regime: ctx.regime?.get(s.date) ?? null, quarter: quarterOf(s.date),
       path: tradePath(bars, f, x.exitIndex, s.dir, e.fill, e.risk, atr[s.i], x.reason),
       ...(opts.tag ? opts.tag(c) : {}),
