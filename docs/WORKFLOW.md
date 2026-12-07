@@ -197,20 +197,22 @@ Chris is the decision-maker. Questions either session can't answer go to him.
      - The SPDR industry ETFs (XBI, XME, XOP…) are already modified equal-weight; they get the synthetic index as a twin too.
    - **Size rotation** (Chris, 2026-12-01: "monitor for rotation from large cap to smaller names"). IWM ÷ SPY as a ratio with the same 22x rule: `small_state` = `small_leading` / `mixed` / `large_leading`, plus the ratio's distance from its 20 SMA, on every trade. IWM is already in `MACRO_ETFS`, so no new fetch is needed. Descriptive only; testing it as a gate is its own logged try.
    - Tests on fixtures: the index arithmetic (a member missing a bar is excluded that day, not zero), the 5-member minimum, the map being the single source (no other ETF list in `src/`).
-23p. **No macro event rule** (Chris, 2026-12-01, superseding the earlier 23p wording). Build it before 23j.
+23p. **Event rule: breakeven at ≥ 1 ATR before macro events** (Chris, 2026-12-01, final). Build it before 23j.
    - **Decisions, in order.**
      - About 13:50, Chris picked the option "BE only at ≥ 1 ATR profit". The #155 smoke run had shown breakeven on any profit losing to both the old rule and no rule.
      - 16:31: "we've established that the trailing stop leading up to economic data is hurting us. This was intended to protect profits but i don't think we need it."
-     - Reading of the 16:31 message (reviewer): no calendar-based stop change before macro events at all. Exit B's default event rule is `off`, and profit protection moves to the market and sector signal rule in 23q.
-   - **E10** (`--explore e10`, tries 3, logged before the run): `p3k3_all` under `off`, paired by trade against:
+     - 17:54: "keep the b/e at 1 atr before macro events."
+     - **Final rule (exit B default).** At the close before every macro event (in-hours or out-of-hours), a trade with close − fill ≥ ATR14 at that bar moves its stop to breakeven (the fill, or the weighted cost after adds). Below that, the stop is unchanged. There is no bar stop at any profit level, and the stop never loosens. Other profit protection is tested separately in 23q.
+   - **E10** (`--explore e10`, tries 3, logged before the run): `p3k3_all` under the final rule, paired by trade against:
      - (a) v1, the P3-0j tiers;
-     - (b) breakeven at ≥ 1 ATR profit;
+     - (b) `off`, no event rule;
      - (c) breakeven on any profit.
      The trend-change study is unchanged.
    - **No event half size** (Chris, 2026-12-01: "drop the half size for out of hours event unless it has been a proven risk mitigation strategy"). In the frozen 5-year `p3k3_all` run, event-halved trades (25,528) and full-size ones (27,903) had the same tails in R: stop-gap exits 12.6% vs 12.2%, and losses of 1.5R or worse 1.54% vs 1.47%. The `event_half` column stays as a descriptive flag.
    - **Unchanged:** the earnings rule (bar stop at the closes of E−3 and E−2, sold at the close of E−1). Chris, 2026-12-01: "the earnings exits I think are still wise. those gaps can be a killer. we can always get in again after".
    - **Scope.** This becomes exit B's event rule for every research run and the live STP log. It is a scope decision with an experiment-log entry, like PR 1-0. Forward tests F1 and F2 keep the frozen v1 rule because they're pre-registered. The frozen 5-year results stay as they are.
    - Tests on fixtures:
+     - the default moves a trade at ≥ 1 ATR profit to breakeven, leaves one below 1 ATR unchanged, and never sets a bar stop;
      - `off` leaves the stop untouched before every event;
      - the E10 variants (a), (b) and (c) each behave as specified;
      - the earnings rule is unchanged;
@@ -251,6 +253,32 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Paired against exit B.** Same report as 23q.
    - Tests: peer ranking at D, earnings-date look-ahead, eligibility, and the stop never loosening.
    - Add the step to `run-after.sh`.
+
+23s. **Offline Claude shadow scoring, answered by a Claude session instead of the API** (Chris, 2026-12-06; log only, harvester). It proves whether Claude's scoring adds anything before paying for the API. It reuses PR 1d's shadow path: the same `SCORING_SYSTEM_PROMPT`, the same 15-symbol batch payload and the same `SCORES_SCHEMA`.
+   - **Record (NAS):** a new `SHADOW_SCORING=queue` makes `scoreSymbolBatchShadow` write each batch request to `scripts/output/ai-queue/<scan ET date>/<scanId>-<batch>.json` instead of calling the API. The file holds:
+     - `id`: the first 16 hex characters of sha256(system prompt + user message);
+     - `scanId`, `callPoint: "scoring_shadow"`, `createdAt`, the symbols;
+     - `systemPrompt`, `userMessage` and `schema`.
+     Queue mode wins over an Anthropic key. A write failure only warns and never reaches the harvest. With the variable unset or `off`, the behaviour is today's. One request per 15-symbol batch per harvest.
+   - **Answer (a Claude session, this chat or a scheduled task):** `scripts/ai-session/README.md` is the procedure.
+     - Answer each request on its own: follow its system prompt, use only its user message, no web search and no knowledge of prices after the scan date.
+     - Score only scans dated after the answering model's knowledge cutoff, because an older scan's outcome may be in the model's training data.
+     - Write `ai-answers/<id>.json` with `{ id, model, answeredAt, json }`. Never edit the requests.
+   - **Validate:** `scripts/ai-session/validate.ts <answers dir> <queue dir>` checks every answer against `SCORES_SCHEMA`, that every symbol is in its request and that every score is in range. It reports the missing, the invalid and the extra.
+   - **Import (NAS):** `scripts/import-ai-answers.ts --answers <dir> --queue <dir>` validates first, matches each answer by `id` to its scanId and symbols, and maps the scores through `mapScores`, as the API shadow does.
+     - It writes `session_ai_score`, `session_ai_raw_score`, `session_ai_sentiment`, `session_ai_model` and `session_ai_answered_at` into `ValidatedTicker.features` for that scan and symbol, only where the key is absent. A re-run changes nothing.
+     - It never touches `aiScore`, stage, labels or `shadow_ai_*`.
+     - It prints the counts: matched, already present, invalid, unknown id, symbol not in the scan.
+     - No migration (`features` is `Json?`).
+   - **Transfer, first version:** none new. The queue is under `scripts/output`, so it goes in the usual `.tgz` and Chris attaches it in the Trading Project chat. The session sends back an `ai-answers.tgz`, which Chris unpacks on the NAS before running the import. A private repo push and pull with a token scoped to that one repo is a later item, only once this works.
+   - **`.env.example`:** document `SHADOW_SCORING=queue`.
+   - **Tests (fixtures, no network):**
+     - queue mode writes the file with a stable id and never calls the injected client;
+     - a write failure doesn't throw;
+     - `validate` rejects a schema break, an out-of-range score and an unknown symbol;
+     - the import writes only absent keys, is idempotent, skips unknown ids and leaves `aiScore` unchanged.
+   - **Not in this item:** the outcome comparison of `session_ai_score` vs `aiScore` / `shadow_ai_score` (it needs forward days and joins the Phase 3 shadow comparison); the PnD and report call points.
+   - **NAS:** rebuild with `docker compose --profile harvest build` and set `SHADOW_SCORING=queue` in `.env`. It's a live-harvest change, not a `run-after.sh` step.
 
 ### NAS batch (23f to 23r)
 

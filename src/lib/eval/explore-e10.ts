@@ -1,8 +1,9 @@
 /**
- * 23p Exploration E10: measuring the macro event rule (docs/WORKFLOW.md 23p). Exit B's default is now
- * no event rule (`off`; Chris, 2026-12-01, a scope decision: experiment-log row 29). Three tries, logged
- * before the run: `p3k3_all` under `off`, paired by trade against (a) the old P3-0j rule (bar stop at
- * ≥ 2R, breakeven at ≥ 1 ATR), (b) breakeven at ≥ 1 ATR profit and (c) breakeven on any profit.
+ * 23p Exploration E10: measuring the macro event rule (docs/WORKFLOW.md 23p). Exit B's default is
+ * breakeven at ≥ 1 ATR profit before macro events (Chris, 2026-12-01 17:54; a scope decision:
+ * experiment-log row 29). Three tries, logged before the run: `p3k3_all` under that rule, paired by
+ * trade against (a) the old P3-0j rule (bar stop at ≥ 2R, breakeven at ≥ 1 ATR), (b) no event rule
+ * and (c) breakeven on any profit.
  * Descriptive trend-change study: does SPY's weekly trend state flip within 5 / 20 sessions of a macro
  * event more often than after other sessions, and for each trade the old rule event-stopped, did the
  * stock's HTF state turn or its move end within 10 sessions, and how far did it run?
@@ -13,13 +14,13 @@ import { pairKey, type FunnelTrade, type Population } from "./funnel-sim";
 import { windowMonths, type E1Cuts } from "./explore-e1";
 
 export const E10_RUNS: ReadonlyArray<[Population, EventRule]> = [
-  ["e10_off", "off"],
-  ["e10_v1", "v1"],
   ["e10_be1atr", "be1atr"],
+  ["e10_v1", "v1"],
+  ["e10_off", "off"],
   ["e10_beany", "beany"],
 ];
 export const E10_TRIES = 3;
-const LABEL: Record<EventRule, string> = { off: "no event rule (the new exit B)", v1: "(a) the old P3-0j rule", be1atr: "(b) breakeven at ≥ 1 ATR profit", beany: "(c) breakeven on any profit" };
+const LABEL: Record<EventRule, string> = { be1atr: "breakeven at ≥ 1 ATR (the new exit B)", v1: "(a) the old P3-0j rule", off: "(b) no event rule", beany: "(c) breakeven on any profit" };
 
 /** Exit B with the given event rule on the trade and its matched controls. */
 export function e10SimOptions<O extends object>(base: O, rule: EventRule) {
@@ -102,14 +103,14 @@ export function e10Lines(all: readonly FunnelTrade[], follows: readonly EventSto
   const trades = all.filter(isHeadline);
   const pick = (p: Population) => trades.filter((t) => t.population === p && t.arm === "stop");
   const months = windowMonths(meta.from, meta.to);
-  const base = pick("e10_off");
+  const base = pick("e10_be1atr");
   const out: string[] = [
     `# Exploration E10: macro event rule (${meta.date}, ${meta.commit})`,
     "",
     ...(meta.universe ? [meta.universe, ""] : []),
-    `Exploration on the 5-year backfill (docs/WORKFLOW.md 23p). Exit B's default is now no event rule, a scope decision (experiment-log row 29); this measures the earlier versions against it. Triggers ${meta.from} to ${meta.to}, ${meta.symbols} symbols. Every \`p3k3_all\` trade, stop entry, exit B, the p3k3 v2 size, headline ATR14 at D ≥ $1.50. Paired by trade (symbol, trigger date, direction, type) against (a), (b) and (c), each logged before this run. Count of tries: ${E10_TRIES}. Matched controls use the same rule.`,
+    `Exploration on the 5-year backfill (docs/WORKFLOW.md 23p). Exit B's default is breakeven at ≥ 1 ATR profit before macro events, a scope decision (experiment-log row 29); this measures it. Triggers ${meta.from} to ${meta.to}, ${meta.symbols} symbols. Every \`p3k3_all\` trade, stop entry, exit B, the p3k3 v2 size, headline ATR14 at D ≥ $1.50. Paired by trade (symbol, trigger date, direction, type) against (a), (b) and (c), each logged before this run. Count of tries: ${E10_TRIES}. Matched controls use the same rule.`,
     "",
-    "| run | trades | net exp R | control exp R | total R | R per month | paired mean, off − run | half 1 | half 2 | newest 30% |",
+    "| run | trades | net exp R | control exp R | total R | R per month | paired mean, default − run | half 1 | half 2 | newest 30% |",
     "|---|---|---|---|---|---|---|---|---|---|",
   ];
   const baseMap = new Map(base.map((t) => [pairKey(t), t]));
@@ -117,10 +118,10 @@ export function e10Lines(all: readonly FunnelTrade[], follows: readonly EventSto
     const ts = pick(p);
     const withC = ts.filter((t) => t.controlNetR != null);
     const total = sum(ts.map((t) => t.netR));
-    const pairs = rule === "off" ? [] : ts.filter((t) => baseMap.has(pairKey(t))).map((t) => ({ scanId: t.scanId, diff: baseMap.get(pairKey(t))!.netR - t.netR }));
+    const pairs = rule === "be1atr" ? [] : ts.filter((t) => baseMap.has(pairKey(t))).map((t) => ({ scanId: t.scanId, diff: baseMap.get(pairKey(t))!.netR - t.netR }));
     const pm = (ps: typeof pairs) => mean(ps.map((x) => x.diff));
     out.push(
-      `| ${LABEL[rule]} | ${ts.length} | ${f(mean(ts.map((t) => t.netR)))} | ${f(mean(withC.map((t) => t.controlNetR!)))} | ${f(total, 1)} | ${months > 0 ? f(total / months, 2) : "–"} | ${rule === "off" ? "–" : `${f(pm(pairs))} (${pairs.length})`} | ${rule === "off" ? "–" : f(pm(pairs.filter((x) => x.scanId < meta.cuts.mid)))} | ${rule === "off" ? "–" : f(pm(pairs.filter((x) => x.scanId >= meta.cuts.mid)))} | ${rule === "off" ? "–" : f(pm(meta.cuts.heldFrom ? pairs.filter((x) => x.scanId >= meta.cuts.heldFrom!) : []))} |`,
+      `| ${LABEL[rule]} | ${ts.length} | ${f(mean(ts.map((t) => t.netR)))} | ${f(mean(withC.map((t) => t.controlNetR!)))} | ${f(total, 1)} | ${months > 0 ? f(total / months, 2) : "–"} | ${rule === "be1atr" ? "–" : `${f(pm(pairs))} (${pairs.length})`} | ${rule === "be1atr" ? "–" : f(pm(pairs.filter((x) => x.scanId < meta.cuts.mid)))} | ${rule === "be1atr" ? "–" : f(pm(pairs.filter((x) => x.scanId >= meta.cuts.mid)))} | ${rule === "be1atr" ? "–" : f(pm(meta.cuts.heldFrom ? pairs.filter((x) => x.scanId >= meta.cuts.heldFrom!) : []))} |`,
     );
   }
   const reasons = [...new Set(trades.map((t) => t.reason))].sort();
@@ -136,7 +137,7 @@ export function e10Lines(all: readonly FunnelTrade[], follows: readonly EventSto
   };
   out.push(
     "",
-    atWork("(b) Breakeven at ≥ 1 ATR", pick("e10_be1atr")),
+    atWork("Breakeven at ≥ 1 ATR (exit B)", base),
     "",
     atWork("(c) Breakeven on any profit", pick("e10_beany")),
     "",
@@ -167,8 +168,8 @@ export function e10Lines(all: readonly FunnelTrade[], follows: readonly EventSto
 
 const cell = (s: string) => s.replace(/\|/g, "/");
 
-/** The pre-run experiment-log row for one try ((a) v1, (b) be1atr, (c) beany). */
-export function e10ExperimentRow(rule: "v1" | "be1atr" | "beany", meta: { number: number; date: string; commit: string; reportPath: string }): string {
-  const desc = `EXPLORATION E10 (23p), 5-year backfill, logged before the run: p3k3_all under exit B with no macro event rule (the new default), paired by trade against ${LABEL[rule]}. Reports the paired mean, total R, the exit-reason mix and how often the breakeven variants moved a trade to breakeven and stopped it there; plus a descriptive trend-change study. Tries: ${E10_TRIES}. Result: ${meta.reportPath}.`;
-  return `| ${meta.number} | ${meta.date} | ${meta.commit} | n/a | n/a | n/a | n/a | Exploration E10 off vs ${rule} | pending | n/a | n/a | n/a | n/a | ${cell(desc)} |`;
+/** The pre-run experiment-log row for one try ((a) v1, (b) off, (c) beany). */
+export function e10ExperimentRow(rule: "v1" | "off" | "beany", meta: { number: number; date: string; commit: string; reportPath: string }): string {
+  const desc = `EXPLORATION E10 (23p), 5-year backfill, logged before the run: p3k3_all under exit B with its macro event rule (breakeven at ≥ 1 ATR14 profit, no bar stop), paired by trade against ${LABEL[rule]}. Reports the paired mean, total R, the exit-reason mix and how often the breakeven rules moved a trade to breakeven and stopped it there; plus a descriptive trend-change study. Tries: ${E10_TRIES}. Result: ${meta.reportPath}.`;
+  return `| ${meta.number} | ${meta.date} | ${meta.commit} | n/a | n/a | n/a | n/a | Exploration E10 be1atr vs ${rule} | pending | n/a | n/a | n/a | n/a | ${cell(desc)} |`;
 }

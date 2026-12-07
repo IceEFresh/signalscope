@@ -50,13 +50,14 @@ export function e4Rooms(args: {
   entry: number;
   stop: number;
   usualRoom: number | null;
-  /** (e): the near side of every active opposing fair value gap at D, daily and weekly (23j activeFvgs); undefined = not computed. */
-  fvgLevels?: readonly number[];
+  /** (e): every active opposing fair value gap at D, daily and weekly (23j activeFvgs), as its near and far side; undefined = not computed. */
+  fvgZones?: ReadonlyArray<{ near: number; far: number }>;
 }): E4Rooms {
   const { bars, pivots, d, dir, entry, stop } = args;
   const risk = dir * (entry - stop);
   if (!(risk > 0)) return { swing: null, high60: null, usual: null, high252: null, fvg: null };
-  const fvgAbove = args.fvgLevels?.map((p) => dir * (p - entry)).filter((r) => r > 0);
+  // (e): an entry inside an active opposing gap (near side at or behind the entry, far side beyond it) has room 0
+  const fvgRooms = args.fvgZones?.map((z) => (dir * (z.near - entry) > 0 ? dir * (z.near - entry) : dir * (z.far - entry) > 0 ? 0 : -1)).filter((r) => r >= 0);
   let swing: number | null = null;
   for (const p of pivots)
     if (p.confirmedAt <= d && p.kind === (dir === 1 ? "high" : "low") && dir * (p.price - entry) > 0) {
@@ -68,7 +69,7 @@ export function e4Rooms(args: {
     high60: extremeRoom(bars, d, 60, dir, entry, risk),
     usual: args.usualRoom == null ? null : args.usualRoom / risk,
     high252: extremeRoom(bars, d, 252, dir, entry, risk),
-    fvg: fvgAbove == null ? null : fvgAbove.length ? Math.min(...fvgAbove) / risk : "open_air",
+    fvg: fvgRooms == null ? null : fvgRooms.length ? Math.min(...fvgRooms) / risk : "open_air",
   };
 }
 
@@ -125,7 +126,7 @@ export function e4Lines(trades: readonly FunnelTrade[], meta: { date: string; co
     ...(meta.universe ? [meta.universe, ""] : []),
     `Exploration on the 5-year backfill (docs/WORKFLOW.md 23g). Measurement only, no gate. Triggers ${meta.from} to ${meta.to}, ${meta.symbols} symbols. Every \`p3k3_all\` trade (P3-0k3 triggers and v2 size, stop entry, exit B with the event and earnings rules), headline subset: ATR14 at D ≥ $1.50${meta.split != null ? ` (${meta.split} trades in the $1.00–$1.50 split are left out)` : ""}. Count of tries: ${E4_TRIES}.`,
     "",
-    "Room is in R of the setup's planned risk, from bars ≤ D. `mfe_r` (23a) is the best excursion from the fill to the exit. Spearman is predicted room vs `mfe_r` over trades with a numeric room (open air and n/a left out).",
+    "Room is in R of the setup's planned risk, from bars ≤ D. `mfe_r` (23a) is the best excursion from the fill to the exit. Spearman is predicted room vs `mfe_r` over trades with a numeric room (open air and n/a left out). Estimator (e): an entry inside an active opposing fair value gap has room 0 (it falls in the < 1R bucket, not open air).",
     "",
   ];
   for (const e of E4_ESTIMATORS) {

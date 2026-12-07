@@ -44,13 +44,10 @@ describe("23h E5b: holding a protected trade through events", () => {
 
   it("macro events follow exit B's event rule for a held trade", () => {
     const q2 = climb(10);
-    q2[6] = [112, 122, 120, 121]; // well in profit at the close before the event
+    q2[6] = [112, 122, 120, 121]; // well in profit at the close before the event: exit B (23p) moves the stop to breakeven
     q2[7] = [121, 121, 100, 101];
-    // exit B's default (23p): no event rule, held or not
-    expect(run(q2, { eventBefore: new Set([6]), holdThroughEvents: true })).toEqual(run(q2, { eventBefore: new Set([6]) }));
-    // with an event rule set (E10's be1atr), a held trade follows it like any other
-    const exitB = run(q2, { eventBefore: new Set([6]), eventRule: "be1atr" });
-    const held = run(q2, { eventBefore: new Set([6]), holdThroughEvents: true, eventRule: "be1atr" });
+    const exitB = run(q2, { eventBefore: new Set([6]) });
+    const held = run(q2, { eventBefore: new Set([6]), holdThroughEvents: true });
     expect(held).toEqual(exitB);
     expect(held.eventTiers).toEqual(["event_be"]); // already at the weighted cost after 3 adds
   });

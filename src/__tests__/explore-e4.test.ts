@@ -26,9 +26,21 @@ describe("23g E4 room estimators (bars ≤ D)", () => {
   });
 
   it("(e) the nearest opposing fair value gap above the entry, in R; none → open air; not computed → n/a", () => {
-    expect(e4Rooms({ ...args, pivots: [], fvgLevels: [101, 108, 106] }).fvg).toBe(2); // 106: (106 − 102) / 2; 101 is below the entry
-    expect(e4Rooms({ ...args, pivots: [], fvgLevels: [101] }).fvg).toBe("open_air");
+    const z = (near: number, far: number) => ({ near, far });
+    expect(e4Rooms({ ...args, pivots: [], fvgZones: [z(101, 101.5), z(108, 110), z(106, 107)] }).fvg).toBe(2); // 106: (106 − 102) / 2; the zone at 101–101.5 is below the entry
+    expect(e4Rooms({ ...args, pivots: [], fvgZones: [z(101, 101.5)] }).fvg).toBe("open_air");
     expect(e4Rooms({ ...args, pivots: [] }).fvg).toBeNull();
+  });
+
+  it("(e) an entry inside an active opposing gap has room 0, not open air and not the next gap's room", () => {
+    // long entry 102 inside the bearish gap [101, 103]: near side (bottom) 101 is behind the entry, far side 103 beyond it
+    expect(e4Rooms({ ...args, pivots: [], fvgZones: [{ near: 101, far: 103 }] }).fvg).toBe(0);
+    expect(e4Rooms({ ...args, pivots: [], fvgZones: [{ near: 101, far: 103 }, { near: 106, far: 107 }] }).fvg).toBe(0);
+    expect(bucketOf(0)).toBe("< 1R");
+    // short entry 98 inside the bullish gap [97, 99] (near = top 99, far = bottom 97)
+    expect(e4Rooms({ ...args, pivots: [], dir: -1, entry: 98, stop: 100, fvgZones: [{ near: 99, far: 97 }] }).fvg).toBe(0);
+    // a gap fully behind the short entry is not resistance
+    expect(e4Rooms({ ...args, pivots: [], dir: -1, entry: 98, stop: 100, fvgZones: [{ near: 99.5, far: 99 }] }).fvg).toBe("open_air");
   });
 
   it("shorts mirrored; no usual-move profile → n/a; zero risk → nulls", () => {

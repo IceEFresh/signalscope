@@ -1791,29 +1791,28 @@ Spec: docs/WORKFLOW.md 23i (Order Flow Masterclass module 3).
 - **Scoring:** per setup and paired against exit B, with the E1 report. `e1Lines` now takes a `SetupExploration` spec (title, item, tries, base, variants); with no spec, E1's output is byte-identical.
 - **Proof of no change:** the 2-year default trades CSV and the E1 report are byte-identical before and after.
 
-## 23p: no macro event rule (as built)
+## 23p: event rule, breakeven at ≥ 1 ATR (as built)
 
-Spec: docs/WORKFLOW.md 23p and docs/DECISIONS.md (Chris, 2026-12-01). It's a scope decision, not a tested result, and has experiment-log row 29.
-- **Exit B's event rule** (`ExitExtras.eventRule`) defaults to `off`: no calendar-based stop change before macro events. Chris, 16:31: "we've established that the trailing stop leading up to economic data is hurting us. This was intended to protect profits but i don't think we need it." Profit protection moves to 23q's market and sector signal rule. The earlier versions stay available as rules:
+Spec: docs/WORKFLOW.md 23p and docs/DECISIONS.md (Chris, 2026-12-01, final at 17:54: "keep the b/e at 1 atr before macro events"). It's a scope decision, not a tested result, and has experiment-log row 29.
+- **Exit B's event rule** (`ExitExtras.eventRule`, default `be1atr`): at the close before every macro event (in-hours or out-of-hours), open profit (close − fill) of at least ATR14 at that bar moves the stop to breakeven (the fill, or the size-weighted cost after adds). Below 1 ATR the stop is unchanged. There's no bar stop at any profit level, and the stop never loosens. After the event, exit B's own rules manage the trade. Other rules:
   - `v1` keeps the P3-0j tiers (bar stop at ≥ 2R, breakeven at ≥ 1 ATR14). Forward tests F1 and F2 use it on their trades and controls (`fwdSimOptions`), because they're pre-registered.
-  - `be1atr`: breakeven (the fill, or the size-weighted cost after adds) when open profit is at least ATR14 at the close before the event; no bar stop. This was Chris's ~13:50 choice.
-  - `beany`: breakeven on any profit (the 10:14 version, as first built in #155).
-  - Both breakeven rules are live from the next bar and never loosen.
+  - `off`: no event rule (E10's comparison; 16:31's reading).
+  - `beany`: breakeven on any profit (the 10:14 version, as first built in #155; E10's comparison).
 - **No event half size:** the ×0.5 is gone from `p3k3Size`, `p3kSize`, `funnelSize`, `convictionSize`, the watch size and `wykSize`, so live and research sizes are the layers only. `event_half` stays a descriptive flag (live key and trades CSV).
 - **Unchanged:** the earnings rule (bar stop at the closes of E−3 and E−2, sold at the close of E−1). The frozen 5-year results stay as they are.
-- **`--explore e10`:** three tries, logged before the run. It runs `p3k3_all` under `off`, v1, be1atr and beany (controls on the same rule) and reports:
-  - the paired mean of `off` minus each, by half and for the newest 30%;
+- **`--explore e10`:** three tries, logged before the run. It runs `p3k3_all` under be1atr, v1, off and beany (controls on the same rule) and reports:
+  - the paired mean of be1atr minus each, by half and for the newest 30%;
   - total R and R per month;
   - the exit-reason mix;
   - how many trades be1atr and beany moved to breakeven and then stopped there;
   - the trend-change study: SPY's 22u weekly state flipping within 5 and 20 sessions after FOMC / CPI / NFP / PPI sessions vs other sessions, and, for every trade v1 event-stopped, whether the stock's HTF state left the trade's direction or its move ended (and on an mX / pmX break) within 10 sessions, plus its best excursion in R.
-- **Effect on the 2-year default run:** 1,075 → 1,045 trades (all populations; the breakeven-on-any-profit build gave 1,112, the ≥ 1 ATR build 1,061).
-- **Pine:** `docs/pine/stp-strategy.pine` had no macro event rule and no event half size, so it now matches exit B on both; only its `SYNC:` line and notes change.
+- **Effect on the 2-year default run:** 1,075 → 1,061 trades (all populations).
+- **Pine:** `docs/pine/stp-strategy.pine` doesn't model macro events (no calendar), so only its `SYNC:` line and notes change; it already had no event half size.
 
 ## 23j: HTF assessment features (as built, log only)
 
 Spec: docs/WORKFLOW.md 23j (Chris, 2026-12-01). Timeframes are the course's shifted up one level: 1 D (entry), 1 W (trend), 1 M (order flow).
-- **Bars (`htf-features.ts`):** `buildTf` builds weekly and monthly bars from the daily bars: open = first, high / low = extremes, close = last, volume = sum. Weeks are calendar weeks, and a month that starts midweek starts a new week.
+- **Bars (`htf-features.ts`):** `buildTf` builds weekly and monthly bars from the daily bars: open = first, high / low = extremes, close = last, volume = sum (null when every daily volume in the period is null, so the volume tests in the triggers read it as missing). Weeks are calendar weeks, and a month that starts midweek starts a new week, also for the daily series' calendar week open (`d_opens_cal`).
   - At daily bar D, the daily series uses bars ≤ D.
   - Weekly and monthly use only the periods that ended before D's period (`completedAt`), plus the current period's open for the calendar opens state.
   - A test changes every bar after D and checks that no column moves.
@@ -1835,7 +1834,7 @@ Spec: docs/WORKFLOW.md 23j (Chris, 2026-12-01). Timeframes are the course's shif
 - **Series:** the stock (`d_` / `w_` / `m_`), the sector ETF (`sec_`), the industry ETF (`ind_`), and SPY / QQQ / DIA / IWM (`mkt_spy_` and the like). Context series are cached by date (`htf-tagger.ts`).
 - **Output:** the columns (`HTF_COLS`) are appended to the trades CSV of a default run. `simulate-aligned --years 5 --htf-csv` writes only that CSV, with no report and no log rows.
 - **Data:** IWM is added to the ETF fetch. `simulate-stp --etfs-only` fetches the ETF cache and stops.
-- **E4 estimator (e):** the near side of the nearest active opposing fair value gap above the entry, from the daily bars ≤ D and the completed weekly bars (`fvgNearSides`). It's logged with E4's other rows.
+- **E4 estimator (e):** the near side of the nearest active opposing fair value gap above the entry, from the daily bars ≤ D and the completed weekly bars (`fvgNearSides` returns each gap's near and far side). An entry inside an active opposing gap has room 0 and falls in the `< 1R` bucket, not open air; the E4 report says so. It's logged with E4's other rows.
 - **NAS (`run-after.sh`):** the ETF fetch with IWM, then the `--htf-csv` run.
 - No population, gate or score uses these columns. The 2-year default trades are unchanged; only columns are added.
 
