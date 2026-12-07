@@ -291,6 +291,30 @@ Chris is the decision-maker. Questions either session can't answer go to him.
 
 23o2. **Research profile cache feeds the P3-0k layers; WGMI on the miners** (Chris, 2026-12-07, his answers to 23o's questions 3 and 2; as built in PHASE3-PREP "23o2"). In research runs (`simulate-aligned` and its explorations, `simulate-funnel`, `simulate-stp`), the layers take the live universe's profile, then the 23o cache. `--live-layers` keeps the old basis. The live harvest and F1 / F2 are unchanged, with tests. WGMI covers Yahoo's "Capital Markets" (coverage only, IAI stays primary). Scope decision logged in `backtesting-experiments.md`. NAS: the profiles backfill moves to before E3. It is followed by `-layers` re-runs of 23f, E4, E5, E6 and E10, while the original steps keep `--live-layers`.
 
+23o3. **Groups from the Finviz lists, and the next NAS batch cleaned up** (Chris, 2026-12-07 08:16; log only, research). The TradingView blue list is unavailable while Chris's subscription is lapsed.
+   - **Group set:** every Finviz / Yahoo sector and industry (they use the same names) is a research group. A group uses its `groups.json` ETF where one exists, and its 23o synthetic equal-weighted index otherwise.
+   - **Exclusion:** a group or ETF is dropped from the research context columns and the group report when its 23o coverage is 0 member stocks passing the 23e base screen over the whole window. This replaces "flag only, Chris decides" for research. Each report lists what was dropped and why. The live rotation fetch and the live layers are unchanged.
+   - Chris can add the blue list back later as extra lines in `groups.json`. Nothing else should need to change.
+   - **`run-after.sh`:**
+     - remove the steps that repeat the 2026-12-06 basis: 23f, the `--live-layers` runs of E4, E5, E6 and E10, the 23j ETF cache and the 23j HTF CSV (the Dec 6 outputs exist);
+     - add a `-layers` run of the 23j HTF CSV after the profiles backfill;
+     - keep the `test -e` checks and the `Send:` lines in step.
+   - **Tests on fixtures:** a group with 0 passing members is excluded and reported; one with ≥ 1 is kept; the live fetch list is unchanged.
+
+23t. **Exploration E13: inside-day stop placement** (Chris, 2026-12-07 09:06; needs 23o3). On 2026-12-06 (fcb0b95, `p3k3_all`, ATR14 at D ≥ $1.50), inside longs netted −0.250R against a −0.254R control:
+   - 31.9% were stopped out within a day, against 16.2% for BUTN long;
+   - the median stop was 0.85 ATR14, against 1.22 for BUTN long;
+   - 19.3% of stopped inside longs ran ≥ 3R from the fill within 10 sessions, against 11.0% for BUTN long.
+   The question is whether the stop, not the breakout, is the problem.
+   - **Base:** the inside-day setups (long and short) in `p3k3_all`, with the default entry, size and exit B. Their stop today is the inside bar's own low (high) ± fudge.
+   - **Tries, logged before the run (2):**
+     - **E13a:** stop at entry − 1.2 × ATR14(D) (shorts mirrored);
+     - **E13b:** stop at the low of the bar before the inside bar (the mother bar), − fudge (shorts: its high + fudge).
+   - Risk, and so share size and R, use the new stop, so a wider stop means fewer shares at the same dollar risk. Adds, breakeven and the trail all key off the new initial risk, as exit B does. Matched controls use the same stop rule.
+   - **Report:** each try against the base, paired by trade, with the base's columns. Include the share stopped within 1 day, the median stop in ATR, the post-stop ≥ 3R share over 10 sessions, halves, the newest 30% and the promotion bar. Show long and short separately.
+   - **Tests:** both stop rules on fixtures (long and short), the risk and share recalculation, and that the default inside-day path is unchanged when E13 is unset.
+   - **NAS:** one step in `run-after.sh` after E12.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:
