@@ -41,6 +41,7 @@ import { E8_F19, E8_SIZE, e8ExperimentRow, e8Lines, f19Setups } from "@/lib/eval
 import { isSqueezeDay, squeezeColsAt, squeezeSeries } from "@/lib/eval/squeeze";
 import type { SiRow } from "@/lib/harvester/finra";
 import type { SharesRow } from "@/lib/harvester/shares-outstanding";
+import type { SplitEvent } from "@/lib/harvester/splits";
 import { E3_TESTS, e3Base, e3ExperimentRow, e3Lines, e3SplitsCsv, leaderFirstAt, sma20gt50At, weeklyTrendAt, weeklyTriggerAt, type E3Extras } from "@/lib/eval/explore-e3";
 import { addSpyFlips, E10_RUNS, e10ExperimentRow, e10Lines, e10SimOptions, eventStopFollow, newFlipTable, type EventStopFollow } from "@/lib/eval/explore-e10";
 import { E6_RUNS, E6_SPEC, E6_VARIANTS, e6ExperimentRow, e6SimOptions } from "@/lib/eval/explore-e6";
@@ -92,6 +93,7 @@ const ETF_DIR = "scripts/output/backfill-etf-bars";
 const EARNINGS_DIR = "scripts/output/backfill-earnings";
 const FINRA_DIR = "scripts/output/backfill-finra";
 const SHARES_DIR = "scripts/output/backfill-shares";
+const SPLITS_DIR = "scripts/output/backfill-splits";
 const LOG_PATH = "scripts/backtesting-experiments.md";
 const DAY = 86_400_000;
 
@@ -213,7 +215,7 @@ async function main() {
     console.log(`[explore e7] logged experiment row ${n0} in ${LOG_PATH}`);
   }
   // 23m: E8's one try is logged before the run
-  const e8 = explore === "e8" ? { trades: [] as FunnelTrade[], date: now.toISOString().slice(0, 10), commit: commitId(), cov: { symbols: 0, si: 0, shares: 0, candidateDays: 0 } } : null;
+  const e8 = explore === "e8" ? { trades: [] as FunnelTrade[], date: now.toISOString().slice(0, 10), commit: commitId(), cov: { symbols: 0, si: 0, shares: 0, noSplits: 0, candidateDays: 0 } } : null;
   if (e8) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
@@ -428,10 +430,14 @@ async function main() {
       const sj = join(SHARES_DIR, `${symbol}.json`);
       const si = existsSync(fj) ? ((JSON.parse(readFileSync(fj, "utf8")) as { si?: SiRow[] }).si ?? []) : [];
       const sh = existsSync(sj) ? ((JSON.parse(readFileSync(sj, "utf8")) as { rows?: SharesRow[] }).rows ?? []) : [];
+      // No splits file = the split fetch failed for this symbol: its squeeze columns are null (not guessed)
+      const spj = join(SPLITS_DIR, `${symbol}.json`);
+      const splits = existsSync(spj) ? ((JSON.parse(readFileSync(spj, "utf8")) as { splits?: SplitEvent[] }).splits ?? null) : null;
       e8.cov.symbols++;
       if (si.length) e8.cov.si++;
       if (sh.length) e8.cov.shares++;
-      const sq = squeezeSeries(bars, si, sh, allSessions);
+      if (splits == null) e8.cov.noSplits++;
+      const sq = squeezeSeries(bars, si, sh, allSessions, splits);
       if (!sq.some(isSqueezeDay)) continue;
       const atrE = atrSeries(bars);
       const inp4 = moveInputs(bars, input.pivots, atrE, undefined, RESEARCH_SCREEN_BASE);
@@ -738,7 +744,7 @@ async function main() {
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(e8.trades.filter(isHeadline).map((t) => t.scanId)) };
     const reportPath = `scripts/output/explore-e8-${e8.date}.md`;
     const c = e8.cov;
-    const coverage = `Coverage: ${c.symbols} symbols read; FINRA short interest for ${c.si}, EDGAR shares outstanding for ${c.shares}; ${c.candidateDays} long trigger days on a candidate day (si_pct_out ≥ 20%) before the base screen and earnings filter.`;
+    const coverage = `Coverage: ${c.symbols} symbols read; FINRA short interest for ${c.si}, EDGAR shares outstanding for ${c.shares}; ${c.noSplits} without a split list (squeeze columns null); ${c.candidateDays} long trigger days on a candidate day (si_pct_out ≥ 20%) before the base screen and earnings filter.`;
     mkdirSync("scripts/output", { recursive: true });
     writeFileSync(reportPath, e8Lines(e8.trades, { universe: uLine, date: e8.date, commit: e8.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts, coverage }).join("\n"));
     writeFileSync(`scripts/output/explore-e8-${e8.date}-trades.csv`, alignedTradesCsv(e8.trades));

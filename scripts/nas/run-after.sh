@@ -26,7 +26,7 @@ OUT="$PWD/scripts/output"
 [ -e src/lib/eval/htf-features.ts ] || { echo "[after] 23j isn't on this checkout (git pull). Stopping."; exit 1; }
 [ -e src/lib/eval/explore-e3.ts ] || { echo "[after] 23k isn't on this checkout (git pull). Stopping."; exit 1; }
 [ -e src/lib/eval/explore-e7.ts ] || { echo "[after] 23l isn't on this checkout (git pull). Stopping."; exit 1; }
-[ -e src/lib/eval/explore-e8.ts ] && [ -e scripts/backfill-shares.ts ] || { echo "[after] 23m isn't on this checkout (git pull). Stopping."; exit 1; }
+[ -e src/lib/eval/explore-e8.ts ] && [ -e scripts/backfill-shares.ts ] && [ -e scripts/backfill-splits.ts ] || { echo "[after] 23m isn't on this checkout (git pull). Stopping."; exit 1; }
 while pgrep -f "run-next.sh" > /dev/null; do
   echo "[after] $(date -Is) waiting for run-next.sh to finish"
   sleep 600
@@ -36,7 +36,7 @@ COMMIT=$(git rev-parse --short HEAD)
 echo "[after] $(date -Is) commit $COMMIT, docker compose --profile harvest build"
 docker ps -aq --filter "name=_signalscope-migrate-1" | xargs -r docker rm -f > /dev/null
 docker compose --profile harvest build || { echo "[after] build failed. Stopping."; exit 1; }
-docker compose --profile harvest run --rm --no-deps harvester sh -c 'test -e scripts/illiquid-report.ts && test -e src/lib/eval/explore-e4.ts && test -e src/lib/eval/explore-e5.ts && test -e src/lib/eval/explore-e6.ts && test -e src/lib/eval/explore-e10.ts && test -e src/lib/eval/htf-features.ts && test -e src/lib/eval/explore-e3.ts && test -e src/lib/eval/explore-e7.ts && test -e src/lib/eval/explore-e8.ts && test -e scripts/backfill-shares.ts' \
+docker compose --profile harvest run --rm --no-deps harvester sh -c 'test -e scripts/illiquid-report.ts && test -e src/lib/eval/explore-e4.ts && test -e src/lib/eval/explore-e5.ts && test -e src/lib/eval/explore-e6.ts && test -e src/lib/eval/explore-e10.ts && test -e src/lib/eval/htf-features.ts && test -e src/lib/eval/explore-e3.ts && test -e src/lib/eval/explore-e7.ts && test -e src/lib/eval/explore-e8.ts && test -e scripts/backfill-shares.ts && test -e scripts/backfill-splits.ts' \
   || { echo "[after] the harvester image doesn't have this checkout's code. Stopping."; exit 1; }
 
 echo "[after] $(date -Is) START 23f illiquid vs universe report"
@@ -117,6 +117,12 @@ docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" -e GIT_C
   harvester npx tsx scripts/backfill-shares.ts --from 2016-12-01 --to 2021-11-30
 rc=$?
 if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    23m shares vault"; else echo "[after] $(date -Is) FAIL  23m shares vault (exit $rc)"; fi
+# 23m: split events (Yahoo chart, additive): the squeeze columns need them to put short interest and share counts on the bars' basis
+echo "[after] $(date -Is) START 23m splits (5-year)"
+docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" -e GIT_COMMIT="$COMMIT" \
+  harvester npx tsx scripts/backfill-splits.ts --years 5
+rc=$?
+if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    23m splits 5-year"; else echo "[after] $(date -Is) FAIL  23m splits 5-year (exit $rc)"; fi
 echo "[after] $(date -Is) START 23m E8 short-squeeze longs (5-year)"
 docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
   -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \

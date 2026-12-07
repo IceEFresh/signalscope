@@ -6,6 +6,7 @@ import { funnelTradesCsv } from "@/lib/eval/funnel-report";
 import { atrSeries } from "@/lib/eval/stp-sim";
 import { companyFactsUrl, parseSharesOutstanding, sharesOutstandingAt } from "@/lib/harvester/shares-outstanding";
 import { isSqueezeDay, squeezeColsAt, squeezeSeries, SQUEEZE_COLS } from "@/lib/eval/squeeze";
+import { parseSplits, splitFactor, splitFactorAfter } from "@/lib/harvester/splits";
 import { E8_F19, E8_TRIES, e8ExperimentRow, e8Lines, f19Setups, newHigh20, quintileCuts } from "@/lib/eval/explore-e8";
 
 function days(n: number, f: (k: number) => [number, number, number, number], volume = 1e6): DailyBar[] {
@@ -67,7 +68,7 @@ describe("23m squeeze columns", () => {
   const shares = [{ filed: sessions[0], end: sessions[0], shares: 1_000_000, form: "10-Q" }];
 
   it("short interest from its publication session (the 7th session after settlement), never before", () => {
-    const sq = squeezeSeries(bars, si, shares, sessions);
+    const sq = squeezeSeries(bars, si, shares, sessions, []);
     expect(sq[11]).toBeNull();
     expect(sq[12]).toMatchObject({ si_pct_out: 30, si_change: 50, si_settlement: settlement, si_age_days: 0 });
     expect(isSqueezeDay(sq[11])).toBe(false);
@@ -75,19 +76,84 @@ describe("23m squeeze columns", () => {
   });
 
   it("days_to_cover is short interest ÷ the 20-session average volume ending at D (our bars, not FINRA's)", () => {
-    const sq = squeezeSeries(bars, si, shares, sessions);
+    const sq = squeezeSeries(bars, si, shares, sessions, []);
     expect(sq[12]?.days_to_cover).toBeNull(); // fewer than 20 bars
     expect(sq[25]?.days_to_cover).toBe(0.15); // 300k ÷ 2M
   });
 
+  it("days_to_cover is null when any of the 20 volumes is missing, and recovers once it leaves the window", () => {
+    const b = bars.map((x, k) => (k === 10 ? ({ ...x, volume: null as unknown as number }) : x));
+    const sq = squeezeSeries(b, si, shares, sessions, []);
+    expect(sq[25]?.days_to_cover).toBeNull();
+    expect(sq[29]?.days_to_cover).toBeNull(); // bar 10 is still inside bars 10..29
+    expect(sq[30]?.days_to_cover).toBe(0.15);
+    expect(sq[25]?.si_pct_out).toBe(30); // only days_to_cover is affected
+  });
+
+  it("no split list (the fetch failed) nulls every squeeze column", () => {
+    const sq = squeezeSeries(bars, si, shares, sessions, null);
+    expect(sq).toHaveLength(bars.length);
+    expect(sq.every((x) => x === null)).toBe(true);
+  });
+
+  it("a 1:10 reverse split between the filing and the SI report: shares come to the new basis (si_pct_out ×10)", () => {
+    // 100M raw shares filed at sessions[0]; 1:10 reverse split at sessions[3]; the report (settlement
+    // sessions[5]) is in post-split shares: 3M → 3M ÷ 10M = 30%, not 3%
+    const sh = [{ filed: sessions[0], end: sessions[0], shares: 100_000_000, form: "10-Q" }];
+    const rep = [{ settlement, current: 3_000_000, previous: 2_000_000, avgDailyVolume: 1 }];
+    const split = [{ date: sessions[3], ratio: 0.1 }];
+    expect(squeezeSeries(bars, rep, sh, sessions, [])[12]?.si_pct_out).toBe(3);
+    const sq = squeezeSeries(bars, rep, sh, sessions, split);
+    expect(sq[12]?.si_pct_out).toBe(30);
+    expect(isSqueezeDay(sq[12])).toBe(true);
+    // the split sits before the settlement: previous is on another basis, so no change is given
+    expect(sq[12]?.si_change).toBeNull();
+  });
+
+  it("a 2:1 split inside the 20-session volume window: days_to_cover on one basis", () => {
+    // Adjusted bars (constant 1M a day); SI of 1M raw shares settled before the split at sessions[22],
+    // D = sessions[30]: SI at D's basis is 2M, so 2 days to cover, not 1
+    const b = days(70, () => [10, 11, 9, 10], 1e6);
+    const rep = [{ settlement, current: 1_000_000, previous: null, avgDailyVolume: 1 }];
+    const sh = [{ filed: sessions[0], end: sessions[0], shares: 10_000_000, form: "10-Q" }];
+    const split = [{ date: sessions[22], ratio: 2 }];
+    expect(squeezeSeries(b, rep, sh, sessions, [])[30]?.days_to_cover).toBe(1);
+    const sq = squeezeSeries(b, rep, sh, sessions, split);
+    expect(sq[30]?.days_to_cover).toBe(2);
+    expect(sq[30]?.si_pct_out).toBe(10); // shares were filed before the split too: both ×2
+    // a split after D is a unit conversion only: SI 1M raw, adjusted volume 1M → D's basis volume 0.5M
+    const later = squeezeSeries(b, rep, sh, sessions, [{ date: sessions[40], ratio: 2 }]);
+    expect(later[30]?.days_to_cover).toBe(2);
+    expect(later[30]?.si_pct_out).toBe(10);
+  });
+
+  it("splits are dated: strictly after the as-of date, up to D", () => {
+    const sp = [{ date: "2025-03-03", ratio: 2 }, { date: "2025-06-02", ratio: 0.5 }];
+    expect(splitFactor(sp, "2025-03-03", "2025-06-30")).toBe(0.5);
+    expect(splitFactor(sp, "2025-03-02", "2025-06-01")).toBe(2);
+    expect(splitFactorAfter(sp, "2025-03-03")).toBe(0.5);
+    expect(splitFactorAfter(sp, "2024-01-01")).toBe(1);
+  });
+
+  it("parseSplits reads the Yahoo events=split block (ET date, new ÷ old), drops bad entries", () => {
+    const json = { chart: { result: [{ events: { splits: {
+      "1750000000": { date: 1750000000, numerator: 1, denominator: 10, splitRatio: "1:10" },
+      "1700000000": { date: 1700000000, numerator: 2, denominator: 1, splitRatio: "2:1" },
+      "1710000000": { date: 1710000000, numerator: 0, denominator: 1 },
+    } } }] } };
+    expect(parseSplits(json)).toEqual([{ date: "2023-11-14", ratio: 2 }, { date: "2025-06-15", ratio: 0.1 }]);
+    expect(parseSplits({ chart: { result: [{}] } })).toEqual([]);
+    expect(parseSplits(null)).toEqual([]);
+  });
+
   it("no shares outstanding → si_pct_out null, not a candidate day", () => {
-    const sq = squeezeSeries(bars, si, [], sessions);
+    const sq = squeezeSeries(bars, si, [], sessions, []);
     expect(sq[25]).toMatchObject({ si_pct_out: null, so_age_days: null });
     expect(isSqueezeDay(sq[25])).toBe(false);
   });
 
   it("the short-float screens use si_pct_out as the proxy; null without it", () => {
-    const sq = squeezeSeries(bars, si, shares, sessions);
+    const sq = squeezeSeries(bars, si, shares, sessions, []);
     const atr = atrSeries(bars);
     const c = squeezeColsAt(bars, atr, 65, sq[65]);
     expect(c.f16_proxy).toBe(true);

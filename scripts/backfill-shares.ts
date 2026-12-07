@@ -3,7 +3,8 @@
  * for every symbol in the backfill bar cache (docs/WORKFLOW.md 23m). One request per CIK; the extracted
  * rows are cached in backfill-shares/raw/ (rerun is free; --refresh refetches). Writes one file per ticker to
  * <root>/backfill-shares/<SYMBOL>.json with its rows filed in the window (plus two years before it, so the
- * first sessions have a count). Additive: nothing else is touched. Needs SEC_USER_AGENT. ≤ 8 requests/s.
+ * first sessions have a count). Additive: nothing else is touched. Needs SEC_USER_AGENT. ≤ 5 requests/s; a 429 / 403 waits and retries up to 3 times, then that CIK is
+ * skipped and counted (10 skips in a row stops the run, so a blocked IP isn't hammered).
  *
  *   docker compose --profile harvest run --rm -v "$PWD/scripts/output:/app/scripts/output" \
  *     harvester npx tsx scripts/backfill-shares.ts [--years 5 | --from YYYY-MM-DD --to YYYY-MM-DD] [--refresh]
@@ -15,7 +16,8 @@ import { etParts, parseChartBars } from "@/lib/harvester/universe/bar-metrics";
 import { backfillSessions, outputRoot, vaultWindowArg } from "@/lib/harvester/universe/backfill";
 import { BENCHMARK_SYMBOL } from "@/lib/harvester/universe/snapshot";
 import { trackedEarningsCache } from "@/lib/harvester/history-fs";
-import { cik10, EdgarEarningsClient, edgarGetter, normTicker, parseTickerMap, TICKER_MAP_URL } from "@/lib/harvester/edgar-earnings";
+import { cik10, edgarGetter, normTicker, parseTickerMap, TICKER_MAP_URL } from "@/lib/harvester/edgar-earnings";
+import { SecSkipError, SecThrottle } from "@/lib/harvester/sec-throttle";
 import { companyFactsUrl, parseSharesOutstanding, type SharesRow } from "@/lib/harvester/shares-outstanding";
 
 // Under the run's root: scripts/output, or scripts/output/vault with --from / --to (23b)
@@ -49,7 +51,7 @@ async function main() {
     .map((f) => f.replace(/\.json$/, ""))
     .sort();
 
-  const client = new EdgarEarningsClient(edgarGetter(userAgent));
+  const client = new SecThrottle(edgarGetter(userAgent));
   const { cache } = trackedEarningsCache(RAW_DIR, refresh, now);
   const mapName = "company_tickers.json";
   const tickerJson = cache.read(mapName) ?? (await client.json(TICKER_MAP_URL));
@@ -58,8 +60,9 @@ async function main() {
   console.log(`[shares] ${symbols.length} symbols, ${tickerMap.size} SEC tickers, window ${from} to ${to}`);
 
   const byCik = new Map<string, SharesRow[] | null>();
-  const stats = { symbols: symbols.length, noCik: 0, noFacts: 0, failed: 0, withRows: 0, fetched: 0 };
+  const stats = { symbols: symbols.length, noCik: 0, noFacts: 0, skipped: 0, failed: 0, withRows: 0, fetched: 0 };
   let errors = 0;
+  let skipStreak = 0;
   for (const [n, symbol] of symbols.entries()) {
     const cik = tickerMap.get(normTicker(symbol));
     if (!cik) {
@@ -73,11 +76,23 @@ async function main() {
         try {
           rows = parseSharesOutstanding(await client.json(companyFactsUrl(cik10(cik))));
           stats.fetched++;
+          skipStreak = 0;
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           // No company facts for this CIK (funds, some foreign filers): remembered as empty
           if (/edgar 404/.test(msg)) rows = [];
-          else {
+          else if (err instanceof SecSkipError) {
+            // Still 429 / 403 / 5xx after the backoff: skip this CIK (not cached, so a rerun retries it)
+            stats.skipped++;
+            console.warn(`[shares] ${symbol}: skipped (${msg})`);
+            byCik.set(cik, null);
+            if (++skipStreak >= 10) {
+              console.error("[shares] 10 skips in a row: SEC may have blocked this IP. Stopping.");
+              process.exitCode = 1;
+              break;
+            }
+            continue;
+          } else {
             stats.failed++;
             if (errors++ < 5) console.warn(`[shares] ${symbol}: ${msg}`);
             byCik.set(cik, null);
@@ -100,9 +115,9 @@ async function main() {
     if ((n + 1) % 500 === 0) console.log(`[shares] ${n + 1}/${symbols.length} symbols, ${client.requests} EDGAR requests`);
   }
   console.log(
-    `[shares] ${stats.withRows}/${stats.symbols} symbols with shares outstanding; ${stats.noCik} without a CIK, ${stats.noFacts} with no count filed in range, ${stats.failed} failed. ${client.requests} EDGAR requests (${stats.fetched} company facts fetched).`,
+    `[shares] ${stats.withRows}/${stats.symbols} symbols with shares outstanding; ${stats.noCik} without a CIK, ${stats.noFacts} with no count filed in range, ${stats.failed} failed, ${stats.skipped} skipped after 429 / 403 retries. ${client.requests} EDGAR requests (${stats.fetched} company facts fetched, ${client.backoffs} backoffs).`,
   );
-  if (stats.failed > 0.05 * stats.symbols) process.exitCode = 1;
+  if (stats.failed + stats.skipped > 0.05 * stats.symbols) process.exitCode = 1;
 }
 
 main().catch((err) => {
