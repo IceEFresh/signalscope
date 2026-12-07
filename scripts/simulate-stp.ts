@@ -13,7 +13,7 @@
 //     -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
 //     -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT=$(git rev-parse --short HEAD) \
 //     harvester npx tsx scripts/simulate-stp.ts --dataset backfill
-// Options: --exit A|B|C (default all three), --years 2, --from / --to (23b vault: fetch the ETFs into scripts/output/vault only), --dry-run (summary only), --etfs-only (23j: fetch the ETF cache, incl. IWM, and stop), --warmup-days N (default 300), --refresh (refetch the cached ETFs). Exit B (STP
+// Options: --exit A|B|C (default all three), --years 2, --from / --to (23b vault: fetch the ETFs into scripts/output/vault only), --dry-run (summary only), --etfs-only (23j: fetch the ETF cache, incl. IWM and, since 23o, the equal-weight twins, and stop), --warmup-days N (default 300), --refresh (refetch the cached ETFs). Exit B (STP
 // management, §1e/§1j) is primary and gets the verdicts; exit A (fixed 3R) is a reference and
 // exit C (the §1j "choppy" variant: adds every 1 × ATR, trail from 2R) is descriptive, neither
 // with verdicts.
@@ -26,7 +26,8 @@ import { fetchYahooChart } from "@/lib/harvester/yahoo-chart";
 import { parseChartBars, etParts, type DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { BENCHMARK_SYMBOL } from "@/lib/harvester/universe/snapshot";
 import { backfillSessions, chartCoversWindow, outputRoot, vaultWindowArg, warmupDaysArg } from "@/lib/harvester/universe/backfill";
-import { SECTOR_ETFS, industryEtfFor, INDUSTRY_ETFS } from "@/lib/harvester/universe/sector-rotation";
+import { SECTOR_ETFS, industryEtfFor, INDUSTRY_ETFS, EXTRA_INDUSTRY_ETFS } from "@/lib/harvester/universe/sector-rotation";
+import { twinEtfs } from "@/lib/harvester/universe/groups";
 import { loadUniverse, loadUniverseProfiles, type UniverseProfiles } from "@/lib/harvester/universe/store";
 import { BREADTH_ETF } from "@/lib/eval/breadth";
 import { etfStates, MARKET_ETFS, type EtfState, type PyramidInputs } from "@/lib/harvester/universe/pyramid";
@@ -100,7 +101,8 @@ async function main() {
   mkdirSync(ETF_DIR, { recursive: true });
   // 22x: RSP (equal-weight S&P 500) joins the fetch for the RSP/SPY breadth split; it isn't a layer
   // 23j: IWM joins the market series (HTF assessment features)
-  const etfList = [...new Set(["QQQ", "DIA", "IWM", BREADTH_ETF, ...Object.values(SECTOR_ETFS), ...Object.values(INDUSTRY_ETFS)])].sort();
+  // 23o: plus the equal-weight twins (RSP*, QQEW) and the extra industry ETFs (SOXX, XBI), all from groups.json
+  const etfList = [...new Set(["QQQ", "DIA", "IWM", BREADTH_ETF, ...Object.values(SECTOR_ETFS), ...Object.values(INDUSTRY_ETFS), ...EXTRA_INDUSTRY_ETFS, ...twinEtfs()])].sort();
   const period2 = vw ? vw.period2 : Math.floor(now.getTime() / 1000);
   // P3-0k2: --warmup-days (default 300); --refresh refetches the cached ETFs (a failed fetch keeps the old file)
   const period1 = vw ? vw.period1 : Math.floor((now.getTime() - (years * 365 + warmupDaysArg(process.argv)) * DAY) / 1000);

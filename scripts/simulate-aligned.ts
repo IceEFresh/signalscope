@@ -12,7 +12,7 @@
 //     -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT=$(git rev-parse --short HEAD) \
 //     harvester npx tsx scripts/simulate-aligned.ts
 // 23c exploration E1 (writes its 6 experiment rows before simulating): the same command with --years 5 --explore e1
-// Options: --years 2, --dry-run (summary only), --htf-csv (23j: only the trades CSV with the HTF assessment columns), --explore e1 / e2 (23c / 23d explorations only: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts), --from / --to (23b vault: refused until the --candidates runner exists).
+// Options: --years 2, --dry-run (summary only), --htf-csv (23j: only the trades CSV with the HTF assessment columns), --explore e1 … e12 (23c–23r explorations only, e11 = 23q market / sector reversal protection, e12 = 23r sympathetic earnings protection: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts), --from / --to (23b vault: refused until the --candidates runner exists), --groups (23o: only the groups report, tradable-member coverage and descriptive splits, and the trades CSV with the HTF and group columns; no log rows). The plain run also carries the 23o columns and sections.
 
 import "dotenv/config";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -35,6 +35,9 @@ import { atrSplitLines } from "@/lib/eval/funnel-report";
 import { isHeadline } from "@/lib/eval/stp-sim";
 import { E2_BASES, E2_DETECTOR_NAMES, E2_DETECTORS, E2_MOVE_GATE_STEPS, E2_VARIANTS, e2ExperimentRow, e2Lines, e2Pop, e2SimOptions, newE2Gates, newE2Stats } from "@/lib/eval/explore-e2";
 import { newHtfTagger } from "@/lib/eval/htf-tagger";
+import { CoverageCounter, EwIndexBuilder, groupCoverageLines, groupSplitLines, newGroupTagger, sectorKey } from "@/lib/eval/group-context";
+import { normalizeIndustry } from "@/lib/harvester/universe/groups";
+import { groupProfiles, loadProfileCache, PROFILE_CACHE_FILE } from "@/lib/harvester/universe/profile-cache";
 import { buildTf, fvgNearSides, HTF_COLS } from "@/lib/eval/htf-features";
 import { E7_TYPE, e7ExperimentRow, e7Lines, retestOf, wellBidFvgSetups } from "@/lib/eval/explore-e7";
 import { E8_F19, E8_SIZE, e8ExperimentRow, e8Lines, f19Setups } from "@/lib/eval/explore-e8";
@@ -46,6 +49,8 @@ import { E9_TESTS, e9Base, e9ExperimentRow, e9Lines, accumulationAt, changeOfCha
 import { E3_TESTS, e3Base, e3ExperimentRow, e3Lines, e3SplitsCsv, leaderFirstAt, sma20gt50At, weeklyTrendAt, weeklyTriggerAt, type E3Extras } from "@/lib/eval/explore-e3";
 import { addSpyFlips, E10_RUNS, e10ExperimentRow, e10Lines, e10SimOptions, eventStopFollow, newFlipTable, type EventStopFollow } from "@/lib/eval/explore-e10";
 import { E6_RUNS, E6_SPEC, E6_VARIANTS, e6ExperimentRow, e6SimOptions } from "@/lib/eval/explore-e6";
+import { E12_PEERS, E12_RUNS, E12_VARIANTS, PeerUniverse, e12CoverageLine, e12ExperimentRow, e12Lines, e12SimOptions, rankPeers, type E12Coverage } from "@/lib/eval/explore-e12";
+import { datedKinds, E11_MARKET, E11_RUNS, E11_VARIANTS, e11ExperimentRow, e11Lines, e11SimOptions, type DatedKinds, type E11Context } from "@/lib/eval/explore-e11";
 import { addTrendHazard, E5_RUNS, E5_VARIANTS, e5ExperimentRow, e5Lines, e5SimOptions, newTrendHazard, postExitMfeR } from "@/lib/eval/explore-e5";
 import { E4_ESTIMATORS, e4ExperimentRow, e4Lines, e4Rooms, e4TradesCsv } from "@/lib/eval/explore-e4";
 import { usualMoveRR } from "@/lib/eval/watch-entries";
@@ -161,7 +166,9 @@ async function main() {
   const years = Number(arg("--years") ?? 2);
   const dryRun = process.argv.includes("--dry-run");
   const explore = arg("--explore");
-  if (explore != null && !["e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10"].includes(explore)) throw new Error(`--explore ${explore}: only e1, e2, e3, e4, e5, e6, e7, e8, e9 and e10 exist`);
+  // 23o group context (log only): on the plain run and --groups; not on explorations or --htf-csv
+  const groupsOn = explore == null && !process.argv.includes("--htf-csv");
+  if (explore != null && !["e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "e11", "e12"].includes(explore)) throw new Error(`--explore ${explore}: only e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11 and e12 exist`);
   if (!existsSync(BARS_DIR)) throw new Error(`${BARS_DIR} not found: run scripts/backfill-snapshot.ts first`);
   const now = new Date();
   const load = (dir: string, f: string): DailyBar[] => parseChartBars(JSON.parse(readFileSync(join(dir, f), "utf8")), now);
@@ -259,6 +266,25 @@ async function main() {
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E6_VARIANTS.map((v, k) => e6ExperimentRow(v, { number: n0 + k, date: e6.date, commit: e6.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e6] logged experiment rows ${n0}-${n0 + E6_VARIANTS.length - 1} in ${LOG_PATH}`);
   }
+  // 23q: the four E11 variants are logged before the run
+  const e11 = explore === "e11" ? { trades: [] as FunnelTrade[], date: now.toISOString().slice(0, 10), commit: commitId(), cov: { symbols: 0, sector: 0, industry: 0 } } : null;
+  if (e11) {
+    const md = readFileSync(LOG_PATH, "utf8");
+    const n0 = lastExperimentNumber(md) + 1;
+    const reportPath = `scripts/output/explore-e11-${e11.date}.md`;
+    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E11_VARIANTS.map((v, k) => e11ExperimentRow(v, { number: n0 + k, date: e11.date, commit: e11.commit, reportPath })).join("\n") + "\n");
+    console.log(`[explore e11] logged experiment rows ${n0}-${n0 + E11_VARIANTS.length - 1} in ${LOG_PATH}`);
+  }
+
+  // 23r: the two E12 variants are logged before the run
+  const e12 = explore === "e12" ? { trades: [] as FunnelTrade[], date: now.toISOString().slice(0, 10), commit: commitId(), cov: { symbols: 0, withGroup: 0, withPeers: 0, peerSum: 0 } as E12Coverage } : null;
+  if (e12) {
+    const md = readFileSync(LOG_PATH, "utf8");
+    const n0 = lastExperimentNumber(md) + 1;
+    const reportPath = `scripts/output/explore-e12-${e12.date}.md`;
+    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E12_VARIANTS.map((v, k) => e12ExperimentRow(v, { number: n0 + k, date: e12.date, commit: e12.commit, reportPath })).join("\n") + "\n");
+    console.log(`[explore e12] logged experiment rows ${n0}-${n0 + E12_VARIANTS.length - 1} in ${LOG_PATH}`);
+  }
 
   const events = macroCalendar();
   // 23h E5 descriptive: FOMC statement days and out-of-hours data-release days
@@ -330,21 +356,46 @@ async function main() {
   }
   const sectorEtfCloses = (sector: string | null | undefined) => (sector ? etfCloses.get(SECTOR_ETFS[sector] ?? "") ?? null : null);
   const leaderMembers: LeaderMember[] = [];
+  // 23o: group profiles (the live universe's, then the 23o cache), the synthetic industry indices and
+  // the tradable-member coverage, built in this pass so the bar files are read once. Log only: the
+  // layers above keep the live universe's profiles.
+  const profileCache = groupsOn ? loadProfileCache(dirname(BARS_DIR)) : null;
+  if (groupsOn && !profileCache) console.warn(`[aligned] no ${PROFILE_CACHE_FILE}: run scripts/backfill-research-profiles.ts; 23o groups use the live universe's profiles only`);
+  const gProfiles = groupsOn ? groupProfiles(profiles, profileCache) : null;
+  const gBuilder = groupsOn ? new EwIndexBuilder(spy) : null;
+  const gCoverage = groupsOn ? new CoverageCounter() : null;
+  const gSectorMembers = new Map<string, number>();
   for (const symbol of symbols) {
     const sector = profiles[symbol]?.sector;
-    if (!sector) continue;
+    const gp = gProfiles?.[symbol];
+    if (!sector && !gp) continue;
     let bars: DailyBar[];
     try {
       bars = load(BARS_DIR, `${symbol}.json`);
     } catch {
       continue;
     }
+    const atr1 = atrSeries(bars);
+    if (gBuilder && gCoverage && gp) {
+      const ind = gp.industry ? normalizeIndustry(gp.industry) : null;
+      if (ind) gBuilder.add(ind, bars);
+      if (gp.sector) gSectorMembers.set(gp.sector, (gSectorMembers.get(gp.sector) ?? 0) + 1);
+      for (let i = 0; i < bars.length; i++) {
+        const d = barDateOf(bars[i]);
+        if (!d || !sessions.has(d) || baseScreenOn(bars, i, atr1, RESEARCH_SCREEN_BASE) !== true) continue;
+        if (ind) gCoverage.pass(ind, d);
+        if (gp.sector) gCoverage.pass(sectorKey(gp.sector), d);
+      }
+    }
+    if (!sector) continue;
     if (bars.length < 60) continue;
-    const det1 = symbolMoves(moveInputs(bars, zigzag(bars, LEVEL_SWING_K), atrSeries(bars), undefined, RESEARCH_SCREEN_BASE));
+    const det1 = symbolMoves(moveInputs(bars, zigzag(bars, LEVEL_SWING_K), atr1, undefined, RESEARCH_SCREEN_BASE));
     leaderMembers.push(leaderSummary(symbol, sector, bars, { 1: det1[1].moves, [-1]: det1[-1].moves } as never, sectorEtfCloses(sector), sessions));
   }
   const sectorLeaders = new SectorLeaders(leaderMembers, allSessions, sectorEtfCloses);
   console.log(`[aligned] Livermore pass 1: ${leaderMembers.length} symbols with a sector, ${etfCloses.size} sector ETFs`);
+  const gTagger = gBuilder ? newGroupTagger({ spy, loadEtf: (sym) => (existsSync(join(ETF_DIR, `${sym}.json`)) ? load(ETF_DIR, `${sym}.json`) : null), builder: gBuilder }) : null;
+  if (gBuilder) console.log(`[aligned] 23o groups: ${Object.keys(gProfiles ?? {}).filter((s) => symbols.includes(s)).length} research symbols with a profile, ${gBuilder.keys().length} industries, ${gBuilder.qualifying().length} with a synthetic index (≥ 5 members)`);
   const gBrk: { long: GateRows | null; short: GateRows | null } = { long: null, short: null };
   // Wyckoff: sign-of-strength gate counts, range statistics, and "sector starting to move" (sector ETF RS20 vs SPY)
   const gWyk: { long: GateRows | null; short: GateRows | null } = { long: null, short: null };
@@ -387,6 +438,35 @@ async function main() {
   // 23j HTF assessment features (log only): context series cached by date, the 26-week RS percentile
   // filled after every symbol is read
   const htf = explore && explore !== "e3" && explore !== "e9" ? null : newHtfTagger((sym) => (sym === BENCHMARK_SYMBOL ? spy : existsSync(join(ETF_DIR, `${sym}.json`)) ? load(ETF_DIR, `${sym}.json`) : null), [...new Set(Object.values(SECTOR_ETFS))]);
+  // 23q E11: each context series' reversal signals by date, computed once (SPY from the bars dir, the rest from the ETF cache)
+  const e11Cache = new Map<string, DatedKinds | null>();
+  const e11Kinds = (sym: string): DatedKinds | null => {
+    if (!e11Cache.has(sym)) {
+      const b = sym === BENCHMARK_SYMBOL ? spy : existsSync(join(ETF_DIR, `${sym}.json`)) ? load(ETF_DIR, `${sym}.json`) : null;
+      e11Cache.set(sym, b && b.length ? datedKinds(b) : null);
+    }
+    return e11Cache.get(sym)!;
+  };
+  // 23q E11: the stock's sector and industry ETFs from the 23o group profiles (live universe first, then the research profile cache)
+  const e11Prof = e11 ? groupProfiles(profiles, loadProfileCache(dirname(BARS_DIR))) : null;
+  if (e11) for (const m of E11_MARKET) if (!e11Kinds(m)) console.warn(`[explore e11] no ${m} bars: its market signals are missing (run simulate-stp --etfs-only)`);
+  // 23r E12: a first pass over every symbol builds the peer table (60-session median dollar volume by session, EDGAR earnings sessions, industry group)
+  const e12Prof = e12 ? groupProfiles(profiles, loadProfileCache(dirname(BARS_DIR))) : null;
+  const peerU = e12 ? new PeerUniverse(sessionList) : null;
+  if (e12 && peerU) {
+    for (const symbol of symbols) {
+      let b: DailyBar[];
+      try {
+        b = load(BARS_DIR, `${symbol}.json`);
+      } catch {
+        continue;
+      }
+      if (b.length < 60) continue;
+      const ef = join(EARNINGS_DIR, `${symbol}.json`);
+      peerU.add(symbol, e12Prof?.[symbol]?.industry, b, existsSync(ef) ? earningsSessionsFromFile(JSON.parse(readFileSync(ef, "utf8")) as unknown) : null);
+    }
+    console.log(`[explore e12] peer table: ${peerU.series.size} symbols, ${peerU.members.size} industries`);
+  }
   for (const [n, symbol] of symbols.entries()) {
     const tStart = trades.length;
     let bars: DailyBar[];
@@ -539,6 +619,36 @@ async function main() {
           }
       }
       if ((n + 1) % 200 === 0) console.log(`[explore e10] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+      continue;
+    }
+    if (e12 && peerU) {
+      // 23r: p3k3_all under exit B and the two E12 variants; nothing else runs
+      const c3 = p3k3Candidates(input, layers, ctx);
+      const stockDates = bars.map((b) => barDateOf(b) ?? "");
+      e12.cov.symbols++;
+      if (peerU.industry(symbol)) e12.cov.withGroup++;
+      const endPeers = rankPeers(peerU, symbol, sessionList.at(-1) ?? "", E12_PEERS.E12a).length;
+      if (endPeers > 0) {
+        e12.cov.withPeers++;
+        e12.cov.peerSum += endPeers;
+      }
+      for (const [p, v] of E12_RUNS) e12.trades.push(...simulateFunnelSymbol(input, c3, p, "stop", ctx, e12SimOptions(p3k3SimOptions("p3k3_all"), v, stockDates, peerU, symbol)).trades);
+      if ((n + 1) % 200 === 0) console.log(`[explore e12] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+      continue;
+    }
+    if (e11) {
+      // 23q: p3k3_all under exit B and the four E11 variants; nothing else runs
+      const c3 = p3k3Candidates(input, layers, ctx);
+      const stockDates = bars.map((b) => barDateOf(b) ?? "");
+      const gp11 = e11Prof?.[symbol];
+      const e11Sec = gp11?.sector ? SECTOR_ETFS[gp11.sector] ?? null : null;
+      const e11Ind = industryEtfFor(gp11?.industry);
+      const ctx11: E11Context = [...E11_MARKET.map((m) => ["mkt", e11Kinds(m)] as const), ["sec", e11Sec ? e11Kinds(e11Sec) : null], ["ind", e11Ind ? e11Kinds(e11Ind) : null]];
+      e11.cov.symbols++;
+      if (ctx11[2][1]) e11.cov.sector++;
+      if (ctx11[3][1]) e11.cov.industry++;
+      for (const [p, v] of E11_RUNS) e11.trades.push(...simulateFunnelSymbol(input, c3, p, "stop", ctx, e11SimOptions(p3k3SimOptions("p3k3_all"), v, stockDates, ctx11)).trades);
+      if ((n + 1) % 200 === 0) console.log(`[explore e11] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       continue;
     }
     if (e6) {
@@ -747,12 +857,16 @@ async function main() {
       for (const k of Object.keys(c) as (keyof FunnelCounts)[]) c[k] = (c[k] ?? 0) + (r.counts[k] ?? 0);
     }
     if (htf) htf.tag(trades.slice(tStart), bars, sessions, sectorEtf, industryEtf);
+    if (gTagger) {
+      const gp = gProfiles?.[symbol];
+      gTagger.tag(trades.slice(tStart), gp?.industry, gp?.sector ? SECTOR_ETFS[gp.sector] ?? null : null, industryEtfFor(gp?.industry));
+    }
     if ((n + 1) % 200 === 0) console.log(`[aligned] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   }
   htf?.finish();
   // 23e: every trade records whether its symbol was in the PR 1-0 universe (null: unknown)
   const old = research?.oldUniverse ?? null;
-  for (const t of [...trades, ...(e1?.trades ?? []), ...(e2?.trades ?? []), ...(e4?.trades ?? []), ...(e5?.trades ?? []), ...(e6?.trades ?? []), ...(e10?.trades ?? []), ...(e3?.trades ?? []), ...(e9?.trades ?? []), ...(e7?.trades ?? []), ...(e8?.trades ?? [])]) t.inOldUniverse = research ? (old ? old.has(t.symbol) : null) : true;
+  for (const t of [...trades, ...(e1?.trades ?? []), ...(e2?.trades ?? []), ...(e4?.trades ?? []), ...(e5?.trades ?? []), ...(e6?.trades ?? []), ...(e11?.trades ?? []), ...(e12?.trades ?? []), ...(e10?.trades ?? []), ...(e3?.trades ?? []), ...(e9?.trades ?? []), ...(e7?.trades ?? []), ...(e8?.trades ?? [])]) t.inOldUniverse = research ? (old ? old.has(t.symbol) : null) : true;
   sample();
   const uLine = universeLine(research, used);
   console.log(`[aligned] ${uLine}`);
@@ -816,6 +930,29 @@ async function main() {
     writeFileSync(reportPath, e10Lines(e10.trades, e10.follows, e10.flips, { universe: uLine, date: e10.date, commit: e10.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
     writeFileSync(`scripts/output/explore-e10-${e10.date}-trades.csv`, alignedTradesCsv(e10.trades));
     console.log(`[explore e10] ${used} symbols, ${e10.trades.length} trades. Report: ${reportPath}`);
+    return;
+  }
+  if (e12) {
+    const base = e12.trades.filter((t) => t.population === E12_RUNS[0][0]);
+    const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(base.map((t) => t.scanId)) };
+    const reportPath = `scripts/output/explore-e12-${e12.date}.md`;
+    const coverage = e12CoverageLine(e12.cov);
+    mkdirSync("scripts/output", { recursive: true });
+    writeFileSync(reportPath, e12Lines(e12.trades, { universe: uLine, coverage, date: e12.date, commit: e12.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
+    writeFileSync(`scripts/output/explore-e12-${e12.date}-trades.csv`, alignedTradesCsv(e12.trades));
+    console.log(`[explore e12] ${used} symbols, ${e12.trades.length} trades. ${coverage} Report: ${reportPath}`);
+    return;
+  }
+  if (e11) {
+    const base = e11.trades.filter((t) => t.population === E11_RUNS[0][0]);
+    const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(base.map((t) => t.scanId)) };
+    const reportPath = `scripts/output/explore-e11-${e11.date}.md`;
+    const missing = E11_MARKET.filter((m) => !e11Kinds(m));
+    const coverage = `Context coverage: ${e11.cov.symbols} symbols simulated; ${e11.cov.sector} with sector ETF bars, ${e11.cov.industry} with industry ETF bars (a stock without one gets no signal from that scope).${missing.length ? ` Market series missing: ${missing.join(", ")}.` : ""}`;
+    mkdirSync("scripts/output", { recursive: true });
+    writeFileSync(reportPath, e11Lines(e11.trades, { universe: uLine, coverage, date: e11.date, commit: e11.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
+    writeFileSync(`scripts/output/explore-e11-${e11.date}-trades.csv`, alignedTradesCsv(e11.trades));
+    console.log(`[explore e11] ${used} symbols, ${e11.trades.length} trades. ${coverage} Report: ${reportPath}`);
     return;
   }
   if (e6) {
@@ -909,6 +1046,18 @@ async function main() {
   );
   console.log(`P3-0k3 aligned v2 (provisional): ${results3.map((r) => `${r.id} ${r.verdict}`).join(", ")}`);
   console.log(`P3-0k4 moves (provisional): ${[...results4, ...resultsLv, ...resultsWyk].map((r) => `${r.id} ${r.verdict}`).join(", ")}`);
+  // 23o: the coverage report and the descriptive splits (plain run and --groups)
+  const groupFamilies: ReadonlyArray<readonly [string, readonly string[]]> = [["P3-0k3", P3K3_RUNS], ["P3-0k4", ["p3k4"]]];
+  const groupLines = gBuilder && gCoverage ? [...groupCoverageLines(gBuilder, gCoverage, gSectorMembers, sessionList), ...groupSplitLines(trades, groupFamilies)] : [];
+  if (process.argv.includes("--groups")) {
+    const day = now.toISOString().slice(0, 10);
+    const out = `scripts/output/groups-${day}.md`;
+    mkdirSync("scripts/output", { recursive: true });
+    writeFileSync(out, [`# 23o sector and industry groups (${day}, commit ${commitId()})`, "", `${uLine} Splits use the headline trades (ATR14 at D ≥ $1.50).`, "", ...groupLines].join("\n"));
+    writeFileSync(`scripts/output/groups-${day}-trades.csv`, alignedTradesCsv(allTrades));
+    console.log(`[aligned] --groups: ${out} and groups-${day}-trades.csv (${allTrades.length} trades)`);
+    return;
+  }
   // 23j: --htf-csv writes only the trades CSV with the HTF assessment columns (no report, no log rows)
   if (process.argv.includes("--htf-csv")) {
     const out = `scripts/output/htf-features-${now.toISOString().slice(0, 10)}-trades.csv`;
@@ -948,6 +1097,7 @@ async function main() {
         ["P3-0l watch", [...Object.values(WATCH_POPS), ...Object.values(WATCH_EXITD_POPS)]],
       ], breadthCounts).join("\n") +
       "\n\n" + survivorshipLines("P3-0l watch", survWatch.checks, sessionList[0], sessionList.at(-1)!).join("\n") +
+      (groupLines.length ? "\n\n" + groupLines.join("\n") : "") +
       "\n\n" + atrSplitLines(trades, atrSplit).join("\n"),
   );
   writeFileSync(`scripts/output/aligned-backfill-${date}-trades.csv`, alignedTradesCsv(allTrades));

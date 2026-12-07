@@ -10,6 +10,7 @@ import {
   MACRO_ETFS,
   THEME_ETFS,
   UNMAPPED_INDUSTRY_ETFS,
+  EXTRA_INDUSTRY_ETFS,
   rankDesc,
   ROTATION_ETFS,
   SECTOR_ETFS,
@@ -43,10 +44,11 @@ describe("sector and industry ETF maps", () => {
     expect(Object.keys(SECTOR_ETFS)).toHaveLength(11);
     expect(new Set(Object.values(SECTOR_ETFS)).size).toBe(11);
   });
-  it("lists every ETF once for fetching: 11 sectors, 33 industry, 2 unmapped industry, 3 theme, 14 macro", () => {
+  it("lists every ETF once for fetching: 11 sectors, 33 industry, 2 extra industry (23o), 2 unmapped industry, 4 theme, 16 macro", () => {
     expect(ROTATION_ETFS.length).toBe(new Set(ROTATION_ETFS).size);
     expect(new Set(Object.values(INDUSTRY_ETFS)).size).toBe(33);
-    expect(ROTATION_ETFS).toHaveLength(63);
+    expect(EXTRA_INDUSTRY_ETFS).toEqual(["SOXX", "XBI"]);
+    expect(ROTATION_ETFS).toHaveLength(68);
   });
   it("uses Chris's ETFs where his list covers the industry, and does not map theme or macro ETFs", () => {
     expect(industryEtfFor("Biotechnology")).toBe("IBB");
@@ -59,11 +61,13 @@ describe("sector and industry ETF maps", () => {
     expect(industryEtfFor("Building Products & Equipment")).toBe("PAVE");
     expect(industryEtfFor("Other Industrial Metals & Mining")).toBe("XME");
     const mapped = new Set(Object.values(INDUSTRY_ETFS));
-    for (const e of [...UNMAPPED_INDUSTRY_ETFS, ...THEME_ETFS, ...MACRO_ETFS]) {
+    for (const e of [...UNMAPPED_INDUSTRY_ETFS, ...EXTRA_INDUSTRY_ETFS, ...THEME_ETFS, ...MACRO_ETFS]) {
       expect(mapped.has(e)).toBe(false);
       expect(ROTATION_ETFS).toContain(e);
     }
-    for (const old of ["IGV", "XBI", "IHI", "IHF", "ITB", "IYT"]) expect(ROTATION_ETFS).not.toContain(old);
+    // XBI came back in 23o as an extra gauge for Biotechnology; IBB stays the primary
+    for (const old of ["IGV", "IHI", "IHF", "ITB", "IYT"]) expect(ROTATION_ETFS).not.toContain(old);
+    expect(industryEtfFor("Biotechnology")).toBe("IBB");
   });
 });
 

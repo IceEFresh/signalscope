@@ -23,16 +23,31 @@ export interface BreadthAt {
   ratio: number | null;
 }
 
-/** The breadth flag on every SPY session (keyed by date). */
-export function breadthSeries(spy: readonly DailyBar[], rsp: readonly DailyBar[]): Map<string, BreadthAt> {
-  const rspClose = new Map<string, number>();
-  for (const b of rsp) {
+/** 23o: the 22x rule on any ratio. "above" = the role breadth calls broad, "below" = narrow. */
+export type RatioState = "below" | "mixed" | "above";
+
+export interface RatioAt {
+  state: RatioState | null;
+  /** other close ÷ base close on the date. */
+  ratio: number | null;
+  /** The ratio's 20-session SMA on the date (null when any of the 20 is missing). */
+  sma: number | null;
+}
+
+/**
+ * 23o: the 22x rule for any pair, on every `base` session (keyed by date): ratio = other close ÷ base
+ * close; below = ratio < its 20-session SMA and that SMA below its value 5 sessions earlier; above = the
+ * mirror; else mixed. A missing close in the 25 sessions it needs → null. Bars ≤ D only.
+ */
+export function ratioStateSeries(base: readonly DailyBar[], other: readonly DailyBar[]): Map<string, RatioAt> {
+  const otherClose = new Map<string, number>();
+  for (const b of other) {
     const d = barDateOf(b);
-    if (d && Number.isFinite(b.close)) rspClose.set(d, b.close);
+    if (d && Number.isFinite(b.close)) otherClose.set(d, b.close);
   }
-  const dates = spy.map((b) => barDateOf(b) ?? "");
-  const ratio = spy.map((b, j) => {
-    const r = rspClose.get(dates[j]);
+  const dates = base.map((b) => barDateOf(b) ?? "");
+  const ratio = base.map((b, j) => {
+    const r = otherClose.get(dates[j]);
     return r != null && b.close > 0 && Number.isFinite(b.close) ? r / b.close : null;
   });
   const smaAt = (j: number): number | null => {
@@ -45,16 +60,25 @@ export function breadthSeries(spy: readonly DailyBar[], rsp: readonly DailyBar[]
     }
     return s / BREADTH_SMA;
   };
-  const out = new Map<string, BreadthAt>();
-  for (let j = 0; j < spy.length; j++) {
+  const out = new Map<string, RatioAt>();
+  for (let j = 0; j < base.length; j++) {
     if (!dates[j]) continue;
     const r = ratio[j];
     const sma = smaAt(j);
     const prev = smaAt(j - BREADTH_SLOPE);
-    let breadth: Breadth | null = null;
-    if (r != null && sma != null && prev != null) breadth = r < sma && sma < prev ? "narrow" : r > sma && sma > prev ? "broad" : "mixed";
-    out.set(dates[j], { breadth, ratio: r });
+    let state: RatioState | null = null;
+    if (r != null && sma != null && prev != null) state = r < sma && sma < prev ? "below" : r > sma && sma > prev ? "above" : "mixed";
+    out.set(dates[j], { state, ratio: r, sma });
   }
+  return out;
+}
+
+const BREADTH_OF: Record<RatioState, Breadth> = { below: "narrow", mixed: "mixed", above: "broad" };
+
+/** The breadth flag on every SPY session (keyed by date). */
+export function breadthSeries(spy: readonly DailyBar[], rsp: readonly DailyBar[]): Map<string, BreadthAt> {
+  const out = new Map<string, BreadthAt>();
+  for (const [d, r] of ratioStateSeries(spy, rsp)) out.set(d, { breadth: r.state == null ? null : BREADTH_OF[r.state], ratio: r.ratio });
   return out;
 }
 
