@@ -27,9 +27,9 @@ export const SHADOW_SCORING_MODEL = "claude-haiku-5-5";
  */
 export type ShadowMode = "off" | "queue" | "api";
 export function shadowScoringMode(env: Record<string, string | undefined> = process.env): ShadowMode {
-  const v = (env.SHADOW_SCORING ?? "").trim().toLowerCase();
-  if (v === "queue") return "queue";
-  if (v === "off") return "off";
+  // Exact strings, as PR 1d compared them: only "off" disables, so any other value keeps today's API shadow.
+  if (env.SHADOW_SCORING === "queue") return "queue";
+  if (env.SHADOW_SCORING === "off") return "off";
   return env.ANTHROPIC_API_KEY ? "api" : "off";
 }
 

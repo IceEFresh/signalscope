@@ -54,6 +54,8 @@ describe("shadowScoringMode", () => {
     expect(shadowScoringMode({ ANTHROPIC_API_KEY: "k" })).toBe("api");
     expect(shadowScoringMode({ SHADOW_SCORING: "", ANTHROPIC_API_KEY: "k" })).toBe("api");
     expect(shadowScoringMode({ SHADOW_SCORING: "off", ANTHROPIC_API_KEY: "k" })).toBe("off");
+    expect(shadowScoringMode({ SHADOW_SCORING: "OFF", ANTHROPIC_API_KEY: "k" })).toBe("api"); // exact strings, as main
+    expect(shadowScoringMode({ SHADOW_SCORING: "Queue", ANTHROPIC_API_KEY: "k" })).toBe("api");
     expect(shadowScoringMode({})).toBe("off");
   });
 });
@@ -273,4 +275,50 @@ describe("import plan (fixtures)", () => {
     expect(plan.counts).toEqual({ matched: 1, alreadyPresent: 0, symbolNotInScan: 1, notScored: 1 });
     expect(v.valid.has("0000000000000000")).toBe(false);
   });
+});
+
+describe("unset or off is byte-identical to main (fixture recorded on main 23a1783)", () => {
+  // shadow-main-23a1783.json holds main's exact shadow-call arguments and result for this batch, recorded by running
+  // main's scoreSymbolBatchShadow with SHADOW_SCORING unset, "off" and "OFF" (Anthropic key set). If the scoring prompt
+  // or payload changes on purpose in a later item, re-record it on that item's base.
+  const rec = JSON.parse(readFileSync(join(FX, "shadow-main-23a1783.json"), "utf8")).out as Record<
+    string,
+    { calls: unknown[][]; result: Array<[string, unknown]> }
+  >;
+  const mk = (symbol: string, sources: string[], up: number): AggregatedSymbol => ({
+    symbol,
+    signals: sources.map((source, i) => ({ symbol, source: source as never, title: `${symbol} title ${i}` })),
+    sourceCount: sources.length,
+    weightedSourceScore: sources.length,
+    subredditCount: 2,
+    totalUpvotes: up,
+    totalComments: 7,
+    avgVelocity: 1.5,
+    momentum: { risingCount: 1, freshCount: 0, recentCount: 1, commentDerivedCount: 0, staleCount: 0 },
+    medianSignalAgeHrs: 4,
+  });
+  const batch = [mk("AAA", ["REDDIT", "STOCKTWITS"], 120), mk("BBB", ["SEC_INSIDER"], 0)];
+  const f = new Map([["AAA", { price: 12.5, marketCap: 1.2e9, shortFloat: 0.18, exchange: "NMS", fiftyTwoWeekRange: "8 - 14" }]]) as never;
+  const n = new Map([["BBB", { isNovel: true, daysSinceFirstSeen: null, priorAppearances: 0 }]]) as never;
+  const answer = {
+    json: { scores: [{ symbol: "AAA", score: 77, sentiment: "bullish", reasoning: "r" }, { symbol: "BBB", score: 64, sentiment: "neutral", reasoning: "r" }] },
+    model: "m",
+    cost: 0,
+  };
+
+  for (const label of ["unset", "off", "OFF"]) {
+    it(`SHADOW_SCORING ${label}: same call arguments, same result, no queue write`, async () => {
+      if (label === "unset") vi.stubEnv("SHADOW_SCORING", undefined as unknown as string);
+      else vi.stubEnv("SHADOW_SCORING", label);
+      vi.stubEnv("ANTHROPIC_API_KEY", "test");
+      const call = vi.fn().mockResolvedValue(answer);
+      const write = vi.fn();
+      const m = await scoreSymbolBatchShadow(batch, f, n, "scan_main", call, 0, write);
+      expect(JSON.parse(JSON.stringify(call.mock.calls))).toEqual(rec[label].calls);
+      expect(JSON.stringify(call.mock.calls)).toBe(JSON.stringify(rec[label].calls)); // byte for byte
+      expect([...m.entries()]).toEqual(rec[label].result);
+      expect(write).not.toHaveBeenCalled();
+      expect(readdirSync(dir)).toEqual([]);
+    });
+  }
 });
