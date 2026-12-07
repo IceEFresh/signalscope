@@ -26,6 +26,9 @@
 set -u
 cd "$(dirname "$0")/../.."
 OUT="$PWD/scripts/output"
+# 23s: web bind-mounts scripts/output/ai-queue, and Synology's Docker won't create a missing bind source, so every
+# harvester run (which starts web) fails without it. web runs as uid 1001.
+mkdir -p "$OUT/ai-queue" && { chown 1001:1001 "$OUT/ai-queue" 2>/dev/null || true; }
 
 [ -e scripts/illiquid-report.ts ] || { echo "[after] 23f isn't on this checkout (git pull). Stopping."; exit 1; }
 [ -e src/lib/eval/explore-e4.ts ] || { echo "[after] 23g isn't on this checkout (git pull). Stopping."; exit 1; }
