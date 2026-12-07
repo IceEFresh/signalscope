@@ -7,6 +7,8 @@
  * Peers: the 3 largest members of the trade's 23o industry group (the stock's Yahoo industry, a group
  * with at least GROUP_MIN_MEMBERS stocks) by 60-session median dollar volume (close × volume, the window
  * ending at D, bars ≤ D), excluding the stock itself. E12a uses the top 3, E12b only the largest.
+ * The group key is `normalizeIndustry` (23o), and peers come only from the stocks in the run (the
+ * base-screen research universe).
  *
  * Rule (stp-sim ReversalRule, the E11 hook; stp-sim.ts is unchanged): an eligible trade (at the close of j,
  * open profit between +1 ATR14(j) and +3R, 3R not yet touched) gets the bar stop (low of j − fudge; shorts
@@ -26,6 +28,7 @@ import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { barDateOf } from "@/lib/harvester/universe/backfill";
 import { isHeadline, type ReversalRule } from "./stp-sim";
 import { GROUP_MIN_MEMBERS } from "./group-index";
+import { normalizeIndustry } from "@/lib/harvester/universe/groups";
 import { e11Pairs, stoppedSummary, type E11Pair } from "./explore-e11";
 import type { Candidate, FunnelTrade, Population } from "./funnel-sim";
 import { promotionBar, slice, windowMonths, type E1Cuts, type Scored } from "./explore-e1";
@@ -97,11 +100,13 @@ export class PeerUniverse {
       if (i != null && v != null) med[i] = v;
     });
     this.series.set(symbol, { med, earnings: [...(earnings ?? [])].sort() });
-    if (industry) {
-      this.industryOf.set(symbol, industry);
-      const l = this.members.get(industry) ?? [];
+    // Key on the 23o group key: Yahoo spells one industry with an em dash, an en dash or a spaced hyphen.
+    const key = industry ? normalizeIndustry(industry) : "";
+    if (key) {
+      this.industryOf.set(symbol, key);
+      const l = this.members.get(key) ?? [];
       l.push(symbol);
-      this.members.set(industry, l);
+      this.members.set(key, l);
     }
   }
   /** The industry group when it has at least GROUP_MIN_MEMBERS stocks (the 23o rule), else null. */
@@ -206,7 +211,7 @@ export function e12Lines(all: readonly FunnelTrade[], meta: { date: string; comm
     ...(meta.universe ? [meta.universe, ""] : []),
     `Exploration on the 5-year backfill (docs/WORKFLOW.md 23r). Exit B is unchanged until E12 passes the promotion bar. Triggers ${meta.from} to ${meta.to}, ${meta.symbols} symbols. Every \`p3k3_all\` trade (P3-0k3 triggers and v2 size, stop entry, exit B with the event and earnings rules), headline subset ATR14 at D ≥ $1.50 (${all.length - trades.length} trades in the $1.00–$1.50 split left out). The ${E12_TRIES} variants were logged before this run. Count of tries: ${E12_TRIES}.`,
     "",
-    "Eligible: at the close of session j, open profit between +1 ATR14(j) and +3R, and 3R not touched yet. At the close before a peer's earnings reaction session the stop moves to the bar stop (low of j − fudge, long; shorts mirror it), live from the next bar, never loosening. Peers are the largest members of the stock's industry group by 60-session median dollar volume at D (bars ≤ D), the stock excluded. A peer's date is the realised EDGAR 8-K 2.02 session, treated as announced in advance like the stock's own earnings exit. Matched controls use the same variant, with peers ranked at the signal bar. The stopped trades carry the exit reason `reversal_stop` (the E11 hook).",
+    "Eligible: at the close of session j, open profit between +1 ATR14(j) and +3R, and 3R not touched yet. At the close before a peer's earnings reaction session the stop moves to the bar stop (low of j − fudge, long; shorts mirror it), live from the next bar, never loosening. Peers are the largest members of the stock's industry group by 60-session median dollar volume at D (bars ≤ D), the stock excluded. Peers are drawn only from stocks in this run (the base-screen research universe), so a larger company that fails the base screen is never a peer. A peer's date is the realised EDGAR 8-K 2.02 session, treated as announced in advance like the stock's own earnings exit. Matched controls use the same variant, with peers ranked at the signal bar. The stopped trades carry the exit reason `reversal_stop` (the E11 hook).",
     "",
     ...E12_VARIANTS.map((v) => `- **${v}:** ${DESC[v]}.`),
     "",

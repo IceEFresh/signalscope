@@ -87,6 +87,23 @@ describe("23r E12 peers", () => {
     expect(rankPeers(universe(semis()), "ME", "2030-01-01", 3)).toEqual([]);
   });
 
+  it("one industry spelled with an em dash, a spaced hyphen and an en dash is one 23o group", () => {
+    const u = universe({
+      ME: { vol: 500, industry: "Software—Application" },
+      AAA: { vol: 4000, industry: "Software - Application" },
+      BBB: { vol: 3000, industry: "Software – Application" },
+      CCC: { vol: 2000, industry: "Software—Application" },
+    });
+    expect(u.industry("ME")).toBeNull(); // 4 stocks, below the 23o minimum
+    u.add("DDD", "Software -  Application", flatBars(10, () => 1000), null);
+    expect(GROUP_MIN_MEMBERS).toBe(5);
+    expect(u.members.size).toBe(1);
+    expect(u.industry("ME")).toBe("Software—Application");
+    expect(u.industry("AAA")).toBe("Software—Application");
+    expect(rankPeers(u, "ME", D, 9)).toEqual(["AAA", "BBB", "CCC", "DDD"]);
+    expect(rankPeers(u, "DDD", D, 3)).toEqual(["AAA", "BBB", "CCC"]);
+  });
+
   it("only bars up to D count: changing every bar after D leaves the ranking at D unchanged", () => {
     const a = universe(semis());
     const b = universe(semis({ DDD: { vol: (t) => (t > 65 ? 1e9 : 1000) }, AAA: { vol: (t) => (t > 65 ? 1 : 4000) } }));
