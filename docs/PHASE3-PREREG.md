@@ -32,9 +32,9 @@
 8. **Log every run, kept or not,** in `scripts/backtesting-experiments.md`. Each run appends one summary row and writes a full per-bucket report to `scripts/output/phase3-validation-<date>.md`.
 9. **A KEEP is a reason to open a rule-change PR, not the change itself.** Each rule change is its own PR with its own experiment entry, as `CLAUDE.md` requires.
 
-## Candidate features: 94 comparisons
-Every logged key below is tested once, on its own. That is **94 comparisons**.
-- **What chance alone produces:** at a nominal 5% false-positive rate per comparison, about 4–5 KEEPs could come from chance alone, before the 2-of-3 fold rule. The fold rule cuts that further, but by an amount the fold correlation determines, which isn't known in advance.
+## Candidate features: 97 comparisons
+Every logged key below is tested once, on its own. That is **97 comparisons** (94 as first written, plus the 3 `session_ai` keys added 2026-12-07, before any session score existed).
+- **What chance alone produces:** at a nominal 5% false-positive rate per comparison, about 5 KEEPs could come from chance alone, before the 2-of-3 fold rule. The fold rule cuts that further, but by an amount the fold correlation determines, which isn't known in advance.
 - **How to read a result:** judge any KEEP against that count. A single KEEP in a family that otherwise all DROPs is weak evidence.
 
 | Family | n | Keys |
@@ -50,10 +50,11 @@ Every logged key below is tested once, on its own. That is **94 comparisons**.
 | politician (2b) | 7 | politician_count, politician_members, politician_offices, politician_value_total, politician_min_reporting_gap_days, politician_max_reporting_gap_days, politician_only_catalyst |
 | reddit (2c) | 6 | reddit_comment_count, reddit_dd_count, reddit_dd_max_upvotes, reddit_dd_max_words, reddit_hype_count, reddit_other_count |
 | shadow_ai (1d) | 3 | shadow_ai_score, shadow_ai_raw_score, shadow_ai_sentiment |
+| session_ai (23s) | 3 | session_ai_score, session_ai_raw_score, session_ai_sentiment |
 
 **Excluded, never tested** (`EXCLUDED_KEYS` in `src/lib/eval/features.ts`):
 - **Version stamps and bases:** `features_version`, `opt_features_version`, `alp_version`, `regime.regime_version`, `insider_class_basis`, `reddit_post_type_basis`.
-- **Dates and names:** `bar_date`, `regime.spy_bar_date`, `earnings_date`, `industry`, `shadow_ai_model`.
+- **Dates and names:** `bar_date`, `regime.spy_bar_date`, `earnings_date`, `industry`, `shadow_ai_model`, `session_ai_model`, `session_ai_answered_at`.
 - **Raw price levels, not comparable across tickers:** `close`, `week_open`, `month_open`, `atr14`, `regime.spy_close`.
 - **Data-quality flags:** `alp_snapshots_capped`, `alp_trades_capped`.
 - **Expiry-choice bookkeeping:** `opt_near_days`, `opt_far_days`.
@@ -63,6 +64,18 @@ Every logged key below is tested once, on its own. That is **94 comparisons**.
 **Not covered here:**
 - STP triggers. They live in the `StpSignal` table, not in `features`, so they need their own pre-registered entry before they're tested.
 - The current Buy and Strong Buy labels. `scripts/calibrate-recommendation.ts` evaluates those.
+
+### `session_ai` family and score comparison (23u, added 2026-12-07, before any session score existed)
+- **Source:** the 23s offline session answers, imported into `ValidatedTicker.features`. Signals dataset only. The 3 keys are tested by the rules above.
+- **Dropped answers:** a session answer dated before its scan's start is a data error. It, and one with no readable date, is removed from the row before any test, and counted in the report. The row stays.
+- **Expect INSUFFICIENT at first:** the scores start with scans after 2026-12-07, so they sit in the newest scans until enough time has passed for them to reach the training split.
+- **Comparison, descriptive, no verdict and no added comparisons:** on eligible rows with a `session_ai_score` and at least one of `aiScore` / `shadow_ai_score`, per horizon (1, 3, 7 days):
+  - n and the scan-date range;
+  - the Spearman correlation of each score with excess vs SPY;
+  - each score's top-quintile minus bottom-quintile mean excess, with tied scores kept together;
+  - the Spearman correlation between each pair of scores.
+- A horizon with fewer than 100 rows is labelled **interim, n < 100**. Scores are never ranked.
+- **Limit:** `SHADOW_SCORING=queue` replaces the API shadow call, so scans scored that way have no `shadow_ai_score`.
 
 ## Universe dataset (P3-0c, P3-0d): 43 comparisons, reported separately
 `scripts/validate-features.ts --dataset universe` runs the same rules on `UniverseSnapshot`: one row per universe member per session, about 1,485 a day. The two datasets are never pooled. Each gets its own report and its own experiment-log row.

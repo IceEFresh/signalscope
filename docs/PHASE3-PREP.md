@@ -2005,3 +2005,13 @@ Spec: docs/WORKFLOW.md 23t (Chris, 2026-12-07 09:06, "Proceed"). Code: `src/lib/
 - **Report:** long and short separately. Each run row has the base's columns (trades, net exp R, control, win rate, ≥ 3R, total R, R per month), the three numbers behind the question (share stopped within 1 day: a stop or a gap through it with a holding of at most 1 session; the median stop in ATR14; the post-stop ≥ 3R share: of stopped trades with 10 bars after the exit, a later bar reached fill ± 3 × the trade's own risk within 10 sessions), then pairs, the paired mean R, halves, the newest 30% and the promotion bar. Unpaired counts per try are listed. The post-stop look reads only bars after the exit, for the report only (`annotatePostStop`); it never feeds a rule.
 - **Tries:** 2, each judged against the promotion bar.
 - **NAS:** one step in `run-after.sh` after E12, `--years 5 --explore e13`; the `Send:` lines and the `test -e` checks include `explore-e13`.
+
+## 23u: session AI score in the Phase 3 harness (as built, log only)
+
+Spec: docs/WORKFLOW.md 23u. Code: `src/lib/eval/session-compare.ts`; `candidateKeys` and `EXCLUDED_KEYS` in `features.ts`; `scripts/validate-features.ts`. The rules are in PHASE3-PREREG "`session_ai` family and score comparison".
+
+- **Run:** the signals run of `validate-features` appends the comparison to its report. Other datasets are unchanged.
+- **Readings:** (1) an unreadable answer date is dropped too, counted separately; (2) "drop" removes the `session_ai_*` keys, not the ticker row; (3) each score is measured on the horizon's rows that have it, so its n is printed, and `shadow_ai_score` can cover fewer rows than the other two; (4) the quintile ends are cut by score value, so ties are never split.
+- **Multiple testing:** no correction is computed in code. The report counts `results.length`; the only hard-coded count was 94 in PHASE3-PREREG and its test, now 97.
+- **Health report:** `harvest-health.ts` is unchanged, so `session_ai` has no coverage line there. The import script already prints its counts.
+- **NAS:** no `run-after.sh` step. The comparison needs imported answers and 7-day returns. Rebuild the harvester image before the next `validate-features` run.

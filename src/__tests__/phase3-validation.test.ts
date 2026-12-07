@@ -313,9 +313,9 @@ describe("pre-registration document", () => {
   const rows = [...md.matchAll(/^\| ([a-z_]+) \([^)]*\) \| (\d+) \| ([^|]+) \|$/gm)];
   const keys = rows.flatMap((m) => m[3].split(",").map((k) => k.trim()));
 
-  it("states 94 comparisons and its family counts add up", () => {
-    expect(md).toContain("**94 comparisons**");
-    expect(rows.reduce((s, m) => s + Number(m[2]), 0)).toBe(94);
+  it("states 97 comparisons and its family counts add up", () => {
+    expect(md).toContain("**97 comparisons**");
+    expect(rows.reduce((s, m) => s + Number(m[2]), 0)).toBe(97);
     for (const m of rows) expect(m[3].split(",").length).toBe(Number(m[2]));
   });
 

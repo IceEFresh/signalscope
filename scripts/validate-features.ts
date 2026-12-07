@@ -24,6 +24,7 @@ import { BENCHMARK_SYMBOL } from "@/lib/harvester/universe/snapshot";
 import { BACKFILL_SCAN_PREFIX } from "@/lib/harvester/universe/backfill";
 import { BTC_SYMBOL } from "@/lib/harvester/crypto/universe";
 import type { EvalRow } from "@/lib/eval/rules";
+import { sessionStep } from "@/lib/eval/session-compare";
 
 const LOG_PATH = "scripts/backtesting-experiments.md";
 
@@ -114,6 +115,9 @@ async function main() {
       benchmark: dataset === "crypto" ? BTC_SYMBOL : BENCHMARK_SYMBOL,
     });
   }
+  // 23u: remove session answers dated before their scan before any test reads them.
+  const session = sessionStep(rows, dataset);
+  rows = session.rows;
   const scans = new Set(rows.map((r) => r.scanId)).size;
   const results = candidateKeys(rows).map((k) => evaluateFeature(rows, k));
   const date = new Date().toISOString().slice(0, 10);
@@ -121,10 +125,11 @@ async function main() {
   const count = (v: string) => results.filter((r) => r.verdict === v).length;
   console.log(`Phase 3 (${dataset} dataset): ${rows.length} rows, ${scans} scans, ${results.length} features: ${count("KEEP")} KEEP, ${count("DROP")} DROP, ${count("INSUFFICIENT")} INSUFFICIENT`);
   for (const r of results.filter((x) => x.verdict === "KEEP")) console.log(`  KEEP ${r.key}: ${r.reason}`);
+  if (session.summary) console.log(session.summary);
   if (!dryRun) {
     const reportPath = `scripts/output/phase3-validation-${dataset}-${date}.md`;
     mkdirSync("scripts/output", { recursive: true });
-    writeFileSync(reportPath, markdownReport(results, { date, commit, rows: rows.length, scans, dataset }));
+    writeFileSync(reportPath, [markdownReport(results, { date, commit, rows: rows.length, scans, dataset }), ...session.section].join("\n"));
     const md = readFileSync(LOG_PATH, "utf8");
     const row = experimentSummaryRow(results, { number: lastExperimentNumber(md) + 1, date, commit, rows: rows.length, scans, reportPath, dataset });
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + row + "\n");

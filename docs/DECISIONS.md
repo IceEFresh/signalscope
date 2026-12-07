@@ -26,6 +26,9 @@ Chris's decisions, newest first: the date, his words where given, and what chang
   - **Unchanged:** no out-of-hours half size (#154; E10's (a) didn't include it), the earnings rule, F1 / F2 (still pinned to `v1`).
   - It's a scope decision based on an exploration, not a vault result: experiment-log row 31.
 
+### Session score comparison (23u)
+- **23u approved** by Chris (reviewer run message, 2026-12-07; no quote available). The Phase 3 harness gets a `session_ai` family and a descriptive paired comparison of the session score with `aiScore` and `shadow_ai_score`. Spec: WORKFLOW 23u. Experiment-log row 32.
+
 ## 2026-12-06
 
 ### Models and the graph
@@ -99,3 +102,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-07 | 23t E13 inside-day stop placement (plan/23t-explore-e13), new exploration | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration). Adds an optional `stopRule` to `funnel-sim.ts` (initial stop, and so risk and shares, for the trade and its controls); `stp-sim.ts` exit logic unchanged, so no escalation. Default inside-day path checked byte for byte against a fixture recorded on main @ 1aa171a. The "stopped within a day" and "post-stop ≥ 3R" definitions are my readings (see PHASE3-PREP 23t), so the reviewer should confirm them. |
 | 2026-12-07 | chore/security-lockfile, Dependabot lockfile fixes (Chris, 09:13, "Proceed"): cross-spawn, ws, viem (in range), effect via an `overrides` pin, lockfile only; Haiku tier | haiku (claude-haiku-5-5) | New. Five checks and npm audit (0 vulnerabilities) pass. No major bump needed, so nothing left out. Prisma stays at 7.10.1 (the audit-suggested fix was a major downgrade to 6.12.0, not taken). |
 | 2026-12-07 | #177 23t, merge main and E13 report intro line (manual fire, plan/23t-explore-e13) | haiku (claude-haiku-5-5) | Approved at 201ad90 (comment 7496412109). Merged main (d453b69, #176) with no force-push; the one conflict was DECISIONS.md, kept both rows; package files matched main. Added the post-stop ≥ 3R sentence to `e13Lines`. Ready for review. |
+| 2026-12-07 | 23u session AI score in the Phase 3 harness (plan/23u-session-shadow-compare), new item: data-source and report work | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet. The run message arrived after the first push (built from the reviewer handoff), so a second commit aligned it to the full spec. Log only: no score, stage, label, migration or live-harvest change. |

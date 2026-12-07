@@ -315,6 +315,13 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests:** both stop rules on fixtures (long and short), the risk and share recalculation, and that the default inside-day path is unchanged when E13 is unset.
    - **NAS:** one step in `run-after.sh` after E12.
 
+23u. **Session AI score in the Phase 3 harness and a paired comparison** (Chris approved 2026-12-07; reviewer spec; log only: no score, stage or label change, no migration, no new dependency; needs 23s; as built in PHASE3-PREP "23u"). Branch `plan/23u-session-shadow-compare`.
+   - **Register the family in PHASE3-PREREG:** a `session_ai (23s)` row with 3 features (`session_ai_score`, `session_ai_raw_score`, `session_ai_sentiment`), marked "added 2026-12-07, before any session score existed". Add `session_ai_model` and `session_ai_answered_at` to `EXCLUDED_KEYS` and to the PREREG excluded list (dates and names). Check how the family count feeds the multiple-testing correction, and update it if it is hard-coded.
+   - **Paired comparison:** a pure function in `src/lib/eval/` plus a section in `validate-features` output (or a `--compare-ai` flag, whichever is the smaller change). On eligible rows (`isEligible`, `buildEvalRows`) that have `session_ai_score` and at least one of `aiScore` / `shadow_ai_score`, per horizon in `HORIZONS`: n, the Spearman rank correlation of each score with excess return vs SPY, the mean excess return of the top quintile minus the bottom quintile per score, and the pairwise Spearman correlation between the scores. Report n and the scan-date range. With n < 100 per horizon, label the section "interim, n < 100" and print no ranking of scores.
+   - **Look-ahead:** the session score is filed later, but it uses only the scan-time request. Rows where `session_ai_answered_at` is earlier than the scan start are a data error: count them and drop them.
+   - **Tests (fixtures, no network):** the excluded keys are not tested as features; the Spearman and quintile maths on a small hand-checked fixture; rows without a session score are skipped; the n < 100 label appears; the answered-before-scan rows are dropped and counted; `aiScore` is untouched.
+   - **Not in this item:** answering the queue, the import, or any rule change based on the result.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:
