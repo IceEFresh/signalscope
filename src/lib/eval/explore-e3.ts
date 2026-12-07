@@ -120,6 +120,8 @@ export function e3Lines(all: readonly T[], meta: { date: string; commit: string;
     ...(meta.universe ? [meta.universe, ""] : []),
     `Exploration on the 5-year backfill (docs/WORKFLOW.md 23k). Triggers ${meta.from} to ${meta.to}, ${meta.symbols} symbols. Base: every BUTN long passing the 23e base screen with earnings ≤ 5 excluded (the F1 rule), size 1.0, stop entry, exit B; headline ATR14 at D ≥ $1.50. Each test is the base plus one condition, logged before this run. Count of tries: ${E3_TRIES}. Halves split at ${meta.cuts.mid}; the newest 30% starts ${meta.cuts.heldFrom ?? "–"}.`,
     "",
+    "Note on E3-7 (leader first): it looks only inside the 20-session window ending at D. A stock whose price set its 52-week high 25 sessions ago and whose RS line follows 10 sessions ago counts as leader first, because the earlier price high is outside the window.",
+    "",
     `**Bare base:** ${b.n} trades, net exp ${f(b.exp)}R, control ${f(b.control)}R (n ${b.nControl}).`,
     "",
     "| test | condition | trades | share of base | net exp R | control exp R | vs bare base R | vs control R | promotion bar |",
