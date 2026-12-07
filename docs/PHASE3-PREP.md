@@ -1868,3 +1868,13 @@ Spec: docs/WORKFLOW.md 23l (Chris, 2026-12-01).
 - **Report:** whole, by half, the newest 30% (`heldOutFrom` of the formation trades), long and short, and the promotion bar (1 try).
 - **Retest (descriptive, `retestOf`):** for each E7 gap, the first BUTN long (BRUTN short) trigger within 60 bars whose low (high) entered the still-active gap in the last 3 bars, as E3-11. It's reported for every retested gap, plus formation vs retest on the gaps that have both.
 
+
+## 23m: exploration E8, short-squeeze longs (as built)
+
+Code: `src/lib/eval/squeeze.ts`, `explore-e8.ts`, `src/lib/harvester/shares-outstanding.ts`, `splits.ts`, `sec-throttle.ts`; scripts `backfill-shares.ts`, `backfill-splits.ts`. Log only (no score, stage or label changes).
+
+- **Shares timing (reviewer answer on #165):** a share count is used from the session after its filing date. EDGAR company facts give the filing date, not the acceptance time, and the acceptance-time lookup would cost one request per filing for a lag of at most a day, so the conservative rule stays.
+- **FINRA timing (reviewer answer on #165):** short interest is usable from the close of its publication session (the 7th session after settlement). Entries are next-session stops and FINRA publishes after the close, so that cannot look ahead. The E8 report intro says so.
+- **One split basis:** FINRA short interest and the share count are raw shares at their own date; our bars are Yahoo split-adjusted. `backfill-splits.ts` caches the split events per symbol (Yahoo chart `events=split`) in `backfill-splits/`; a failed fetch leaves no file. In `squeezeSeries`, `si_pct_out` converts both counts to D's basis with the splits dated after their own date up to D (short interest after its settlement date, shares after the count's as-of `end`). `days_to_cover` uses short interest at D's basis over the bars' 20-session average with the splits after D divided out (a unit conversion only). No split list for a symbol: every squeeze column is null for it, counted in the report's coverage line. `si_change` is null when a split fell in the ~20 days before the settlement (FINRA's `previous` has no date).
+- **Null volume:** `days_to_cover` is null when any of the 20 volumes in the window is missing.
+- **SEC fair access:** `backfill-shares.ts` goes through `SecThrottle`: at most 5 requests per second; a 429 / 403 / 5xx waits (10 s, doubling) and retries up to 3 times, then that CIK is skipped (not cached, so a rerun retries it) and the skipped count is printed. Ten skips in a row stop the run.
