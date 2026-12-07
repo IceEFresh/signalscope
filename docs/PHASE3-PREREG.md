@@ -50,7 +50,7 @@ Every logged key below is tested once, on its own. That is **97 comparisons** (9
 | politician (2b) | 7 | politician_count, politician_members, politician_offices, politician_value_total, politician_min_reporting_gap_days, politician_max_reporting_gap_days, politician_only_catalyst |
 | reddit (2c) | 6 | reddit_comment_count, reddit_dd_count, reddit_dd_max_upvotes, reddit_dd_max_words, reddit_hype_count, reddit_other_count |
 | shadow_ai (1d) | 3 | shadow_ai_score, shadow_ai_raw_score, shadow_ai_sentiment |
-| session_ai (23u) | 3 | session_ai_score, session_ai_raw_score, session_ai_sentiment |
+| session_ai (23s) | 3 | session_ai_score, session_ai_raw_score, session_ai_sentiment |
 
 **Excluded, never tested** (`EXCLUDED_KEYS` in `src/lib/eval/features.ts`):
 - **Version stamps and bases:** `features_version`, `opt_features_version`, `alp_version`, `regime.regime_version`, `insider_class_basis`, `reddit_post_type_basis`.
@@ -67,14 +67,15 @@ Every logged key below is tested once, on its own. That is **97 comparisons** (9
 
 ### `session_ai` family and score comparison (23u, added 2026-12-07, before any session score existed)
 - **Source:** the 23s offline session answers, imported into `ValidatedTicker.features`. Signals dataset only. The 3 keys are tested by the rules above.
-- **Dropped answers:** a session answer dated at or before its scan's start, or with no readable date, is removed from the row before any test, and counted in the report. The row stays.
+- **Dropped answers:** a session answer dated before its scan's start is a data error. It, and one with no readable date, is removed from the row before any test, and counted in the report. The row stays.
 - **Expect INSUFFICIENT at first:** the scores start with scans after 2026-12-07, so they sit in the newest scans until enough time has passed for them to reach the training split.
-- **Comparison, descriptive, no verdict and no added comparisons:** per horizon (1, 3, 7 days), `session_ai_score`, `aiScore` and `shadow_ai_score`, one pair at a time on the rows that have both:
+- **Comparison, descriptive, no verdict and no added comparisons:** on eligible rows with a `session_ai_score` and at least one of `aiScore` / `shadow_ai_score`, per horizon (1, 3, 7 days):
+  - n and the scan-date range;
   - the Spearman correlation of each score with excess vs SPY;
-  - the top-fifth minus bottom-fifth mean excess for each score, with tied scores kept together;
-  - the Spearman correlation between the two scores.
-- A result on fewer than 100 rows is labelled **interim**.
-- **Limit:** `SHADOW_SCORING=queue` replaces the API shadow call, so scans scored that way have no `shadow_ai_score`. The two pairs with it only cover scans where the API shadow ran.
+  - each score's top-quintile minus bottom-quintile mean excess, with tied scores kept together;
+  - the Spearman correlation between each pair of scores.
+- A horizon with fewer than 100 rows is labelled **interim, n < 100**. Scores are never ranked.
+- **Limit:** `SHADOW_SCORING=queue` replaces the API shadow call, so scans scored that way have no `shadow_ai_score`.
 
 ## Universe dataset (P3-0c, P3-0d): 43 comparisons, reported separately
 `scripts/validate-features.ts --dataset universe` runs the same rules on `UniverseSnapshot`: one row per universe member per session, about 1,485 a day. The two datasets are never pooled. Each gets its own report and its own experiment-log row.

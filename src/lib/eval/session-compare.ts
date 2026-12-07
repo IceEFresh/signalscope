@@ -1,12 +1,13 @@
 /**
  * 23u (docs/WORKFLOW.md): the offline session score (23s) in the Phase 3 harness. Pure, log only.
  *
- * - An answer dated at or before its scan's start (or with no readable date) can't be that scan's answer:
- *   its `session_ai_*` keys are removed before anything reads them, and counted. The ticker row stays, so
- *   the other pre-registered comparisons are unchanged.
- * - A descriptive comparison per horizon of `session_ai_score`, `aiScore` and `shadow_ai_score`, one pair
- *   at a time on the rows that have both scores and an excess return. No verdict.
+ * - An answer dated before its scan's start is a data error (and one with no readable date can't be
+ *   checked): its `session_ai_*` keys are removed before anything reads them, and counted. The ticker row
+ *   stays, so the other pre-registered comparisons are unchanged.
+ * - A descriptive paired comparison per horizon of `session_ai_score`, `aiScore` and `shadow_ai_score`, on
+ *   rows with a session score and at least one of the other two. No verdict and no ranking of the scores.
  */
+import { etParts } from "@/lib/harvester/universe/bar-metrics";
 import { spearman } from "./explore-e4";
 import type { DatasetName } from "./report";
 import { HORIZONS, type EvalRow, type Horizon } from "./rules";
@@ -14,15 +15,11 @@ import { HORIZONS, type EvalRow, type Horizon } from "./rules";
 /** Below this many paired rows a result is labelled interim. */
 export const SESSION_MIN_ROWS = 100;
 
-export type ScoreKey = "session_ai_score" | "aiScore" | "shadow_ai_score";
-export const SCORE_PAIRS: ReadonlyArray<readonly [ScoreKey, ScoreKey]> = [
-  ["session_ai_score", "aiScore"],
-  ["session_ai_score", "shadow_ai_score"],
-  ["shadow_ai_score", "aiScore"],
-];
+export const SCORE_KEYS = ["session_ai_score", "aiScore", "shadow_ai_score"] as const;
+export type ScoreKey = (typeof SCORE_KEYS)[number];
 
 export interface DroppedAnswers {
-  /** Answered at or before the scan started. */
+  /** Answered before the scan started. */
   early: number;
   /** No readable `session_ai_answered_at`. */
   undated: number;
@@ -34,7 +31,7 @@ export function dropEarlyAnswers(rows: readonly EvalRow[]): { rows: EvalRow[]; d
     if (r.attrs.session_ai_score === undefined) return r;
     const at = r.attrs.session_ai_answered_at;
     const t = typeof at === "string" ? Date.parse(at) : NaN;
-    if (t > r.scanStart.getTime()) return r;
+    if (t >= r.scanStart.getTime()) return r;
     if (Number.isNaN(t)) dropped.undated++;
     else dropped.early++;
     return { ...r, attrs: Object.fromEntries(Object.entries(r.attrs).filter(([k]) => !k.startsWith("session_ai_"))) };
@@ -66,64 +63,89 @@ export function quintileSpread(pairs: ReadonlyArray<readonly [score: number, exc
 }
 
 export interface ScoreStats extends Spread {
+  key: ScoreKey;
+  /** The horizon's rows that have this score. */
+  n: number;
   /** Spearman of the score with excess vs SPY. */
   rho: number | null;
 }
 
-export interface PairResult {
-  horizon: Horizon;
+export interface Correlation {
   a: ScoreKey;
   b: ScoreKey;
   n: number;
+  rho: number | null;
+}
+
+export interface HorizonResult {
+  horizon: Horizon;
+  /** Rows with a session score, at least one other score and an excess return. */
+  n: number;
+  /** ET dates of the first and last scan among those rows. */
+  from: string | null;
+  to: string | null;
   interim: boolean;
-  statsA: ScoreStats;
-  statsB: ScoreStats;
-  /** Spearman between the two scores on the same rows. */
-  between: number | null;
+  scores: ScoreStats[];
+  between: Correlation[];
 }
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
-export function compareScores(rows: readonly EvalRow[]): PairResult[] {
-  return HORIZONS.flatMap((horizon) =>
-    SCORE_PAIRS.map(([a, b]): PairResult => {
-      const paired = rows.flatMap((r) => {
-        const x = r.attrs[a];
-        const y = r.attrs[b];
-        const e = r.excess[horizon];
-        return finite(x) && finite(y) && finite(e) ? [{ x, y, e }] : [];
+export function compareScores(rows: readonly EvalRow[]): HorizonResult[] {
+  return HORIZONS.map((horizon) => {
+    const paired = rows.filter(
+      (r) => finite(r.attrs.session_ai_score) && (finite(r.attrs.aiScore) || finite(r.attrs.shadow_ai_score)) && finite(r.excess[horizon]),
+    );
+    const dates = paired.map((r) => etParts(r.scanStart).date).sort();
+    const scores = SCORE_KEYS.map((key): ScoreStats => {
+      const pairs = paired.flatMap((r) => {
+        const v = r.attrs[key];
+        return finite(v) ? [[v, r.excess[horizon] as number] as const] : [];
       });
-      const excess = paired.map((p) => p.e);
-      const stats = (scores: number[]): ScoreStats => ({
-        rho: spearman(scores, excess),
-        ...quintileSpread(scores.map((s, i) => [s, excess[i]] as const)),
-      });
-      const xs = paired.map((p) => p.x);
-      const ys = paired.map((p) => p.y);
-      return { horizon, a, b, n: paired.length, interim: paired.length < SESSION_MIN_ROWS, statsA: stats(xs), statsB: stats(ys), between: spearman(xs, ys) };
-    }),
-  );
+      return { key, n: pairs.length, rho: spearman(pairs.map((p) => p[0]), pairs.map((p) => p[1])), ...quintileSpread(pairs) };
+    });
+    const between = SCORE_KEYS.flatMap((a, i) =>
+      SCORE_KEYS.slice(i + 1).map((b): Correlation => {
+        const both = paired.flatMap((r) => {
+          const x = r.attrs[a];
+          const y = r.attrs[b];
+          return finite(x) && finite(y) ? [[x, y] as const] : [];
+        });
+        return { a, b, n: both.length, rho: spearman(both.map((p) => p[0]), both.map((p) => p[1])) };
+      }),
+    );
+    return { horizon, n: paired.length, from: dates[0] ?? null, to: dates.at(-1) ?? null, interim: paired.length < SESSION_MIN_ROWS, scores, between };
+  });
 }
 
+const INTERIM = `interim, n < ${SESSION_MIN_ROWS}`;
 const num = (v: number | null) => (v == null ? "n/a" : v.toFixed(3));
 const pct = (v: number | null) => (v == null ? "n/a" : `${(v * 100).toFixed(2)}%`);
 const spreadCell = (s: Spread) => (s.spread == null ? "n/a" : `${pct(s.spread)} (${s.topN}/${s.bottomN})`);
+const nCell = (n: number) => (n < SESSION_MIN_ROWS ? `${n} (${INTERIM})` : `${n}`);
 
-export function sessionCompareLines(results: readonly PairResult[], dropped: DroppedAnswers): string[] {
+export function sessionCompareLines(results: readonly HorizonResult[], dropped: DroppedAnswers): string[] {
   return [
-    "## Session AI score vs aiScore vs shadow_ai_score (23u, descriptive)",
+    "## Session AI score comparison (23u, descriptive)",
     "",
-    `Dropped session answers: ${dropped.early} answered at or before the scan, ${dropped.undated} with no readable answer date.`,
-    `Each line is one pair (A, B) on the rows that have both scores and an excess return. "interim" means n < ${SESSION_MIN_ROWS}. No verdict.`,
-    "Rank columns are Spearman. Top − bottom is mean excess of the top fifth by score minus the bottom fifth (rows in each; tied scores stay together).",
+    `Dropped session answers: ${dropped.early} answered before the scan (data error), ${dropped.undated} with no readable answer date.`,
+    "Rows: a session score, at least one of aiScore / shadow_ai_score, and an excess return vs SPY. No verdict; scores are listed in a fixed order, not ranked.",
+    "Top − bottom is the mean excess of the top quintile by score minus the bottom quintile (rows in each; tied scores stay together).",
     "",
-    "| horizon | A | B | n | A vs excess | B vs excess | A top − bottom | B top − bottom | A vs B | status |",
-    "|---|---|---|---|---|---|---|---|---|---|",
-    ...results.map(
-      (r) =>
-        `| ${r.horizon} | ${r.a} | ${r.b} | ${r.n} | ${num(r.statsA.rho)} | ${num(r.statsB.rho)} | ${spreadCell(r.statsA)} | ${spreadCell(r.statsB)} | ${num(r.between)} | ${r.interim ? "interim" : ""} |`,
-    ),
-    "",
+    ...results.flatMap((h) => [
+      `### ${h.horizon}${h.interim ? ` (${INTERIM})` : ""}`,
+      "",
+      `n = ${h.n}${h.from ? `, scans ${h.from} to ${h.to}` : ""}.`,
+      "",
+      "| score | n | Spearman vs excess | top − bottom |",
+      "|---|---|---|---|",
+      ...h.scores.map((s) => `| ${s.key} | ${nCell(s.n)} | ${num(s.rho)} | ${spreadCell(s)} |`),
+      "",
+      "| pair | n | Spearman between scores |",
+      "|---|---|---|",
+      ...h.between.map((c) => `| ${c.a} / ${c.b} | ${nCell(c.n)} | ${num(c.rho)} |`),
+      "",
+    ]),
   ];
 }
 
@@ -138,6 +160,6 @@ export function sessionStep(rows: EvalRow[], dataset: DatasetName): { rows: Eval
   return {
     rows: kept,
     section: sessionCompareLines(compareScores(kept), dropped),
-    summary: `Session AI: ${scored} rows with a score; dropped ${dropped.early} answered at or before the scan, ${dropped.undated} undated`,
+    summary: `Session AI: ${scored} rows with a score; dropped ${dropped.early} answered before the scan, ${dropped.undated} undated`,
   };
 }

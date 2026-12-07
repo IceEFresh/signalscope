@@ -2011,6 +2011,7 @@ Spec: docs/WORKFLOW.md 23t (Chris, 2026-12-07 09:06, "Proceed"). Code: `src/lib/
 Spec: docs/WORKFLOW.md 23u. Code: `src/lib/eval/session-compare.ts`; `candidateKeys` and `EXCLUDED_KEYS` in `features.ts`; `scripts/validate-features.ts`. The rules are in PHASE3-PREREG "`session_ai` family and score comparison".
 
 - **Run:** the signals run of `validate-features` appends the comparison to its report. Other datasets are unchanged.
-- **Readings:** (1) "answered before scan" includes an answer dated exactly at the scan start, and an unreadable date, counted separately; (2) only the `session_ai_*` keys are removed, not the ticker row; (3) "paired" is pair by pair, each on its own common rows, because queue mode leaves `shadow_ai_score` empty; (4) the quintile ends are cut by score value, so ties are never split; (5) the pairwise correlation is Spearman.
+- **Readings:** (1) an unreadable answer date is dropped too, counted separately; (2) "drop" removes the `session_ai_*` keys, not the ticker row; (3) each score is measured on the horizon's rows that have it, so its n is printed, and `shadow_ai_score` can cover fewer rows than the other two; (4) the quintile ends are cut by score value, so ties are never split.
+- **Multiple testing:** no correction is computed in code. The report counts `results.length`; the only hard-coded count was 94 in PHASE3-PREREG and its test, now 97.
 - **Health report:** `harvest-health.ts` is unchanged, so `session_ai` has no coverage line there. The import script already prints its counts.
 - **NAS:** no `run-after.sh` step. The comparison needs imported answers and 7-day returns. Rebuild the harvester image before the next `validate-features` run.

@@ -115,7 +115,7 @@ async function main() {
       benchmark: dataset === "crypto" ? BTC_SYMBOL : BENCHMARK_SYMBOL,
     });
   }
-  // 23u: remove session answers that predate their scan before any test reads them.
+  // 23u: remove session answers dated before their scan before any test reads them.
   const session = sessionStep(rows, dataset);
   rows = session.rows;
   const scans = new Set(rows.map((r) => r.scanId)).size;
