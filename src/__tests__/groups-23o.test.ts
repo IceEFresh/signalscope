@@ -10,6 +10,10 @@ import { ratioStateSeries } from "@/lib/eval/breadth";
 import { funnelTradesCsv } from "@/lib/eval/funnel-report";
 import { groupProfiles, mergeProfileCache, missingProfiles } from "@/lib/harvester/universe/profile-cache";
 import type { FunnelTrade } from "@/lib/eval/funnel-sim";
+import { LAYER_ETFS } from "@/lib/harvester/universe/harvest-prep";
+import { MARKET_ETFS } from "@/lib/harvester/universe/pyramid";
+import { ROTATION_ETFS } from "@/lib/harvester/universe/sector-rotation";
+import pre23o from "./fixtures/universe/sector-industry-etfs-pre-23o.json";
 
 /** Weekday bars from Mon 2026-01-05 with the given closes (open = previous close). */
 function bars(closes: number[], start = 0): DailyBar[] {
@@ -70,6 +74,37 @@ describe("23o groups.json is the only sector / industry map", () => {
     const offenders = files.filter((f) => pats.some((re) => re.test(readFileSync(f, "utf8"))));
     expect(offenders).toEqual([]);
     expect(files.some((f) => f.endsWith("sector-rotation.ts"))).toBe(true);
+  });
+});
+
+describe("23o phase rule: the live sector / industry mapping is unchanged (fixture = main's hand-built maps at 2bce958)", () => {
+  const old = pre23o as { SECTOR_ETFS: Record<string, string>; INDUSTRY_ETFS: Record<string, string>; ROTATION_ETFS: string[] };
+
+  it("gives the same sector ETF for every old sector, and no new sector", () => {
+    for (const [sector, etf] of Object.entries(old.SECTOR_ETFS)) expect(SECTOR_ETFS[sector]).toBe(etf);
+    expect(Object.keys(SECTOR_ETFS).sort()).toEqual(Object.keys(old.SECTOR_ETFS).sort());
+  });
+
+  it("gives the same industry ETF for every old industry key, in every dash form, and adds no primary mapping", () => {
+    for (const [industry, etf] of Object.entries(old.INDUSTRY_ETFS)) {
+      expect(INDUSTRY_ETFS[industry]).toBe(etf);
+      expect(industryEtfFor(industry)).toBe(etf);
+      expect(industryEtfFor(industry.replace(/—/g, " - "))).toBe(etf);
+      expect(industryEtfFor(industry.replace(/—/g, "–"))).toBe(etf);
+    }
+    expect(Object.keys(INDUSTRY_ETFS).sort()).toEqual(Object.keys(old.INDUSTRY_ETFS).sort());
+  });
+
+  it("keeps the live layer ETFs (alignLayersFor, liveContextFor) exactly as before", () => {
+    const oldLayers = [...new Set([...MARKET_ETFS, ...Object.values(old.SECTOR_ETFS), ...Object.values(old.INDUSTRY_ETFS)])];
+    expect([...LAYER_ETFS].sort()).toEqual(oldLayers.sort());
+  });
+
+  it("the only intentional additions: five live rotation charts (stats only) and the research-only twins", () => {
+    expect(ROTATION_ETFS.filter((e) => !old.ROTATION_ETFS.includes(e)).sort()).toEqual(["IBIT", "SOXX", "VXX", "WGMI", "XBI"]);
+    expect(old.ROTATION_ETFS.filter((e) => !ROTATION_ETFS.includes(e))).toEqual([]);
+    // The twins are fetched for research (simulate-stp --etfs-only), never by the live harvest
+    for (const t of twinEtfs()) if (t !== "RSP") expect(ROTATION_ETFS).not.toContain(t);
   });
 });
 
