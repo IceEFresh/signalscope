@@ -75,3 +75,28 @@ export function layerLine(basis: LayerBasis, cov: { live: number; cache: number;
   const src = basis === "live" ? "live universe only (--live-layers)" : cachePresent ? "live universe, then the research profile cache (23o2)" : `live universe only: no ${PROFILE_CACHE_FILE} (run backfill-research-profiles)`;
   return `Sector / industry layers: ${src}; ${cov.live} symbols from the live universe, ${cov.cache} from the cache, ${cov.none} with neither (those layers count as not aligned).`;
 }
+
+/** Where backfill-research-profiles.ts writes the cache (the 5-year output root). */
+export const PROFILE_CACHE_ROOT = "scripts/output";
+
+export interface ResearchLayers {
+  basis: LayerBasis;
+  cachePresent: boolean;
+  /** The profiles the P3-0k layers read (sector / industry → ETF). */
+  profiles: UniverseProfiles;
+  /** The coverage line for this run's symbols. */
+  line(symbols: readonly string[]): string;
+}
+
+/**
+ * 23o2: the research-run layer profiles. Every research simulator (simulate-aligned and its explorations,
+ * simulate-funnel, simulate-stp) calls this with the live universe's profiles; `liveOnly` (--live-layers)
+ * keeps the pre-23o2 lookup. Never used by the live harvest (alignLayersFor / liveContextFor /
+ * tickerSectorFeatures take the live profiles only) or by forward tests F1 / F2.
+ */
+export function researchLayers(live: UniverseProfiles, liveOnly: boolean, root: string = PROFILE_CACHE_ROOT, cache: ProfileCacheFile | null | undefined = undefined): ResearchLayers {
+  const basis: LayerBasis = liveOnly ? "live" : "live+cache";
+  const c = basis === "live" ? null : cache !== undefined ? cache : loadProfileCache(root);
+  const profiles = layerProfiles(live, c, basis);
+  return { basis, cachePresent: c != null, profiles, line: (symbols) => layerLine(basis, layerCoverage(symbols, live, profiles), c != null) };
+}

@@ -12,12 +12,13 @@
 //     -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
 //     -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT=$(git rev-parse --short HEAD) \
 //     harvester npx tsx scripts/simulate-funnel.ts
-// Options: --years 2, --dry-run (summary only).
+// Options: --years 2, --dry-run (summary only), --live-layers (23o2: the layers use the live universe's profiles only; by default they fall back to the 23o research profile cache).
 
 import { RESEARCH_SCREEN_BASE } from "@/lib/harvester/universe/finviz-screens";
 import "dotenv/config";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { researchLayers } from "@/lib/harvester/universe/profile-cache";
 import { prisma } from "@/lib/prisma";
 import { parseChartBars, etParts, type DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { BENCHMARK_SYMBOL } from "@/lib/harvester/universe/snapshot";
@@ -89,10 +90,13 @@ async function main() {
   } catch (err) {
     console.warn(`[funnel] no sector/industry profiles (${err instanceof Error ? err.message : err}); sector layers count as mixed`);
   }
+  // 23o2 (Chris, 2026-12-07): the layers fall back to the 23o research profile cache; --live-layers keeps the old lookup
+  const layers23o2 = researchLayers(profiles, process.argv.includes("--live-layers"));
 
   // 23e: research datasets gate every trade and matched control on the research base screen at D
   const ctx: FunnelContext = { sessions: allSessions, events, regime: spyRegimeByDate(spy), researchBase: RESEARCH_SCREEN_BASE };
   const symbols = readdirSync(BARS_DIR).filter((f) => f.endsWith(".json") && f !== `${BENCHMARK_SYMBOL}.json`).map((f) => f.replace(/\.json$/, "")).sort();
+  console.log(`[funnel] ${layers23o2.line(symbols)}`);
   const inputs: SymbolInput[] = [];
   const cands: Candidate[] = [];
   let earningsSymbols = 0;
@@ -111,7 +115,7 @@ async function main() {
     const earnings = efJson ? earningsSessionsFromFile(efJson) : undefined;
     const egop = efJson ? egopSessionsFromFile(efJson) : undefined;
     if (earnings) earningsSymbols++;
-    const prof = profiles[symbol];
+    const prof = layers23o2.profiles[symbol];
     const sectorEtf = prof?.sector ? SECTOR_ETFS[prof.sector] ?? null : null;
     const industryEtf = industryEtfFor(prof?.industry);
     const input: SymbolInput = {

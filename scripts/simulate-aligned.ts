@@ -37,7 +37,7 @@ import { E2_BASES, E2_DETECTOR_NAMES, E2_DETECTORS, E2_MOVE_GATE_STEPS, E2_VARIA
 import { newHtfTagger } from "@/lib/eval/htf-tagger";
 import { CoverageCounter, EwIndexBuilder, groupCoverageLines, groupSplitLines, newGroupTagger, sectorKey } from "@/lib/eval/group-context";
 import { normalizeIndustry } from "@/lib/harvester/universe/groups";
-import { groupProfiles, layerCoverage, layerLine, layerProfiles, loadProfileCache, PROFILE_CACHE_FILE, type LayerBasis } from "@/lib/harvester/universe/profile-cache";
+import { groupProfiles, loadProfileCache, PROFILE_CACHE_FILE, researchLayers } from "@/lib/harvester/universe/profile-cache";
 import { buildTf, fvgNearSides, HTF_COLS } from "@/lib/eval/htf-features";
 import { E7_TYPE, e7ExperimentRow, e7Lines, retestOf, wellBidFvgSetups } from "@/lib/eval/explore-e7";
 import { E8_F19, E8_SIZE, e8ExperimentRow, e8Lines, f19Setups } from "@/lib/eval/explore-e8";
@@ -323,10 +323,9 @@ async function main() {
   // 23o2 (Chris, 2026-12-07): the P3-0k sector / industry layers (and the sector RS / Livermore reads) take
   // the live universe's profile, then the 23o research profile cache, so the 23e directory symbols get
   // layers too. --live-layers keeps the pre-23o2 basis. Research runs only: --forward returned above.
-  const layerBasis: LayerBasis = process.argv.includes("--live-layers") ? "live" : "live+cache";
-  const layerCache = layerBasis === "live" ? null : loadProfileCache(dirname(BARS_DIR));
-  if (layerBasis !== "live" && !layerCache) console.warn(`[aligned] no ${PROFILE_CACHE_FILE}: run scripts/backfill-research-profiles.ts; the layers use the live universe's profiles only`);
-  const lProfiles = layerProfiles(profiles, layerCache, layerBasis);
+  const layers23o2 = researchLayers(profiles, process.argv.includes("--live-layers"), dirname(BARS_DIR));
+  if (layers23o2.basis !== "live" && !layers23o2.cachePresent) console.warn(`[aligned] no ${PROFILE_CACHE_FILE}: run scripts/backfill-research-profiles.ts; the layers use the live universe's profiles only`);
+  const lProfiles = layers23o2.profiles;
 
   // HTF amendment: SPY's moves for Chris's visual check (the April 2026 move)
   const spyMoves = spy.length ? spyMoveRows(spy, symbolMoves(moveInputs(spy, zigzag(spy, LEVEL_SWING_K), atrSeries(spy), undefined, RESEARCH_SCREEN_BASE))) : undefined;
@@ -879,7 +878,7 @@ async function main() {
   const old = research?.oldUniverse ?? null;
   for (const t of [...trades, ...(e1?.trades ?? []), ...(e2?.trades ?? []), ...(e4?.trades ?? []), ...(e5?.trades ?? []), ...(e6?.trades ?? []), ...(e11?.trades ?? []), ...(e12?.trades ?? []), ...(e10?.trades ?? []), ...(e3?.trades ?? []), ...(e9?.trades ?? []), ...(e7?.trades ?? []), ...(e8?.trades ?? [])]) t.inOldUniverse = research ? (old ? old.has(t.symbol) : null) : true;
   sample();
-  const uLine = `${universeLine(research, used)} ${layerLine(layerBasis, layerCoverage(symbols, profiles, lProfiles), layerCache != null)}`;
+  const uLine = `${universeLine(research, used)} ${layers23o2.line(symbols)}`;
   console.log(`[aligned] ${uLine}`);
   console.log(`[aligned] runtime ${((Date.now() - t0) / 60000).toFixed(1)} min, peak RSS ${(peak.rss / 2 ** 30).toFixed(2)} GB, peak heap ${(peak.heap / 2 ** 30).toFixed(2)} GB`);
   if (e1) {

@@ -1918,13 +1918,29 @@ Code: `src/lib/harvester/universe/groups.json` (the map), `groups.ts` (typed loa
 
 Chris, 2026-12-07, answering the 23o PR's questions: Q3 = B, Q2 = WGMI tied to the bitcoin miners' industry.
 
-- **Layers (Q3 = B).** In every `simulate-aligned` research run (the plain run, `--explore`, `--htf-csv`, `--groups`) the stock's sector and industry for the P3-0k layers come from the live universe's profile, then `backfill-profiles.json` (`layerProfiles` in `profile-cache.ts`, the same profiles 23o groups, E11 and E12 already read). This covers the sector and industry layers (size halves for each layer that isn't aligned), the sector ETF closes behind RS20 vs sector, the Livermore failing-leaders pass and Wyckoff's "sector starting to move".
+- **Layers (Q3 = B).** In every research run, the stock's sector and industry for the P3-0k layers come from the live universe's profile, then `backfill-profiles.json`. Research runs are `simulate-aligned` (the plain run, `--explore`, `--htf-csv`, `--groups`), `simulate-funnel` and `simulate-stp`.
+  - All three call `researchLayers` in `profile-cache.ts`, which gives the same profiles 23o groups, E11 and E12 already read.
+  - In `simulate-aligned` this covers:
+    - the sector and industry layers (the size halves for each layer that isn't aligned);
+    - the sector ETF closes behind RS20 vs sector;
+    - the Livermore failing-leaders pass;
+    - Wyckoff's "sector starting to move".
+  - In `simulate-funnel` and `simulate-stp` it covers the Power Pyramid sector and industry inputs (and `simulate-stp`'s §1g sector count).
   - It changes results for the 23e directory symbols that had no live profile: their sector and industry layers were "not aligned" (halving the size) and are now judged on their own ETFs. Symbols in the live universe are unchanged; a live profile always wins over the cache.
-  - Not changed: the live harvest (it never reads the cache), forward tests F1 / F2 (`--forward` returns before any profile is read, and F1 / F2 have no layers), and `simulate-stp`, `simulate-funnel` and `fudge-sweep`, which run on the old cached universe, all members of the live universe.
-  - `--live-layers` keeps the pre-23o2 basis, so an earlier result can be reproduced. Every report header states the basis and how many symbols took their layers from the live universe, from the cache, or from neither.
+  - **Not changed: the live harvest.** `alignLayersFor`, `liveContextFor` and `tickerSectorFeatures` take the live profiles only, and no live module imports the cache. A test pins `LAYER_ETFS` and the live layer output for a live symbol.
+  - **Not changed: forward tests F1 / F2.** `--forward` returns before any profile is read, and `forward-run.ts` passes no layers. A test pins this.
+  - **Not changed: `fudge-sweep`.** It wasn't named in the decision, and it runs on the old cached universe.
+  - `--live-layers` keeps the pre-23o2 basis, so an earlier result can be reproduced. Each research run prints the basis and how many symbols took their layers from the live universe, from the cache, or from neither. In `simulate-aligned` this line is in every report header.
   - Logged as a scope decision in `scripts/backtesting-experiments.md` (row 30), as PR 1-0 and 23p were.
 - **WGMI (Q2).** `groups.json` lists WGMI (a theme gauge) on Yahoo's "Capital Markets", where Yahoo puts most listed bitcoin miners, as CIBR is listed on "Software—Infrastructure". This feeds coverage counts and its synthetic twin only. IAI stays the primary ETF for Capital Markets, so no layer, RS or live feature changes. WGMI is no longer reported as an industry-less theme.
-- **NAS.** The 23o research profiles step moves to the top of `run-after.sh` (after the image check), because every simulation after it reads the layers. E4, E5, E6 and E10 already ran on 2026-12-06 (fcb0b95) on live-only layers; their steps are now the re-runs, `--tag layers`, which writes `explore-e4|e5|e6|e10-<date>-layers.md` and logs their rows again. 23f reads no profile, so its step is unchanged. `--tag <t>` adds `-<t>` to every exploration report and CSV name.
+- **NAS** (`run-after.sh`):
+  - The original 23f, E4, E5, E6 and E10 steps stay where they were. E4, E5, E6 and E10 now carry `--live-layers`, so they keep the 2026-12-06 basis even once a cache exists.
+  - The 23o research profiles backfill moves to after 23j and before E3.
+  - Right after the backfill come the re-runs on the new layers: 23f, E4, E5, E6 and E10 with `--tag layers`. They write `illiquid-vs-universe-<date>-layers.md` and `explore-e4|e5|e6|e10-<date>-layers.md`, so the 2026-12-06 files stay. The explorations log their rows again.
+  - 23f reads no profile, so its re-run differs only in its date range.
+  - E3 and everything after it run on the new layers.
+  - The 23j HTF CSV runs before the backfill. On the first batch it has no cache yet, so it stays on the old basis.
+  - `--tag <t>` (in `simulate-aligned` and `illiquid-report`) adds `-<t>` to the report and CSV names.
 
 ## 23q: exploration E11, market and sector reversal protection (as built)
 
