@@ -1991,3 +1991,22 @@ Spec: docs/WORKFLOW.md 23r (Chris, 2026-12-01: "we may also want to consider thi
 - **Rule, eligibility and report:** as E11 (`reversalEligible`, bar stop at low of j − fudge, never loosens). The stop's exit reason is `reversal_stop` and the trade's `e11` record holds the peers of the last move (`peer:<SYMBOL>`), so E11's pairing and stopped-trade summary are reused. The report has E11's tables without the signal-type split, plus a peer-coverage line.
 - **Tries:** 2, each judged against the promotion bar.
 - **NAS:** one step at the end of `run-after.sh`, after E11, `--years 5 --explore e12`. The first pass reads every symbol's bars a second time, so the run reads each file twice; it keeps one Float64Array of medians per symbol (about 10 KB per symbol), not the bars.
+
+## 23t: exploration E13, inside-day stop placement (as built)
+
+Spec: docs/WORKFLOW.md 23t (Chris, 2026-12-07 09:06). Code: `src/lib/eval/explore-e13.ts` (stop rules, options, report, log rows); `--explore e13` in `simulate-aligned.ts`; one optional hook in `funnel-sim.ts`. Exploration only: the inside-day stop, exit B, F1, F2 and Pine are unchanged until E13 passes the promotion bar.
+
+- **Hook:** `simulateFunnelSymbol` takes an optional `stopRule(c)`, which returns a `StopRule` (bars, ATR14, i, dir, entry, fudge → stop, or null to keep the setup's own). The trade's entry, risk, shares, exit B (adds, breakeven, trail), the re-entry record, the trade's `stop` and `stopAtr` all use the stop it returns. `funnelControl` takes the same rule as an optional last argument and applies it at the control's bar k. With the hook unset, every path is byte-identical (tested).
+- **Run:** `simulate-aligned --years 5 --explore e13`. It appends two `pending` rows (E13a, E13b), then runs `p3k3_all` three times (base, E13a, E13b) with matched controls on the same rule, and writes `scripts/output/explore-e13-<date>.md` and `-trades.csv`.
+- **Rules (inside setups only, long and short):**
+  - E13a: entry − 1.2 × ATR14(D) (shorts: entry + 1.2 × ATR14(D)). **Reading:** "entry" is the stop-entry level (inside high + fudge), which is also the fill on a stop entry.
+  - E13b: the mother bar's (D − 1) low − fudge (shorts: its high + fudge). **Reading:** the fudge is the inside bar's, as for the base stop. `insideAt` compares the inside bar with D − 1, so the mother bar is always D − 1.
+  - A control gets the same rule at its own bar: E13a with ATR14(k), E13b with bar k − 1.
+  - No ATR (E13a) or no prior bar (E13b): the default stop is kept.
+- **Readings on scope:**
+  1. All types still run in each population, so one position per ticker still applies: a longer inside trade can block a later setup of another type, and a wider stop can also fill a trade the base skipped as a gap through its stop. The tables read the inside trades, paired by trade, and a short "whole `p3k3_all`" table shows the knock-on effect on every type.
+  2. The candidates are unchanged: membership, the R/R ≥ 3 and room gates, and the v2 size are computed on the setup's own stop. Only the simulated stop moves.
+  3. The cuts (halves, newest 30%) come from the base's inside trades.
+- **Report:** three blocks: all inside setups, longs, shorts. Each has the E12 performance table (paired mean variant − base, halves, newest 30%, the promotion bar and its checks) and a stop table: the median stop in ATR14 at D, the share stopped at the initial stop (`stop`, `stop_gap`) on the fill day, within 1 day (fill day or the next session) and within 3 sessions (P3-0k2's `stoppedEarly`), and, of the trades stopped, the share whose best excursion from the fill over the next 10 sessions reached ≥ 3R. That last figure is in each trade's own R, so a wider stop needs a larger move.
+- **Tries:** 2, each judged against the promotion bar.
+- **NAS:** one step at the end of `run-after.sh`, after E12, `--years 5 --explore e13`.

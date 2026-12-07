@@ -8,7 +8,8 @@
 # exploration, the 23n E9, then 23o: the ETF cache with the equal-weight twins and the groups report (tradable-member
 # coverage, group columns; groups with no tradable members are dropped, 23o3; log only), then the 23q E11 market and
 # sector reversal protection exploration (after 23o's profiles and ETF cache), then the 23r E12 sympathetic earnings
-# protection exploration (after 23o's profiles, which give it the industry groups).
+# protection exploration (after 23o's profiles, which give it the industry groups), then the 23t E13 inside-day stop
+# placement exploration.
 # 23o2 (Chris, 2026-12-07): the research profile cache also feeds the P3-0k sector and industry layers in research
 # runs, so the profiles backfill runs before the re-runs and E3. The re-runs are written with a -layers suffix (--tag
 # layers) so the 2026-12-06 files stay.
@@ -21,7 +22,7 @@
 #
 #   git pull && nohup bash scripts/nas/run-after.sh > scripts/output/run-after.log 2>&1 &
 #
-# Send: this log, scripts/output/illiquid-vs-universe-*-layers.md, the 23o2 re-runs explore-e4|e5|e6|e10-*-layers.md, explore-e3-*.md (and -splits.csv), explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e11-*.md, explore-e12-*.md, htf-features-*-layers-trades.csv, groups-*.md and groups-*-trades.csv.
+# Send: this log, scripts/output/illiquid-vs-universe-*-layers.md, the 23o2 re-runs explore-e4|e5|e6|e10-*-layers.md, explore-e3-*.md (and -splits.csv), explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e11-*.md, explore-e12-*.md, explore-e13-*.md, htf-features-*-layers-trades.csv, groups-*.md and groups-*-trades.csv.
 set -u
 cd "$(dirname "$0")/../.."
 OUT="$PWD/scripts/output"
@@ -39,6 +40,7 @@ OUT="$PWD/scripts/output"
 [ -e src/lib/harvester/universe/groups.json ] && [ -e src/lib/eval/group-context.ts ] && [ -e scripts/backfill-research-profiles.ts ] || { echo "[after] 23o isn't on this checkout (git pull). Stopping."; exit 1; }
 [ -e src/lib/eval/explore-e11.ts ] || { echo "[after] 23q isn't on this checkout (git pull). Stopping."; exit 1; }
 [ -e src/lib/eval/explore-e12.ts ] || { echo "[after] 23r isn't on this checkout (git pull). Stopping."; exit 1; }
+[ -e src/lib/eval/explore-e13.ts ] || { echo "[after] 23t isn't on this checkout (git pull). Stopping."; exit 1; }
 grep -q researchLayers src/lib/harvester/universe/profile-cache.ts || { echo "[after] 23o2 isn't on this checkout (git pull). Stopping."; exit 1; }
 while pgrep -f "run-next.sh" > /dev/null; do
   echo "[after] $(date -Is) waiting for run-next.sh to finish"
@@ -49,7 +51,7 @@ COMMIT=$(git rev-parse --short HEAD)
 echo "[after] $(date -Is) commit $COMMIT, docker compose --profile harvest build"
 docker ps -aq --filter "name=_signalscope-migrate-1" | xargs -r docker rm -f > /dev/null
 docker compose --profile harvest build || { echo "[after] build failed. Stopping."; exit 1; }
-docker compose --profile harvest run --rm --no-deps harvester sh -c 'test -e scripts/illiquid-report.ts && test -e src/lib/eval/explore-e4.ts && test -e src/lib/eval/explore-e5.ts && test -e src/lib/eval/explore-e6.ts && test -e src/lib/eval/explore-e10.ts && test -e src/lib/eval/htf-features.ts && test -e src/lib/eval/explore-e3.ts && test -e src/lib/eval/explore-e7.ts && test -e src/lib/eval/explore-e8.ts && test -e src/lib/eval/explore-e9.ts && test -e scripts/backfill-shares.ts && test -e scripts/backfill-splits.ts && test -e src/lib/harvester/universe/groups.json && test -e src/lib/eval/group-context.ts && test -e scripts/backfill-research-profiles.ts && test -e src/lib/eval/explore-e11.ts && test -e src/lib/eval/explore-e12.ts && grep -q researchLayers src/lib/harvester/universe/profile-cache.ts' \
+docker compose --profile harvest run --rm --no-deps harvester sh -c 'test -e scripts/illiquid-report.ts && test -e src/lib/eval/explore-e4.ts && test -e src/lib/eval/explore-e5.ts && test -e src/lib/eval/explore-e6.ts && test -e src/lib/eval/explore-e10.ts && test -e src/lib/eval/htf-features.ts && test -e src/lib/eval/explore-e3.ts && test -e src/lib/eval/explore-e7.ts && test -e src/lib/eval/explore-e8.ts && test -e src/lib/eval/explore-e9.ts && test -e scripts/backfill-shares.ts && test -e scripts/backfill-splits.ts && test -e src/lib/harvester/universe/groups.json && test -e src/lib/eval/group-context.ts && test -e scripts/backfill-research-profiles.ts && test -e src/lib/eval/explore-e11.ts && test -e src/lib/eval/explore-e12.ts && test -e src/lib/eval/explore-e13.ts && grep -q researchLayers src/lib/harvester/universe/profile-cache.ts' \
   || { echo "[after] the harvester image doesn't have this checkout's code. Stopping."; exit 1; }
 
 # 23o / 23o2: Yahoo sector / industry for the research symbols the live universe lacks (data step, additive). Every
@@ -184,4 +186,13 @@ docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
   harvester npx tsx scripts/simulate-aligned.ts --years 5 --explore e12
 rc=$?
 if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E12"; else echo "[after] $(date -Is) FAIL  E12 (exit $rc)"; fi
-echo "[after] $(date -Is) DONE. Send this log, scripts/output/illiquid-vs-universe-*-layers.md, the 23o2 re-runs explore-e4|e5|e6|e10-*-layers.md, explore-e3-*.md (and -splits.csv), explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e11-*.md, explore-e12-*.md, htf-features-*-layers-trades.csv, groups-*.md and groups-*-trades.csv."
+
+# 23t: E13 logs its two rows first; p3k3_all with the inside-day stop moved to 1.2 ATR (E13a) or the mother bar (E13b)
+echo "[after] $(date -Is) START 23t E13 inside-day stop placement (5-year)"
+docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
+  -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
+  -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT="$COMMIT" \
+  harvester npx tsx scripts/simulate-aligned.ts --years 5 --explore e13
+rc=$?
+if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E13"; else echo "[after] $(date -Is) FAIL  E13 (exit $rc)"; fi
+echo "[after] $(date -Is) DONE. Send this log, scripts/output/illiquid-vs-universe-*-layers.md, the 23o2 re-runs explore-e4|e5|e6|e10-*-layers.md, explore-e3-*.md (and -splits.csv), explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e11-*.md, explore-e12-*.md, explore-e13-*.md, htf-features-*-layers-trades.csv, groups-*.md and groups-*-trades.csv."
