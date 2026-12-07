@@ -37,6 +37,10 @@ import { E2_BASES, E2_DETECTOR_NAMES, E2_DETECTORS, E2_MOVE_GATE_STEPS, E2_VARIA
 import { newHtfTagger } from "@/lib/eval/htf-tagger";
 import { buildTf, fvgNearSides, HTF_COLS } from "@/lib/eval/htf-features";
 import { E7_TYPE, e7ExperimentRow, e7Lines, retestOf, wellBidFvgSetups } from "@/lib/eval/explore-e7";
+import { E8_F19, E8_SIZE, e8ExperimentRow, e8Lines, f19Setups } from "@/lib/eval/explore-e8";
+import { isSqueezeDay, squeezeColsAt, squeezeSeries } from "@/lib/eval/squeeze";
+import type { SiRow } from "@/lib/harvester/finra";
+import type { SharesRow } from "@/lib/harvester/shares-outstanding";
 import { E3_TESTS, e3Base, e3ExperimentRow, e3Lines, e3SplitsCsv, leaderFirstAt, sma20gt50At, weeklyTrendAt, weeklyTriggerAt, type E3Extras } from "@/lib/eval/explore-e3";
 import { addSpyFlips, E10_RUNS, e10ExperimentRow, e10Lines, e10SimOptions, eventStopFollow, newFlipTable, type EventStopFollow } from "@/lib/eval/explore-e10";
 import { E6_RUNS, E6_SPEC, E6_VARIANTS, e6ExperimentRow, e6SimOptions } from "@/lib/eval/explore-e6";
@@ -86,6 +90,8 @@ const FORM4_DIR = "scripts/output/backfill-form4";
 const HOUSE_EVENTS = "scripts/output/backfill-house-ptr/events.json";
 const ETF_DIR = "scripts/output/backfill-etf-bars";
 const EARNINGS_DIR = "scripts/output/backfill-earnings";
+const FINRA_DIR = "scripts/output/backfill-finra";
+const SHARES_DIR = "scripts/output/backfill-shares";
 const LOG_PATH = "scripts/backtesting-experiments.md";
 const DAY = 86_400_000;
 
@@ -152,7 +158,7 @@ async function main() {
   const years = Number(arg("--years") ?? 2);
   const dryRun = process.argv.includes("--dry-run");
   const explore = arg("--explore");
-  if (explore != null && !["e1", "e2", "e3", "e4", "e5", "e6", "e7", "e10"].includes(explore)) throw new Error(`--explore ${explore}: only e1, e2, e3, e4, e5, e6, e7 and e10 exist`);
+  if (explore != null && !["e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e10"].includes(explore)) throw new Error(`--explore ${explore}: only e1, e2, e3, e4, e5, e6, e7, e8 and e10 exist`);
   if (!existsSync(BARS_DIR)) throw new Error(`${BARS_DIR} not found: run scripts/backfill-snapshot.ts first`);
   const now = new Date();
   const load = (dir: string, f: string): DailyBar[] => parseChartBars(JSON.parse(readFileSync(join(dir, f), "utf8")), now);
@@ -205,6 +211,14 @@ async function main() {
     const n0 = lastExperimentNumber(md) + 1;
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + e7ExperimentRow({ number: n0, date: e7.date, commit: e7.commit, reportPath: `scripts/output/explore-e7-${e7.date}.md` }) + "\n");
     console.log(`[explore e7] logged experiment row ${n0} in ${LOG_PATH}`);
+  }
+  // 23m: E8's one try is logged before the run
+  const e8 = explore === "e8" ? { trades: [] as FunnelTrade[], date: now.toISOString().slice(0, 10), commit: commitId(), cov: { symbols: 0, si: 0, shares: 0, candidateDays: 0 } } : null;
+  if (e8) {
+    const md = readFileSync(LOG_PATH, "utf8");
+    const n0 = lastExperimentNumber(md) + 1;
+    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + e8ExperimentRow({ number: n0, date: e8.date, commit: e8.commit, reportPath: `scripts/output/explore-e8-${e8.date}.md` }) + "\n");
+    console.log(`[explore e8] logged experiment row ${n0} in ${LOG_PATH}`);
   }
   // 23k: the eleven E3 tests are logged before the run
   const e3 = explore === "e3" ? { trades: [] as FunnelTrade[], date: now.toISOString().slice(0, 10), commit: commitId() } : null;
@@ -406,6 +420,39 @@ async function main() {
       const cR = [...retest.keys()].sort((a, b) => a.setup.i - b.setup.i);
       e7.trades.push(...simulateFunnelSymbol(input, cR, "e7_retest", "stop", ctx, { member: () => true, size: () => 1, tag: (c: Candidate) => ({ e7Gap: `${symbol}|${retest.get(c)}` }) }).trades);
       if ((n + 1) % 200 === 0) console.log(`[explore e7] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+      continue;
+    }
+    if (e8) {
+      // 23m: short-squeeze longs: candidate days si_pct_out ≥ 20%; BUTN, F19-day and confirmed chop breakout triggers, long, size 0.25
+      const fj = join(FINRA_DIR, `${symbol}.json`);
+      const sj = join(SHARES_DIR, `${symbol}.json`);
+      const si = existsSync(fj) ? ((JSON.parse(readFileSync(fj, "utf8")) as { si?: SiRow[] }).si ?? []) : [];
+      const sh = existsSync(sj) ? ((JSON.parse(readFileSync(sj, "utf8")) as { rows?: SharesRow[] }).rows ?? []) : [];
+      e8.cov.symbols++;
+      if (si.length) e8.cov.si++;
+      if (sh.length) e8.cov.shares++;
+      const sq = squeezeSeries(bars, si, sh, allSessions);
+      if (!sq.some(isSqueezeDay)) continue;
+      const atrE = atrSeries(bars);
+      const inp4 = moveInputs(bars, input.pivots, atrE, undefined, RESEARCH_SCREEN_BASE);
+      const extra = [...chopBreakoutSetups(symbol, inp4, sessions), ...f19Setups(symbol, bars, atrE, sessions)].filter((x) => x.dir === 1);
+      const inputX: SymbolInput = { ...input, scanned: { ...input.scanned, setups: extra, rollingSetups: [] } };
+      const order = (t: string) => (t === "butn" ? 0 : t === CHOP_BRK ? 1 : 2);
+      const cands = [...p3k3Candidates(input, layers, ctx).filter((c) => c.setup.type === "butn"), ...p3k3Candidates(inputX, layers, ctx, p3kCandidates(inputX, layers, ctx, new Set([CHOP_BRK, E8_F19])))]
+        .filter((c) => c.dir === 1)
+        .sort((a, b) => a.setup.i - b.setup.i || order(a.setup.type) - order(b.setup.type));
+      const firedOn = new Map<number, Set<string>>();
+      for (const c of cands) (firedOn.get(c.setup.i) ?? firedOn.set(c.setup.i, new Set()).get(c.setup.i)!).add(c.setup.type);
+      for (const c of cands) if (isSqueezeDay(sq[c.setup.i])) e8.cov.candidateDays++;
+      e8.trades.push(
+        ...simulateFunnelSymbol(input, cands, "e8_squeeze", "stop", ctx, {
+          member: (c: Candidate) => c.earnings5 !== true && isSqueezeDay(sq[c.setup.i]),
+          size: () => E8_SIZE,
+          controlExclude: (k: number) => !isSqueezeDay(sq[k]) || firedOn.has(k),
+          tag: (c: Candidate) => ({ squeeze: squeezeColsAt(bars, atrE, c.setup.i, sq[c.setup.i]), e8Triggers: [...(firedOn.get(c.setup.i) ?? [])].sort().join(" ") }),
+        }).trades,
+      );
+      if ((n + 1) % 200 === 0) console.log(`[explore e8] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       continue;
     }
     if (e3) {
@@ -663,7 +710,7 @@ async function main() {
   htf?.finish();
   // 23e: every trade records whether its symbol was in the PR 1-0 universe (null: unknown)
   const old = research?.oldUniverse ?? null;
-  for (const t of [...trades, ...(e1?.trades ?? []), ...(e2?.trades ?? []), ...(e4?.trades ?? []), ...(e5?.trades ?? []), ...(e6?.trades ?? []), ...(e10?.trades ?? []), ...(e3?.trades ?? []), ...(e7?.trades ?? [])]) t.inOldUniverse = research ? (old ? old.has(t.symbol) : null) : true;
+  for (const t of [...trades, ...(e1?.trades ?? []), ...(e2?.trades ?? []), ...(e4?.trades ?? []), ...(e5?.trades ?? []), ...(e6?.trades ?? []), ...(e10?.trades ?? []), ...(e3?.trades ?? []), ...(e7?.trades ?? []), ...(e8?.trades ?? [])]) t.inOldUniverse = research ? (old ? old.has(t.symbol) : null) : true;
   sample();
   const uLine = universeLine(research, used);
   console.log(`[aligned] ${uLine}`);
@@ -685,6 +732,17 @@ async function main() {
     writeFileSync(reportPath, e7Lines(e7.trades, { universe: uLine, date: e7.date, commit: e7.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
     writeFileSync(`scripts/output/explore-e7-${e7.date}-trades.csv`, alignedTradesCsv(e7.trades));
     console.log(`[explore e7] ${used} symbols, ${e7.trades.length} trades. Report: ${reportPath}`);
+    return;
+  }
+  if (e8) {
+    const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(e8.trades.filter(isHeadline).map((t) => t.scanId)) };
+    const reportPath = `scripts/output/explore-e8-${e8.date}.md`;
+    const c = e8.cov;
+    const coverage = `Coverage: ${c.symbols} symbols read; FINRA short interest for ${c.si}, EDGAR shares outstanding for ${c.shares}; ${c.candidateDays} long trigger days on a candidate day (si_pct_out ≥ 20%) before the base screen and earnings filter.`;
+    mkdirSync("scripts/output", { recursive: true });
+    writeFileSync(reportPath, e8Lines(e8.trades, { universe: uLine, date: e8.date, commit: e8.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts, coverage }).join("\n"));
+    writeFileSync(`scripts/output/explore-e8-${e8.date}-trades.csv`, alignedTradesCsv(e8.trades));
+    console.log(`[explore e8] ${used} symbols, ${e8.trades.length} trades. ${coverage} Report: ${reportPath}`);
     return;
   }
   if (e3) {

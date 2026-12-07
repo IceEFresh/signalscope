@@ -52,3 +52,5 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-06 | #157 23k rebuild on main | sonnet | Blocked for 3 runs by the Prisma network allowlist (environment, not model). Clean once fixed. |
 | 2026-12-06 | #157 23k fixes (tests, one report line) | sonnet | One REQUEST_CHANGES round (missing tests, no correctness defect). Approved, merged 42e1a1c. |
 | 2026-12-06 | #158 23l rebuild on main | sonnet | REQUEST_CHANGES: missing short-setup and retest edge tests, no correctness defect. |
+| 2026-12-07 | #158 23l fixes (tests only) | sonnet | Clean, approved (APPROVED — NEXT: 23m). Two REQUEST_CHANGES points closed in daed0d7; no correctness defect. |
+| 2026-12-07 | 23m E8 short-squeeze longs, rebuilt on the approved 23l base (plan/23m-explore-e8) | haiku (claude-haiku-5-5) | New. WIP 705607f applied cleanly to daed0d7 and main, with no conflicts. Five checks pass. Point-in-time read: FINRA by publication session, shares by filing date, no defect found. Table tiers for this unit are Sonnet (new exploration) and Opus (look-ahead boundaries), so the reviewer should confirm the tier. |
