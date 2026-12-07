@@ -1838,3 +1838,23 @@ Spec: docs/WORKFLOW.md 23j (Chris, 2026-12-01). Timeframes are the course's shif
 - **NAS (`run-after.sh`):** the ETF fetch with IWM, then the `--htf-csv` run.
 - No population, gate or score uses these columns. The 2-year default trades are unchanged; only columns are added.
 
+## 23k: exploration E3, trend and context decomposition (as built)
+
+Spec: docs/WORKFLOW.md 23k (Chris, 2026-12-01).
+- **Run:** `simulate-aligned --years 5 --explore e3`. It first appends 11 `pending` rows. The base is every BUTN long from the P3-0k3 trigger set with `earnings5` not true (F1's rule), past the 23e base gate, at size 1.0, stop entry, exit B. The trades are tagged with the 23j columns plus the extras below.
+- **Outputs:** `explore-e3-<date>.md`, `-splits.csv` and `-trades.csv`. The report uses the headline trades (ATR14 at D ≥ $1.50).
+- **Tests (base plus one condition):**
+  - E3-1: `d_opens_cal` up.
+  - E3-2: `d_opens_roll` up.
+  - E3-3: daily 20 SMA > 50 SMA.
+  - E3-4: SPY, QQQ and DIA with `d_c_vs_sma50` = 1, and SPY's `d_c_vs_sma200` = 1.
+  - E3-5: `sec_rank_*` ≤ 3 on ≥ 2 of 3 lookbacks.
+  - E3-6: `rs26_pct` ≥ 80.
+  - E3-7: the RS line vs SPY made a strict 252-session high in the last 20 sessions, before price did (or price made none).
+  - E3-8: the weekly 10 SMA above the 20, both rising, on completed weeks.
+  - E3-9: a weekly BUTN (v2058, 4 / 13 rolling), an inside-week breakout or a weekly mech1 / mech2 long in the last 2 completed weeks.
+  - E3-10: `sec_d_opens_cal` up, and E3-8 on the sector ETF's weeks.
+  - E3-11: `d_fvg_hold_bull` or `w_fvg_hold_bull`.
+- **Scoring:** each test reports its trades, share of the base, net and control expectancy, the difference from the bare base and from its control, and the promotion bar (11 tries).
+- **Splits (descriptive):** every 23j column on the base. Numeric columns with more than 6 distinct values go by quintile; the rest by value, plus n/a.
+

@@ -97,6 +97,17 @@ function since(last: number, hit: (k: number) => boolean): number | null {
   return null;
 }
 
+/** mech1 / mech2 (stp.ts's rules) on bar k of any series: the 20 / 50 SMA state with a close or 10 SMA crossing the 20. */
+export function mechAt(closes: readonly number[], bars: readonly DailyBar[], k: number, kind: 1 | 2, dir: 1 | -1): boolean {
+  if (k < 1) return false;
+  const ma = (p: number, i: number) => sma(closes, p, i);
+  const s10 = ma(10, k), s20 = ma(20, k), s50 = ma(50, k), s10p = ma(10, k - 1), s20p = ma(20, k - 1);
+  if (s10 == null || s20 == null || s50 == null || s10p == null || s20p == null) return false;
+  const b = bars[k], p = bars[k - 1];
+  if (kind === 1) return dir === 1 ? s20 >= s50 && s10 <= s20 && p.close <= s20p && b.close > s20 : s20 <= s50 && s10 >= s20 && p.close >= s20p && b.close < s20;
+  return dir === 1 ? s20 >= s50 && b.close > s20 && s10p <= s20p && s10 > s20 : s20 <= s50 && b.close < s20 && s10p >= s20p && s10 < s20;
+}
+
 /** The base features on one timeframe from its first n bars (the daily bar D's close for the calendar opens). */
 export function tfFeatures(bars: readonly DailyBar[], n: number, tf: Tf, opts: { daily: readonly DailyBar[]; d: number }): Features {
   const out: Features = {};
@@ -125,14 +136,7 @@ export function tfFeatures(bars: readonly DailyBar[], n: number, tf: Tf, opts: {
   const mi = t - (w.month - 1);
   out.opens_roll = wi < 0 || mi < 0 ? null : opensState(c, sl[wi].open ?? null, sl[mi].open ?? null);
   // STP triggers on this timeframe and the bars since each fired
-  const mech = (k: number, kind: 1 | 2, dir: 1 | -1) => {
-    if (k < 1) return false;
-    const s10 = ma(10, k), s20 = ma(20, k), s50 = ma(50, k), s10p = ma(10, k - 1), s20p = ma(20, k - 1);
-    if (s10 == null || s20 == null || s50 == null || s10p == null || s20p == null) return false;
-    const b = sl[k], p = sl[k - 1];
-    if (kind === 1) return dir === 1 ? s20 >= s50 && s10 <= s20 && p.close <= s20p && b.close > s20 : s20 <= s50 && s10 >= s20 && p.close >= s20p && b.close < s20;
-    return dir === 1 ? s20 >= s50 && b.close > s20 && s10p <= s20p && s10 > s20 : s20 <= s50 && b.close < s20 && s10p >= s20p && s10 < s20;
-  };
+  const mech = (k: number, kind: 1 | 2, dir: 1 | -1) => mechAt(closes, sl, k, kind, dir);
   out.inside_since = since(t, (k) => insideAt(sl, k));
   out.butn_since = since(t, (k) => uturnAt(sl, k, w) === 1);
   out.brutn_since = since(t, (k) => uturnAt(sl, k, w) === -1);
