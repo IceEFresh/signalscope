@@ -57,7 +57,7 @@
     { "etf": "QTUM", "kind": "theme", "weight": "equal", "industries": [] },
     { "etf": "AIQ", "kind": "theme", "weight": "cap", "industries": [] },
     { "etf": "CIBR", "kind": "theme", "weight": "cap", "industries": ["Software—Infrastructure"] },
-    { "etf": "WGMI", "kind": "theme", "weight": "cap", "industries": [] }
+    { "etf": "WGMI", "kind": "theme", "weight": "cap", "industries": ["Capital Markets"] }
   ],
   "macroEtfs": ["QQQ", "IWM", "DIA", "RSP", "GLD", "SLV", "USO", "UNG", "DBA", "DBB", "IEF", "SHY", "TLH", "HODL", "VXX", "IBIT"],
   "marketTwins": [

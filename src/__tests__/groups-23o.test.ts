@@ -311,3 +311,25 @@ describe("23o profile cache", () => {
     expect(groupProfiles({ BBB: { sector: "Live", industry: "L" } }, next).BBB.sector).toBe("Live");
   });
 });
+
+describe("23o2: WGMI tied to the bitcoin miners' Yahoo industry (Chris, 2026-12-07)", () => {
+  it("covers Capital Markets as a theme gauge, without changing the primary (IAI) or the live layer list", () => {
+    const wgmi = groupEtfs().find((e) => e.etf === "WGMI");
+    expect(wgmi).toMatchObject({ role: "extra", kind: "theme", industries: ["Capital Markets"] });
+    expect(industryEtfFor("Capital Markets")).toBe("IAI");
+    expect(primaryIndustryMap()["Capital Markets"]).toBe("IAI");
+    expect(Object.values(INDUSTRY_ETFS)).not.toContain("WGMI");
+  });
+
+  it("counts Capital Markets members in WGMI's coverage row, so it is no longer an industry-less theme", () => {
+    const b = new EwIndexBuilder(calendar);
+    for (let m = 0; m < 5; m++) b.add("Capital Markets", bars(flat(60)));
+    const cov = new CoverageCounter();
+    const sessions = calendar.slice(50).map(dateOf);
+    for (const d of sessions) cov.pass("Capital Markets", d);
+    const lines = groupCoverageLines(b, cov, new Map(), sessions).join("\n");
+    expect(lines).toMatch(/\| WGMI \| Capital Markets \|.*\| 1\.0 \| 1 \| ok \|/);
+    expect(lines).toMatch(/\| IAI \| Capital Markets \|.*\| 1\.0 \| 1 \| ok \|/);
+    expect(lines).not.toMatch(/Flagged for Chris .*WGMI/);
+  });
+});

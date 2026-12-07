@@ -30,7 +30,8 @@ export const INDUSTRY_ETFS: Record<string, string> = primaryIndustryMap();
  * "!!Sector Rotation" screen and the 23o blue list.
  * - Unmapped: industry ETFs with no Yahoo industry of their own (LIT, MJ).
  * - Extra industry ETFs: a second gauge for an industry that already has a primary (SOXX, XBI).
- * - Themes: QTUM, AIQ, CIBR, WGMI.
+ * - Themes: QTUM, AIQ, CIBR, WGMI. CIBR covers Software—Infrastructure and WGMI (bitcoin miners; Chris,
+ *   2026-12-07, 23o2) covers Capital Markets, where Yahoo puts the miners: coverage counts only, IAI stays primary.
  * - Macro rows (indexes, commodities, Treasuries, bitcoin, VIX futures). SPY is fetched separately as the benchmark.
  */
 export const UNMAPPED_INDUSTRY_ETFS: readonly string[] = GROUPS.extraEtfs.filter((e) => e.kind === "unmapped").map((e) => e.etf);

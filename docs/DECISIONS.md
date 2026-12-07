@@ -2,6 +2,18 @@
 
 Chris's decisions, newest first: the date, his words where given, and what changed. Every session reads this file (see WORKFLOW "Decisions live in the repo"). Earlier decisions (Phases 1 to 3, up to 2026-11-30) live in PLAN.md, PHASE3-PREREG.md and PHASE3-PREP.md.
 
+## 2026-12-07
+
+### Groups and layers (00:27 PT, answers to the 23o PR's questions in #168)
+- **Q3 = B.** Chris: "B. I have no problem running more tasks on the NAS. We definitely want the sector & industry alignment."
+  - The 23o research profile cache (`profile-cache.ts`, `backfill-research-profiles.ts`) also feeds the P3-0k sector and industry alignment layers in research runs. So the 23e directory symbols get real sector and industry ETFs instead of "unknown", which halved the size.
+  - Built in 23o2 for `simulate-aligned` (and its explorations), `simulate-funnel` and `simulate-stp`. The live harvest and F1 / F2 are unchanged.
+  - Logged as a scope decision (`backtesting-experiments.md` row 30), not a tested result.
+  - 23f, E4, E5, E6 and E10, which ran on 2026-12-06 on the old basis, re-run as `-layers`.
+- **Q2 = OK.** WGMI is tied to the bitcoin miners' Yahoo industry ("Capital Markets") in `groups.json`, as proposed in #168. This is coverage only, with no primary-map change: IAI stays primary.
+- **Q1:** Chris sends the TradingView blue list today. Nothing to do yet.
+- **23r (E12):** the reviewer's reading, that realised EDGAR earnings dates count as announced in advance, stands. Chris can overrule it.
+
 ## 2026-12-06
 
 ### Models and the graph
@@ -66,3 +78,5 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-07 | #170 (23r E12), fix round 1 | opus (claude-opus-5-5) | Answering REQUEST_CHANGES at d786bd9: industry key normalized with `normalizeIndustry` in `PeerUniverse.add`, a three-spelling test, and the in-run-peers sentence in PHASE3-PREP and the report header. |
 | 2026-12-07 | 23s offline Claude shadow scoring (plan/23s-session-scoring), new item | opus (claude-opus-5-5) | New. Table row: Opus (live-harvester change). Queue mode wins over the key and only warns on a write failure; the API shadow path is unchanged. Spec gap: the shadow call runs in the `web` container (ingest), not the harvester, so the queue is a `web` bind mount. Import SQL checked on a local Postgres. |
 | 2026-12-07 | #171 23s, second unit (manual fire: byte-identical unset/off test vs main, exact-string `SHADOW_SCORING` as main) | opus (claude-opus-5-5) | No review yet. Kept plan/23s-session-scoring rather than a duplicate PR on plan/23s-ai-shadow-queue. Fixture recorded by running main 23a1783; a mutation (case-insensitive `off`) fails it. |
+| 2026-12-07 | 23o2 profile cache into the P3-0k layers, WGMI on the miners (plan/23o2-profile-layers), new item | opus (claude-opus-5-5) | New. Table rows: Opus (it changes the sizes of research populations, a default research rule, and moves a NAS data step) and Haiku (`run-after.sh`, docs). `stp-sim.ts` exit logic and the live harvester are untouched. |
+| 2026-12-07 | #172 23o2, second unit (manual fire: simulate-funnel and simulate-stp fall back to the cache, live-identity and F1 / F2 tests, NAS -layers re-runs placed before E3) | opus (claude-opus-5-5) | No review yet. Kept plan/23o2-profile-layers rather than a duplicate PR on plan/23o2-layer-profiles. The graph shows `alignLayersFor`, `liveContextFor` and `tickerSectorFeatures` have only live callers, so they are untouched. |
