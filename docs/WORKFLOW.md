@@ -254,6 +254,32 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - Tests: peer ranking at D, earnings-date look-ahead, eligibility, and the stop never loosening.
    - Add the step to `run-after.sh`.
 
+23s. **Offline Claude shadow scoring, answered by a Claude session instead of the API** (Chris, 2026-12-06; log only, harvester). It proves whether Claude's scoring adds anything before paying for the API. It reuses PR 1d's shadow path: the same `SCORING_SYSTEM_PROMPT`, the same 15-symbol batch payload and the same `SCORES_SCHEMA`.
+   - **Record (NAS):** a new `SHADOW_SCORING=queue` makes `scoreSymbolBatchShadow` write each batch request to `scripts/output/ai-queue/<scan ET date>/<scanId>-<batch>.json` instead of calling the API. The file holds:
+     - `id`: the first 16 hex characters of sha256(system prompt + user message);
+     - `scanId`, `callPoint: "scoring_shadow"`, `createdAt`, the symbols;
+     - `systemPrompt`, `userMessage` and `schema`.
+     Queue mode wins over an Anthropic key. A write failure only warns and never reaches the harvest. With the variable unset or `off`, the behaviour is today's. One request per 15-symbol batch per harvest.
+   - **Answer (a Claude session, this chat or a scheduled task):** `scripts/ai-session/README.md` is the procedure.
+     - Answer each request on its own: follow its system prompt, use only its user message, no web search and no knowledge of prices after the scan date.
+     - Score only scans dated after the answering model's knowledge cutoff, because an older scan's outcome may be in the model's training data.
+     - Write `ai-answers/<id>.json` with `{ id, model, answeredAt, json }`. Never edit the requests.
+   - **Validate:** `scripts/ai-session/validate.ts <answers dir> <queue dir>` checks every answer against `SCORES_SCHEMA`, that every symbol is in its request and that every score is in range. It reports the missing, the invalid and the extra.
+   - **Import (NAS):** `scripts/import-ai-answers.ts --answers <dir> --queue <dir>` validates first, matches each answer by `id` to its scanId and symbols, and maps the scores through `mapScores`, as the API shadow does.
+     - It writes `session_ai_score`, `session_ai_raw_score`, `session_ai_sentiment`, `session_ai_model` and `session_ai_answered_at` into `ValidatedTicker.features` for that scan and symbol, only where the key is absent. A re-run changes nothing.
+     - It never touches `aiScore`, stage, labels or `shadow_ai_*`.
+     - It prints the counts: matched, already present, invalid, unknown id, symbol not in the scan.
+     - No migration (`features` is `Json?`).
+   - **Transfer, first version:** none new. The queue is under `scripts/output`, so it goes in the usual `.tgz` and Chris attaches it in the Trading Project chat. The session sends back an `ai-answers.tgz`, which Chris unpacks on the NAS before running the import. A private repo push and pull with a token scoped to that one repo is a later item, only once this works.
+   - **`.env.example`:** document `SHADOW_SCORING=queue`.
+   - **Tests (fixtures, no network):**
+     - queue mode writes the file with a stable id and never calls the injected client;
+     - a write failure doesn't throw;
+     - `validate` rejects a schema break, an out-of-range score and an unknown symbol;
+     - the import writes only absent keys, is idempotent, skips unknown ids and leaves `aiScore` unchanged.
+   - **Not in this item:** the outcome comparison of `session_ai_score` vs `aiScore` / `shadow_ai_score` (it needs forward days and joins the Phase 3 shadow comparison); the PnD and report call points.
+   - **NAS:** rebuild with `docker compose --profile harvest build` and set `SHADOW_SCORING=queue` in `.env`. It's a live-harvest change, not a `run-after.sh` step.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:
