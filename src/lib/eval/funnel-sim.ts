@@ -80,6 +80,7 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "e5_exitB" | "e5_E5a" | "e5_E5b" | "e5_E5c"
   | "e6_exitB" | "e6_E6" | "e6_E6R"
   | "e10_be1atr" | "e10_v1" | "e10_off" | "e10_beany"
+  | "e11_exitB" | "e11_E11a" | "e11_E11b" | "e11_E11c" | "e11_E11d"
   | "e3_base"
   | "e7_formation" | "e7_retest"
   | "e8_squeeze"
@@ -234,6 +235,8 @@ export interface FunnelTrade extends Trade {
   postExitMfeR10?: number | null;
   /** 23g E4 (measurement only): room to resistance in R at D under each estimator ("open_air": no level). */
   e4Room?: Record<"swing" | "high60" | "usual" | "high252" | "fvg", number | "open_air" | null>;
+  /** 23q E11: reversal-stop moves on this trade and the signals of the last one (E11 runs only). */
+  e11?: { moves: number; last: string[] | null };
   /** 23c E1: this trade is the one re-entry of the setup with this key (pairKey of its first trade). */
   reentryOf?: string;
   /** 22x descriptive: the RSP/SPY breadth flag at the trigger (null: RSP or SPY data missing). */
@@ -339,7 +342,7 @@ export interface FunnelCounts {
  * P3-0k reuses it with its own membership and size (`opts`).
  */
 /** 23h E5 exit options a variant may set on a trade and its controls. */
-type E5Keys = "maxAdds" | "holdThroughEvents" | "structuralBe" | "eventRule";
+type E5Keys = "maxAdds" | "holdThroughEvents" | "structuralBe" | "eventRule" | "reversal";
 
 /** 23c: the exits after which a setup may be re-entered once. */
 export const REENTRY_EXITS: ReadonlySet<ExitReason> = new Set<ExitReason>(["be_stop", "stop", "stop_gap"]);
@@ -455,6 +458,7 @@ export function simulateFunnelSymbol(
       path: tradePath(bars, f, x.exitIndex, s.dir, e.fill, e.risk, atr[s.i], x.reason),
       ...(opts.tag ? opts.tag(c) : {}),
       ...(reentryOf ? { reentryOf } : {}),
+      ...(x.reversal ? { e11: x.reversal } : {}),
     });
   }
   return { trades, counts, capped };
