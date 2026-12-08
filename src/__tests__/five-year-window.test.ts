@@ -132,3 +132,23 @@ describe("macro calendar 2021-11 → 2024-11 (P3-0k5, read from BLS archive file
     expect(fomc.every((e) => e.time === "14:00" && e.source.startsWith("https://www.federalreserve.gov/"))).toBe(true);
   });
 });
+
+describe("macro calendar 2016-11 → 2021-10, the vault years (23b, read from the BLS archived-release index pages)", () => {
+  it("one CPI, PPI and NFP in every month, each from the right BLS archive file, at 08:30", async () => {
+    const { macroCalendar } = await import("@/lib/harvester/macro-calendar");
+    const ev = macroCalendar().filter((e) => e.date >= "2016-11-01" && e.date < "2021-11-01");
+    const months: string[] = [];
+    for (let y = 2016, m = 11; y < 2021 || (y === 2021 && m <= 10); m === 12 ? ((y += 1), (m = 1)) : (m += 1)) months.push(`${y}-${String(m).padStart(2, "0")}`);
+    expect(months).toHaveLength(60);
+    for (const t of ["CPI", "PPI", "NFP"] as const) {
+      const ofType = ev.filter((e) => e.event === t);
+      expect(ofType.map((e) => e.date.slice(0, 7)), t).toEqual(months);
+      const file = t === "NFP" ? "empsit" : t.toLowerCase();
+      for (const e of ofType) expect(e.source).toBe(`https://www.bls.gov/news.release/archives/${file}_${e.date.slice(5, 7)}${e.date.slice(8, 10)}${e.date.slice(0, 4)}.pdf`);
+      expect(ofType.every((e) => e.time === "08:30")).toBe(true);
+    }
+    // Spot checks against known release days: the Jan 2019 CPI during the shutdown, the Mar 2020 CPI and the Apr 2020 NFP.
+    const has = (t: string, d: string) => ev.some((e) => e.event === t && e.date === d);
+    expect(has("CPI", "2019-01-11") && has("CPI", "2020-03-11") && has("NFP", "2020-04-03")).toBe(true);
+  });
+});
