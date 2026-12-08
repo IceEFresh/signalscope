@@ -1,6 +1,6 @@
 {
   "about": "P3-0j scheduled US macro releases. One row per release: event (FOMC, CPI, PPI, NFP, PCE, GDP_ADV, RETAIL), date (YYYY-MM-DD), time (ET, HH:MM) and the official page it was read from (federalreserve.gov, bls.gov, bea.gov, census.gov). Actual release dates, including the late-2025 shutdown reschedules. Weekly jobless claims are excluded. Keep at least 60 days ahead; the harvest health report warns otherwise.",
-  "updated": "2026-12-01",
+  "updated": "2026-12-07",
   "events": [
     {
       "event": "FOMC",
@@ -241,6 +241,1086 @@
       "date": "2021-11-03",
       "time": "14:00",
       "source": "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
+    },
+    {
+      "event": "NFP",
+      "date": "2016-11-04",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_11042016.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2016-11-16",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_11162016.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2016-11-17",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_11172016.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2016-12-02",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_12022016.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2016-12-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_12142016.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2016-12-15",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_12152016.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2017-01-06",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_01062017.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2017-01-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_01132017.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2017-01-18",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_01182017.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2017-02-03",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_02032017.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2017-02-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_02142017.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2017-02-15",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_02152017.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2017-03-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_03102017.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2017-03-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_03142017.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2017-03-15",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_03152017.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2017-04-07",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_04072017.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2017-04-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_04132017.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2017-04-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_04142017.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2017-05-05",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_05052017.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2017-05-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_05112017.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2017-05-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_05122017.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2017-06-02",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_06022017.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2017-06-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_06132017.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2017-06-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_06142017.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2017-07-07",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_07072017.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2017-07-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_07132017.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2017-07-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_07142017.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2017-08-04",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_08042017.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2017-08-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_08102017.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2017-08-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_08112017.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2017-09-01",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_09012017.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2017-09-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_09132017.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2017-09-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_09142017.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2017-10-06",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_10062017.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2017-10-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_10122017.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2017-10-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_10132017.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2017-11-03",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_11032017.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2017-11-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_11142017.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2017-11-15",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_11152017.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2017-12-08",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_12082017.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2017-12-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_12122017.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2017-12-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_12132017.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2018-01-05",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_01052018.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2018-01-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_01112018.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2018-01-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_01122018.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2018-02-02",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_02022018.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2018-02-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_02142018.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2018-02-15",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_02152018.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2018-03-09",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_03092018.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2018-03-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_03132018.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2018-03-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_03142018.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2018-04-06",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_04062018.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2018-04-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_04102018.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2018-04-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_04112018.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2018-05-04",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_05042018.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2018-05-09",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_05092018.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2018-05-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_05102018.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2018-06-01",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_06012018.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2018-06-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_06122018.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2018-06-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_06132018.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2018-07-06",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_07062018.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2018-07-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_07112018.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2018-07-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_07122018.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2018-08-03",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_08032018.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2018-08-09",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_08092018.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2018-08-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_08102018.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2018-09-07",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_09072018.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2018-09-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_09122018.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2018-09-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_09132018.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2018-10-05",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_10052018.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2018-10-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_10102018.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2018-10-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_10112018.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2018-11-02",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_11022018.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2018-11-09",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_11092018.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2018-11-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_11142018.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2018-12-07",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_12072018.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2018-12-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_12112018.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2018-12-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_12122018.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2019-01-04",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_01042019.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2019-01-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_01112019.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2019-01-15",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_01152019.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2019-02-01",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_02012019.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2019-02-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_02132019.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2019-02-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_02142019.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2019-03-08",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_03082019.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2019-03-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_03122019.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2019-03-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_03132019.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2019-04-05",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_04052019.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2019-04-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_04102019.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2019-04-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_04112019.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2019-05-03",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_05032019.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2019-05-09",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_05092019.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2019-05-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_05102019.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2019-06-07",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_06072019.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2019-06-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_06112019.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2019-06-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_06122019.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2019-07-05",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_07052019.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2019-07-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_07112019.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2019-07-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_07122019.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2019-08-02",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_08022019.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2019-08-09",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_08092019.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2019-08-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_08132019.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2019-09-06",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_09062019.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2019-09-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_09112019.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2019-09-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_09122019.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2019-10-04",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_10042019.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2019-10-08",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_10082019.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2019-10-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_10102019.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2019-11-01",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_11012019.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2019-11-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_11132019.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2019-11-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_11142019.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2019-12-06",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_12062019.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2019-12-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_12112019.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2019-12-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_12122019.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2020-01-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_01102020.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2020-01-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_01142020.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2020-01-15",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_01152020.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2020-02-07",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_02072020.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2020-02-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_02132020.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2020-02-19",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_02192020.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2020-03-06",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_03062020.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2020-03-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_03112020.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2020-03-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_03122020.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2020-04-03",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_04032020.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2020-04-09",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_04092020.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2020-04-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_04102020.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2020-05-08",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_05082020.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2020-05-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_05122020.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2020-05-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_05132020.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2020-06-05",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_06052020.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2020-06-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_06102020.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2020-06-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_06112020.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2020-07-02",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_07022020.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2020-07-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_07102020.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2020-07-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_07142020.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2020-08-07",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_08072020.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2020-08-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_08112020.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2020-08-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_08122020.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2020-09-04",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_09042020.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2020-09-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_09102020.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2020-09-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_09112020.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2020-10-02",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_10022020.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2020-10-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_10132020.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2020-10-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_10142020.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2020-11-06",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_11062020.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2020-11-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_11122020.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2020-11-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_11132020.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2020-12-04",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_12042020.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2020-12-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_12102020.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2020-12-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_12112020.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2021-01-08",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_01082021.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2021-01-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_01132021.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2021-01-15",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_01152021.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2021-02-05",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_02052021.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2021-02-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_02102021.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2021-02-17",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_02172021.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2021-03-05",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_03052021.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2021-03-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_03102021.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2021-03-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_03122021.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2021-04-02",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_04022021.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2021-04-09",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_04092021.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2021-04-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_04132021.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2021-05-07",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_05072021.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2021-05-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_05122021.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2021-05-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_05132021.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2021-06-04",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_06042021.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2021-06-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_06102021.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2021-06-15",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_06152021.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2021-07-02",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_07022021.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2021-07-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_07132021.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2021-07-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_07142021.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2021-08-06",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_08062021.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2021-08-11",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_08112021.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2021-08-12",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_08122021.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2021-09-03",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_09032021.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2021-09-10",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_09102021.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2021-09-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_09142021.pdf"
+    },
+    {
+      "event": "NFP",
+      "date": "2021-10-08",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/empsit_10082021.pdf"
+    },
+    {
+      "event": "CPI",
+      "date": "2021-10-13",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/cpi_10132021.pdf"
+    },
+    {
+      "event": "PPI",
+      "date": "2021-10-14",
+      "time": "08:30",
+      "source": "https://www.bls.gov/news.release/archives/ppi_10142021.pdf"
     },
     {
       "event": "NFP",
@@ -1845,5 +2925,5 @@
       "source": "https://www.bls.gov/schedule/news_release/ppi.htm"
     }
   ],
-  "coverage": "FOMC 2016-11-02 to 2027-11-17 (scheduled statement days; 2016-11 to 2021-09 read from the Fed's FOMC historical pages and calendar, with the unscheduled 2019-10-04, 2020-03-03 and 2020-03-15 actions, the cancelled 2020-03-17/18 meeting and the 2020 notation votes excluded as not known in advance; the 2025-08-22 notation vote and the 2027-10-27 strategy-only meeting are excluded). CPI, PPI and NFP 2021-11 to 2027-12, actual dates including the 2025 and 2026 lapse reschedules (canceled Oct 2025 CPI/NFP/PPI have no row); 2021-11 to 2024-11 read from the BLS archived-release file names (release date in the name) and the Fed's FOMC calendar. PCE, GDP_ADV and RETAIL not yet added. CPI, PPI and NFP for 2016-11 to 2021-10 (the vault years) come from scripts/capture-bls-dates.ts (BLS archived-release index pages) and are not in yet."
+  "coverage": "FOMC 2016-11-02 to 2027-11-17 (scheduled statement days; 2016-11 to 2021-09 read from the Fed's FOMC historical pages and calendar, with the unscheduled 2019-10-04, 2020-03-03 and 2020-03-15 actions, the cancelled 2020-03-17/18 meeting and the 2020 notation votes excluded as not known in advance; the 2025-08-22 notation vote and the 2027-10-27 strategy-only meeting are excluded). CPI, PPI and NFP 2016-11 to 2027-12, actual dates including the 2025 and 2026 lapse reschedules (canceled Oct 2025 CPI/NFP/PPI have no row); 2021-11 to 2024-11 read from the BLS archived-release file names (release date in the name) and the Fed's FOMC calendar. PCE, GDP_ADV and RETAIL not yet added. CPI, PPI and NFP for 2016-11 to 2021-10 (the vault years, 23b) were read from the BLS archived-release index pages (bls.gov/bls/news-release/{cpi,empsit,ppi}.htm) on 2026-12-07, release date from the file name, one release per month; to be cross-checked against scripts/capture-bls-dates.ts output."
 }
