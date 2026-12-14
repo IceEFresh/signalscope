@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { fetchSignals } from "../src/lib/harvester/index.js";
-import { saveSourceStatusRun, sourceStatuses, type SourceStatusRun } from "../src/lib/harvester/source-status.js";
+import { reportSourceStatus, saveSourceStatusRun, sourceStatuses, StatusTally, type SourceStatusRun } from "../src/lib/harvester/source-status.js";
+import { fetchTradestie, tradestieLine, withWsbFeatures, type TradestieLive } from "../src/lib/harvester/sources/tradestie.js";
 import type { HarvestIngestPayload } from "../src/lib/harvester/types.js";
 import { yahoo429s, yahooHealthSummary } from "../src/lib/yahoo-retry.js";
 import { captureWarnings, healthcheck, summaryLines } from "../src/lib/harvester/healthcheck.js";
@@ -10,7 +11,7 @@ import { EdgarEarningsClient, edgarGetter, normTicker, parseTickerMap, TICKER_MA
 import { finraGetter } from "../src/lib/harvester/finra.js";
 import { finraLive, form4Live, form4LiveLine } from "../src/lib/harvester/history-live.js";
 import { fsFinraCache, fsForm4Cache, fsHouseCache, readFloats } from "../src/lib/harvester/history-fs.js";
-import { awGetter, awLine, awLive, awRowFeatures, awSpikes, type AwLive } from "../src/lib/harvester/apewisdom.js";
+import { awGetter, awLine, awLive, awRowFeatures, awSourceStatus, awSpikes, type AwLive } from "../src/lib/harvester/apewisdom.js";
 import {
   congressCoverageLine,
   congressFeaturesAt,
@@ -246,11 +247,18 @@ async function main() {
   // P3-0q: Reddit mentions from ApeWisdom (log only); its spikes are the P3-0l Reddit hits, with the
   // Reddit scraper as the fallback when all-stocks fails.
   let aw: AwLive | null = null;
+  const awTally = new StatusTally(); // 23z
   try {
-    aw = await awLive(awGetter());
+    aw = await awLive(awGetter(undefined, awTally));
   } catch (err) {
     console.warn(`[apewisdom] failed, Reddit hits fall back to the scraper: ${err instanceof Error ? err.message : err}`);
   }
+  // 23z: WSB comments and sentiment from Tradestie (log only; one request, never stops the harvest)
+  const tradestie: TradestieLive = await fetchTradestie();
+  reportSourceStatus("apewisdom", awSourceStatus(aw, awTally));
+  reportSourceStatus("tradestie", tradestie.status);
+  statusRun.sources = sourceStatuses();
+  saveStatus();
   const WATCH_FILE = process.env.WATCHLIST_FILE || "data/watchlist/watchlist.json";
   let watch: WatchStore = parseWatchStore(null);
   let hits: ReturnType<typeof watchHits> = [];
@@ -472,12 +480,19 @@ async function main() {
 
   console.log(yahooHealthSummary()); // PLAN.md 1e: per-endpoint calls / retries / failures this run
 
+  // 23z: wsb_* on every signal ticker's features (ValidatedTicker.features; log only, never scored)
+  const tickerFeatures = withWsbFeatures(extras.barFeatures as unknown as Record<string, Record<string, unknown>>, signals.map((x) => x.symbol), tradestie);
+  {
+    const { line, warn } = tradestieLine(tradestie, new Set(signals.map((x) => x.symbol)).size);
+    (warn ? console.warn : console.log)(line);
+  }
+
   const payload: HarvestIngestPayload = {
     signals,
     harvestedAt: new Date().toISOString(),
     universeId: prep.universeId,
     barMetrics: extras.barMetrics,
-    barFeatures: extras.barFeatures as unknown as HarvestIngestPayload["barFeatures"],
+    barFeatures: tickerFeatures as unknown as HarvestIngestPayload["barFeatures"],
     stp,
     regime: regime as unknown as HarvestIngestPayload["regime"],
     macro: macro as unknown as HarvestIngestPayload["macro"],

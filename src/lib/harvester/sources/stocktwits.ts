@@ -1,7 +1,7 @@
 import type { RawSignal } from "../types";
 import { BLACKLIST, MEGA_CAPS } from "./ticker-utils";
 import { HttpError, throwIfRetryable, withRetry } from "@/lib/yahoo-retry";
-import { reportSourceStatus, stateForEmptyPage, stateForHttp, type SourceState } from "../source-status";
+import { reportSourceStatus, sourceEnabled, stateForEmptyPage, stateForHttp, switchedOff, type SourceState } from "../source-status";
 
 // StockTwits website is Cloudflare-protected (403). TrendSpider mirrors their
 // trending list at a publicly accessible URL and is server-side rendered.
@@ -32,6 +32,12 @@ function report(status: SourceState, hits: number, detail?: string): void {
 }
 
 export async function fetchStockTwitsSignals(): Promise<RawSignal[]> {
+  // 23z: off by default (the TrendSpider mirror returned 502 on the 2026-12-14 probe); STOCKTWITS_SOURCE=on restores it
+  if (!sourceEnabled("STOCKTWITS_SOURCE")) {
+    console.log("StockTwits: STOCKTWITS_SOURCE is off, skipping (no request sent)");
+    reportSourceStatus("stocktwits", switchedOff("STOCKTWITS_SOURCE"));
+    return [];
+  }
   console.log("StockTwits: fetching trending tickers via TrendSpider mirror...");
 
   try {

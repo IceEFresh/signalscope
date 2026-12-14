@@ -1,4 +1,4 @@
-// Item 23w: one request per social source, sent the way the harvester sends it, to read why a
+// Item 23w (23z adds ApeWisdom and Tradestie): one request per social source, sent the way the harvester sends it, to read why a
 // source returns nothing. Prints only; no DB and no writes. The X request is a billed read.
 //
 // On the NAS:
