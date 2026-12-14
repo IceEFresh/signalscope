@@ -451,6 +451,15 @@ Both were defined after reading the 5-year report, so they're tested **only on d
 - KEEP: paired mean > 0 in the whole forward window, in both halves, and separately for longs and shorts.
 - The variant may also be run once on the frozen 5-year backfill. That run is descriptive only and can't produce a KEEP.
 
+## Forward test F3 (2026-12-14, Chris approved; written before any F3 data exists)
+
+E15b passed the promotion bar on the 5-year backfill (3 tries). The hypothesis was formed after seeing the vault halves, so it's weak evidence.
+- **F3, `fwd:butn-e15b:vs-control:long`.** F1's population (butn long, no gates, earnings ≤ 5 excluded, the frozen `b835d8b` exit rules, the same fill and fudge, size 1.0), kept only when E15b is true at D: the cross-sectional standard deviation of the 11 sector ETFs' 21-session returns (XLC left out until it has one) is above its own median over the 252 sessions to D (at least 126). Computed by `dispersionRegime` from the live bar store's SPY and sector ETF bars, bars ≤ D only.
+- **Window:** triggers dated 2026-12-15 or later. A trigger whose regime is null is counted and excluded.
+- **Control:** E15's definition. Each kept trade takes F1's after-trigger matched control, with no regime test on the control's date. The vault run of E15b does the same with each trade's E3 control.
+- **Verdict:** as F1. Matured trades only. INTERIM until ≥ 150 trades and ≥ 3 calendar months since 2026-12-15. KEEP: net expectancy > 0 and above its control, in the whole window and in both halves.
+- F3 takes the third of the 4 forward slots.
+
 ## Research protocol after the 5-year run (Chris, 2026-11-30)
 
 Three data sets with three jobs. A rule is never confirmed on the data it was found on.

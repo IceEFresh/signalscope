@@ -73,7 +73,7 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "p3k4_wyk" | "p3k4_wyk_exitD"
   | "watch_insider" | "watch_congress" | "watch_volspike" | "watch_pooled"
   | "watch_insider_exitD" | "watch_congress_exitD" | "watch_volspike_exitD"
-  | "fwd_butn_long" | "fwd_all" | "fwd_stop05"
+  | "fwd_butn_long" | "fwd_all" | "fwd_stop05" | "fwd_butn_e15b"
   | "e1_exitB" | "e1_BE1" | "e1_BE2" | "e1_BE3" | "e1_BE1R" | "e1_BE2R" | "e1_BE3R"
   | `e2_${"primary" | "E2a" | "E2b" | "E2c"}_${"p3k4" | "move"}`
   | "e4_p3k3_all"

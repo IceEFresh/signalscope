@@ -1,4 +1,5 @@
-// 22z: forward tests F1 / F2 (docs/PHASE3-PREREG.md "Forward tests F1 and F2"). Called by
+// 22z: forward tests F1 / F2 (docs/PHASE3-PREREG.md "Forward tests F1 and F2"), and F3 (23ac, F1 inside
+// the E15b regime, from the bar store's SPY and sector ETF bars). Called by
 // simulate-aligned.ts with --forward or --stop05-backfill; it runs only the fwd_* populations and
 // touches no existing population, report or experiment-log row.
 //
@@ -32,7 +33,9 @@ import { p3kCandidates } from "@/lib/eval/aligned-sim";
 import { p3k3Trigger } from "@/lib/eval/aligned-v2-sim";
 import { alignedTradesCsv } from "@/lib/eval/aligned-report";
 import { BREADTH_ETF } from "@/lib/eval/breadth";
-import { earningsCoverageNote, earningsFileCoverageEnd, FORWARD_FROM, forwardLines, fwdSimOptions, maturedThrough, stop05Candidates, type FwdPopulation } from "@/lib/eval/forward-sim";
+import { dispersionRegime, type Regime } from "@/lib/eval/explore-e15";
+import { SECTOR_ETFS } from "@/lib/harvester/universe/sector-rotation";
+import { earningsCoverageNote, earningsFileCoverageEnd, f3SymbolTrades, FORWARD_FROM, forwardLines, fwdSimOptions, maturedThrough, stop05Candidates, type FwdPopulation } from "@/lib/eval/forward-sim";
 
 const BARS_DIR = "scripts/output/backfill-bars";
 const EARNINGS_DIR = "scripts/output/backfill-earnings";
@@ -65,6 +68,18 @@ export async function runForward(argv: readonly string[]): Promise<void> {
     .filter((s) => !notStocks.has(s))
     .sort();
   const noLayers = { industry: null, sector: null, market: [null, null, null] };
+  // 23ac: F3's regime, the exploration's own function on the store's SPY and sector ETF bars (bars ≤ D)
+  let regime: Regime | null = null;
+  const f3 = { nullRegime: 0, outRegime: 0 };
+  if (mode === "forward") {
+    const etfs = new Map<string, DailyBar[]>();
+    for (const etf of new Set(Object.values(SECTOR_ETFS))) {
+      const has = existsSync(join(dir, `${etf}.json`));
+      if (!has) console.warn(`[forward] no ${etf} bars in ${dir}: F3's regime is affected (triggers may be excluded as null)`);
+      etfs.set(etf, has ? load(`${etf}.json`) : []);
+    }
+    regime = dispersionRegime(spy, etfs);
+  }
   const trades: FunnelTrade[] = [];
   let used = 0;
   // Earnings coverage of the forward look (EDGAR dates arrive only once filed)
@@ -103,6 +118,12 @@ export async function runForward(argv: readonly string[]): Promise<void> {
     const runs: Array<[FwdPopulation, readonly (typeof cands)[number][]]> =
       mode === "forward" ? [["fwd_butn_long", cands], ["fwd_all", cands], ["fwd_stop05", wide]] : [["fwd_all", cands], ["fwd_stop05", wide]];
     for (const [p, cs] of runs) trades.push(...simulateFunnelSymbol(input, cs, p, "stop", ctx, fwdSimOptions(p)).trades);
+    if (regime) {
+      const r = f3SymbolTrades(input, cands, ctx, regime);
+      trades.push(...r.trades);
+      f3.nullRegime += r.nullRegime;
+      f3.outRegime += r.outRegime;
+    }
   }
   const date = now.toISOString().slice(0, 10);
   const commit = commitId();
@@ -111,7 +132,7 @@ export async function runForward(argv: readonly string[]): Promise<void> {
   const through = mode === "forward" ? maturedThrough(allSessions, asOf) : null;
   const ec = mode === "forward" ? earningsCoverageNote(earn, asOf) : null;
   if (ec?.warn) console.warn(`[forward] ${ec.line}`);
-  writeFileSync(`${base}.md`, forwardLines(trades, { mode, date, commit, asOf, from, symbols: used, sessions: sessionList.length, maturedThrough: through, earningsLine: ec?.line }).join("\n"));
+  writeFileSync(`${base}.md`, forwardLines(trades, { mode, date, commit, asOf, from, symbols: used, sessions: sessionList.length, maturedThrough: through, earningsLine: ec?.line, f3: regime ? f3 : undefined }).join("\n"));
   writeFileSync(`${base}-trades.csv`, alignedTradesCsv(trades));
   console.log(`[${mode === "forward" ? "forward" : "stop05-backfill"}] ${used} symbols, ${sessionList.length} sessions ${sessionList[0] ?? "-"}..${asOf}, ${trades.length} trades. Report: ${base}.md`);
 }

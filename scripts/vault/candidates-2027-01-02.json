@@ -1,0 +1,13 @@
+{
+  "candidates": [
+    {
+      "id": "E15-B",
+      "population": "e15:E15b",
+      "explore_commit": "cc3afbf",
+      "explore_report": "explore-e15-2026-12-14.md",
+      "tries": 3,
+      "logged": "2026-12-14",
+      "note": "The hypothesis was formed after seeing the vault halves. Matched controls as E15: each kept trade keeps its E3 control, with no regime test on the control date."
+    }
+  ]
+}

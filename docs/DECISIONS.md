@@ -4,6 +4,9 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 
 ## 2026-12-14
 
+### F3 and the E15b vault candidate (23ac)
+- **E15b (BUTN long when sector dispersion is above its own median) passed the promotion bar** (3 tries; proposed after seeing the vault halves, so weak). Pre-registered as forward test F3 from 2026-12-15; vault run with a Q1 2027 slot on or after 2027-01-02, Chris approved. Spec: WORKFLOW 23ac.
+
 ### Market regime on the BUTN-long base (23ab)
 - **E15 approved** by Chris (run message; no quote available). E3-0 (the BUTN-long base) passed the promotion bar but was a vault DROP (half 1 not positive or above control); E14 failed; E15 tests whether market regime explains the BUTN edge. Spec: WORKFLOW 23ab.
 
@@ -136,3 +139,5 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-14 | 23aa vault report names by candidate (plan/23aa-vault-report-name), mechanical | haiku (claude-haiku-5-5) | New. Report name `vault-<date>-<ids>.md`, refuses an existing report; no rule change. |
 | 2026-12-14 | 23ab E15 market regime on the BUTN-long base (plan/23ab-explore-e15), new exploration, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration). Reuses `e3SymbolTrades`; no change to shared sim modules. |
 | 2026-12-14 | PR #187 (23ab) fix round 1: median over available sessions (min 126), 2022 null count, breadth membership note | opus (claude-opus-5-5) | Answering REQUEST_CHANGES (2 points). Main (#186) merged in first. |
+| 2026-12-14 | 23ac F3 pre-registration and E15b vault candidate (plan/23ac-f3-e15b), new item, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (forward and vault plumbing). No exit-logic change in `stp-sim.ts` or `funnel-sim.ts` (one population name added). |
+| 2026-12-14 | PR #188 (23ac) fix round 1: F3 and E15b use E15's matched controls (no regime test on the control) | sonnet (claude-sonnet-5-5) | Answering REQUEST_CHANGES (1 point, a spec error). |

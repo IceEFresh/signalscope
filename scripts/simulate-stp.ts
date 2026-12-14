@@ -103,7 +103,9 @@ async function main() {
   // 22x: RSP (equal-weight S&P 500) joins the fetch for the RSP/SPY breadth split; it isn't a layer
   // 23j: IWM joins the market series (HTF assessment features)
   // 23o: plus the equal-weight twins (RSP*, QQEW) and the extra industry ETFs (SOXX, XBI), all from groups.json
-  const etfList = [...new Set(["QQQ", "DIA", "IWM", BREADTH_ETF, ...Object.values(SECTOR_ETFS), ...Object.values(INDUSTRY_ETFS), ...EXTRA_INDUSTRY_ETFS, ...twinEtfs()])].sort();
+  const etfList = [...new Set(["QQQ", "DIA", "IWM", BREADTH_ETF, ...Object.values(SECTOR_ETFS), ...Object.values(INDUSTRY_ETFS), ...EXTRA_INDUSTRY_ETFS, ...twinEtfs(),
+    // 23ac: in the vault, SPY too: the E15b regime needs a longer SPY warm-up than the vault chart cache's
+    ...(vw ? [BENCHMARK_SYMBOL] : [])])].sort();
   const period2 = vw ? vw.period2 : Math.floor(now.getTime() / 1000);
   // P3-0k2: --warmup-days (default 300); --refresh refetches the cached ETFs (a failed fetch keeps the old file)
   const period1 = vw ? vw.period1 : Math.floor((now.getTime() - (years * 365 + warmupDaysArg(process.argv)) * DAY) / 1000);
@@ -128,7 +130,7 @@ async function main() {
     }
     states.set(etf, etfStates(loadFrom(ETF_DIR, file)));
   }
-  console.log(`[stp-sim] layer ETFs: ${states.size}/${etfList.length + 1} available (${fetched} fetched now)`);
+  console.log(`[stp-sim] layer ETFs: ${states.size}/${etfList.length + (vw ? 0 : 1)} available (${fetched} fetched now)`);
   // 23j: --etfs-only fetches / refreshes the ETF cache and stops (the NAS data step before simulate-aligned)
   if (process.argv.includes("--etfs-only")) {
     console.log(`[stp-sim] --etfs-only: ETFs cached in ${ETF_DIR}; no simulation, report or experiment row`);

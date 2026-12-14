@@ -2055,3 +2055,10 @@ Spec: docs/WORKFLOW.md 23y. Code: `src/lib/eval/explore-e14.ts`; `--explore e14`
 - **"out":** the complement of "in", so it includes the null trades; they are also counted on their own.
 - **Early nulls:** with the 126-value minimum, E15a needs 139 sessions before D and E15b 146, inside the ~206-session warm-up, so triggers at the window start have a value. (Built first with all 252 values required, which made early 2022, the base's only losing year, null and moved those trades to "out" mechanically.) The report lists null counts by year, the 2022 count on its own, and the first session with a value.
 
+## 23ac: F3 and the E15b vault candidate (as built)
+
+- **F3:** `f3SymbolTrades` (forward-sim.ts) runs F1's simulation, then keeps trades dated ≥ 2026-12-15 whose regime is true. The trades and their matched controls are F1's; as in E15, the control's date has no regime test. The report adds F3 lines and leaves every F1 / F2 line as it was.
+- **Bar store:** no harvest change. The harvest already stores SPY and the 11 sector ETFs (`LAYER_ETFS`).
+- **Known limit:** the store keeps 600 sessions (and a split re-fetch keeps about 500). Once a trigger is within 273 sessions of the oldest stored bar, its median runs over fewer sessions than at D. That is about 16 months after the trigger (about 11 after a split re-fetch); revisit before then.
+- **Vault:** the vault ETF step now fetches SPY too and uses 400 warm-up days. The regime reads SPY from the ETF cache; the market layer and the trigger sessions still use the chart cache's SPY. A regime population filters the E3 base trades by trigger date; each keeps its E3 control.
+- **Preflight:** SPY and each sector ETF must start by 2015-11-06 and cover the sessions since (XLC from its listing). Counts only; checked only when a candidate needs a regime.
