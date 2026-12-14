@@ -4,6 +4,9 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 
 ## 2026-12-14
 
+### Wider stop on BUTN longs (23y)
+- **E14 approved** by Chris (run message, 2026-12-14; no quote available). Two tries on the E3 BUTN-long base: a 1.2 ATR stop, and the default stop 0.5 ATR further out. Exploration only; exit B is unchanged. Spec: WORKFLOW 23y.
+
 ### Vault (23v)
 - **E3-5 goes to the vault first.** "E3-5 cleared the promotion bar on the 2026-12-08 batch (321 trades, +0.140R, control −0.217R, 11 E3 tries); it gets the first vault run." Chris approved 23v, the vault runner (`simulate-aligned --vault --candidates`), with E3-5 (sector in the top 3 of 11 on ≥ 2 of 1 week / 1 month / 1 quarter) as its first candidate. Spec: WORKFLOW 23v. The builder never runs the vault; Chris runs `scripts/nas/run-vault.sh`.
 
@@ -109,3 +112,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-07 | #177 23t, merge main and E13 report intro line (manual fire, plan/23t-explore-e13) | haiku (claude-haiku-5-5) | Approved at 201ad90 (comment 7496412109). Merged main (d453b69, #176) with no force-push; the one conflict was DECISIONS.md, kept both rows; package files matched main. Added the post-stop ≥ 3R sentence to `e13Lines`. Ready for review. |
 | 2026-12-07 | 23u session AI score in the Phase 3 harness (plan/23u-session-shadow-compare), new item: data-source and report work | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet. The run message arrived after the first push (built from the reviewer handoff), so a second commit aligned it to the full spec. Log only: no score, stage, label, migration or live-harvest change. |
 | 2026-12-14 | 23v vault runner, E3-5 first candidate (plan/23v-vault-runner), new item: vault boundary and look-ahead (Opus row) | opus (claude-opus-5-5) | New. The E3 per-symbol step moved to `e3-symbol.ts` unchanged and shared by the exploration and the vault run; identity and look-ahead tests on fixtures. The vault was not run or read. |
+| 2026-12-14 | 23y E14 wider initial stop on BUTN longs (plan/23y-explore-e14), new exploration | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration). Reuses the E13 `stopRule` hook; no change to `stp-sim.ts` or `funnel-sim.ts` logic. `e3-symbol.ts` (shared with the vault run) gains an optional `run` override. |
