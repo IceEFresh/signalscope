@@ -83,6 +83,7 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "e11_exitB" | "e11_E11a" | "e11_E11b" | "e11_E11c" | "e11_E11d"
   | "e12_exitB" | "e12_E12a" | "e12_E12b"
   | "e13_exitB" | "e13_E13a" | "e13_E13b"
+  | "e14_exitB" | "e14_E14a" | "e14_E14b"
   | "e3_base"
   | "e7_formation" | "e7_retest"
   | "e8_squeeze"

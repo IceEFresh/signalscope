@@ -356,6 +356,18 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests (fixtures, no network):** Tradestie ok, an empty array, an HTML error page (`parse_error`) and a 429; the field mapping, with a missing ticker giving null; each switch off means no fetch and `disabled`, on means today's behaviour; the health warnings, and 404 filed as blocked; signal aggregation and scores unchanged on an existing harvest fixture.
    - **Not in this item:** any paid source, Reddit OAuth, Eulerpool (it needs a key and its free plan's social coverage is unverified), or any scoring use.
    - **As built:** `wsb_*` and `wsb_fetched_at` are merged into the payload's per-ticker `barFeatures` for every signal ticker, so they land in `ValidatedTicker.features` (signals dataset) with no migration and no ingest-schema change. They are not on the universe snapshot rows. ApeWisdom and Tradestie statuses go into the same `source-status.json` run as the social sources; `harvest-health` prints them. Only the probe files 404 as `blocked`; the harvest keeps 23w's rule (404 is `error`), and a feed that 404s still warns through its zero hits. X with `X_SOURCE` unset keeps today's behaviour (on with a token, `disabled` without).
+23y. **Exploration E14: wider initial stop on BUTN longs** (Chris approved 2026-12-14; Opus reviewer spec; exploration on the 5-year backfill, PHASE3-PREREG "Research protocol"; as built in PHASE3-PREP "23y"). Branch `plan/23y-explore-e14`. Log only: no default rule, score, stage, label or Pine change. Exit B stays unchanged until E14 passes the bar.
+   - **Why:** on inside days, E13's 1.2 ATR stop gave a paired +0.066R long and +0.091R short, consistent in every period (report explore-e13-2026-12-08, results kept off GitHub). On losing populations that's noise. On the BUTN-long base (+0.106R on 1,168 trades) it could matter.
+   - **Population:** the E3 base (`e3Base`: BUTN long, earnings ≤ 5 excluded, 23e screen, size 1.0, stop entry, exit B with the event and earnings rules), headline ATR14 at D ≥ $1.50. Built with `e3-symbol.ts`, not new copies.
+   - **Variants** (2 tries, each logged in `backtesting-experiments.md` before the run):
+     - **E14a:** initial stop at entry − 1.2 × ATR14(D);
+     - **E14b:** the default stop moved 0.5 × ATR14(D) further away (F2's rule, on the BUTN base only).
+     - In both, risk, shares and R come from the new stop. Adds, breakeven and the trail key off the new initial risk, as in E13. Matched controls use the same stop rule on their own bar.
+     - Reuse E13's stop-rule hook; E13's output stays byte-identical (tested on the E13 fixture).
+   - **Report:** `scripts/output/explore-e14-<date>.md`, in E13's layout: per run trades, net, control, win rate, ≥ 3R share, total R, R per month, stopped ≤ 1 day, median stop in ATR, post-stop ≥ 3R, pairs, paired mean R, half 1, half 2, newest 30%; the 7-check promotion-bar table; unpaired counts; exit reasons. Half split and newest-30% rule as E3. Count of tries: 2.
+   - **NAS:** a step in `run-after.sh` (`--years 5 --explore e14`).
+   - **Not in this item:** shorts, other populations, any default change, or running the vault.
+
 
 ### NAS batch (23f to 23r)
 
