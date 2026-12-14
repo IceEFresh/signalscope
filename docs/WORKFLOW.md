@@ -322,6 +322,14 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests (fixtures, no network):** the excluded keys are not tested as features; the Spearman and quintile maths on a small hand-checked fixture; rows without a session score are skipped; the n < 100 label appears; the answered-before-scan rows are dropped and counted; `aiScore` is untouched.
    - **Not in this item:** answering the queue, the import, or any rule change based on the result.
 
+23w. **Visible social-source failures and a NAS probe** (Chris approved 2026-12-14; reviewer spec; log and ops only: no score, stage or label change, no migration, no new dependency). Branch `plan/23w-social-probe`.
+   - **Problem:** `harvest-health` shows reddit, stocktwits and x at 0 hits, the same whether a source was blocked, failed or found nothing.
+   - **Per-source run status** for reddit, stocktwits and twitter: `ok` (with a hit count), `disabled` (no credential), `blocked` (401, 403, 429, or an HTML challenge page where JSON was expected), `parse_error` (page or shape changed), `error` (network). Stored where the watch-run summary lives, without a migration. `harvest-health` prints it next to the count and warns on `blocked` or `parse_error` 3 runs in a row; `disabled` is INFO. A failing source never stops a harvest.
+   - **Probe:** `scripts/probe-social.ts`, one request per source as the harvester sends it; prints URL, HTTP status, content-type, first 300 characters (token redacted) and status class. No writes. NAS step "23w social probe" in `run-after.sh` writes `scripts/output/probe-social-<date>.txt`.
+   - **Tests** on fixtures, no network.
+   - **Not in this item:** replacing a source, OAuth, paid APIs, or any change to scoring. The probe result decides the follow-up, which is Chris's call.
+   - **As built:** statuses are in `data/watchlist/source-status.json` (last 30 runs). A run is `ok` if any request was readable; the detail counts the failures. Other HTTP errors (402, 404, 5xx) are `error`.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:

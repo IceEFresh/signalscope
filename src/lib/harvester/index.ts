@@ -2,6 +2,7 @@ import { prisma, createDevPrismaClient } from "@/lib/prisma";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { AggregatedSymbol, IngestBarMetrics, IngestStp, NoveltyContext, PndAiResult, RawSignal, SignalType, WatchCheck } from "./types";
 import { fetchRedditSignals } from "./sources/reddit";
+import { resetSourceStatuses, sourceStatuses, sourceStatusLine } from "./source-status";
 import { fetchStockTwitsSignals } from "./sources/stocktwits";
 import { fetchSecInsiderSignals } from "./sources/sec-insider";
 import { fetchOptionsFlowSignals, optionsFlowSymbols } from "./sources/options-flow";
@@ -404,6 +405,7 @@ export async function fetchSignals(
 ): Promise<RawSignal[]> {
   console.log(`Fetching signals from all sources (volume/options universe: ${scanSymbols.length} symbols)...`);
   const sourceNames = ["reddit", "stocktwits", "secInsider", "optionsFlow", "volumeSpike", "twitter", "congress", "polymarket"] as const;
+  resetSourceStatuses();
   const sourceResults = await Promise.allSettled([
     fetchRedditSignals(),
     fetchStockTwitsSignals(),
@@ -425,6 +427,10 @@ export async function fetchSignals(
   const health = summarizeSourceHealth(sourceNames, sourceResults);
   if (health.empty.length > 0 || health.failed.length > 0) console.warn(health.line);
   else console.log(health.line);
+  // 23w: why a social source returned nothing
+  const social = sourceStatusLine(sourceStatuses());
+  if (social.warn) console.warn(social.line);
+  else console.log(social.line);
 
   const allSignals: RawSignal[] = sourceResults.flatMap((r) =>
     r.status === "fulfilled" ? r.value : []

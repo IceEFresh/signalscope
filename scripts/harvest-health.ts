@@ -11,6 +11,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { calendarExpiry, macroCalendar } from "@/lib/harvester/macro-calendar";
 import { watchSourceHealth } from "@/lib/harvester/watchlist";
+import { readSourceStatusRuns } from "@/lib/harvester/source-status";
 import { prisma } from "@/lib/prisma";
 import { analyzeScan, flagsFor, renderText, type ScanInput } from "@/lib/health/harvest-health";
 
@@ -79,6 +80,7 @@ async function main() {
   const bySource = await prisma.signal.groupBy({ by: ["scanId", "source"], where: { scanId: { in: ids } }, _count: { _all: true } });
   const watchHealth = watchSourceHealth(
     ids.map((scanId) => ({ scanId, bySource: Object.fromEntries(bySource.filter((g) => g.scanId === scanId).map((g) => [g.source, g._count._all])) })),
+    readSourceStatusRuns(), // 23w
   );
   console.log(["", ...watchHealth.lines, ...watchHealth.warnings].join("\n"));
   // P3-0j: the macro calendar must stay ≥ 60 days ahead

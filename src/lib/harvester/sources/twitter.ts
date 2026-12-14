@@ -1,6 +1,7 @@
 import type { RawSignal } from "../types";
 import { extractTickers, extractCashtagTickers } from "./ticker-utils";
 import { logXApiCall } from "@/lib/x-api-log";
+import { reportSourceStatus, stateForBadJson, stateForHttp, StatusTally } from "../source-status";
 
 // Single combined query — pay-per-use tier has limited search rate
 // Operators like has:cashtags and lang: require Pro tier ($5000/mo)
@@ -54,13 +55,7 @@ interface TwitterSearchResponse {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function searchTweets(
-  bearerToken: string,
-  query: string,
-  maxResults: number,
-  startTime: string,
-  nextToken?: string
-): Promise<TwitterSearchResponse | null> {
+export function xSearchUrl(query: string, maxResults: number, startTime: string, nextToken?: string): string {
   const params = new URLSearchParams({
     query,
     max_results: String(Math.min(maxResults, 100)),
@@ -70,9 +65,22 @@ async function searchTweets(
     start_time: startTime,
   });
   if (nextToken) params.set("next_token", nextToken);
+  return `https://api.x.com/2/tweets/search/recent?${params}`;
+}
 
-  const url = `https://api.x.com/2/tweets/search/recent?${params}`;
+export const X_QUERY = QUERY;
 
+async function searchTweets(
+  tally: StatusTally,
+  bearerToken: string,
+  query: string,
+  maxResults: number,
+  startTime: string,
+  nextToken?: string
+): Promise<TwitterSearchResponse | null> {
+  const url = xSearchUrl(query, maxResults, startTime, nextToken);
+
+  let contentType: string | null | undefined;
   try {
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${bearerToken}` },
@@ -83,16 +91,24 @@ async function searchTweets(
 
     if (res.status === 429) {
       console.warn("Twitter: rate limited (429), returning partial results");
+      tally.fail("blocked", "HTTP 429");
       return null;
     }
 
     if (!res.ok) {
       console.warn(`Twitter: API error ${res.status} ${res.statusText}`);
+      tally.fail(stateForHttp(res.status), `HTTP ${res.status}`);
       return null;
     }
 
-    return (await res.json()) as TwitterSearchResponse;
+    contentType = res.headers?.get("content-type");
+    const json = (await res.json()) as TwitterSearchResponse;
+    // A search with no matches has `meta` and no `data`
+    if (json?.data || json?.meta) tally.ok();
+    else tally.fail("parse_error", "no data or meta");
+    return json;
   } catch (err) {
+    tally.fail(stateForBadJson(err, contentType), err instanceof SyntaxError ? "not JSON" : "network");
     console.warn("Twitter: request error:", err);
     return null;
   }
@@ -102,6 +118,7 @@ export async function fetchTwitterSignals(): Promise<RawSignal[]> {
   const bearerToken = process.env.X_BEARER_TOKEN;
   if (!bearerToken) {
     console.warn("Twitter: X_BEARER_TOKEN not set, skipping");
+    reportSourceStatus("x", { status: "disabled", hits: 0, detail: "X_BEARER_TOKEN not set" });
     return [];
   }
 
@@ -118,8 +135,9 @@ export async function fetchTwitterSignals(): Promise<RawSignal[]> {
   let nextToken: string | undefined;
 
   let pagesFetched = 0;
+  const tally = new StatusTally();
   for (let page = 0; page < maxPages; page++) {
-    const response = await searchTweets(bearerToken, QUERY, maxResults, startTime, nextToken);
+    const response = await searchTweets(tally, bearerToken, QUERY, maxResults, startTime, nextToken);
     if (!response?.data) break;
     pagesFetched++;
 
@@ -187,5 +205,6 @@ export async function fetchTwitterSignals(): Promise<RawSignal[]> {
   }
 
   console.log(`Twitter: fetched ${signals.length} raw signals (${pagesFetched} pages)`);
+  reportSourceStatus("x", tally.result(signals.length));
   return signals;
 }
