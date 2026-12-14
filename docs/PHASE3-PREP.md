@@ -2045,3 +2045,13 @@ Spec: docs/WORKFLOW.md 23y. Code: `src/lib/eval/explore-e14.ts`; `--explore e14`
 - Post-stop ≥ 3R and "stopped ≤ 1 day" are E13's definitions.
 - Each variant runs independently, so a wider stop can change overlap skips and fills; unpaired counts are reported.
 
+## 23ab: E15 as built (2026-12-14)
+
+`src/lib/eval/explore-e15.ts`, `--explore e15`. Readings where the spec is silent:
+
+- **Median (PR #187 review):** the 252 sessions include D. When fewer than 252 values exist in them (the window start, or gaps), the median runs over the values that do exist, with at least 126; below that, null. ATR14 and the 21-session returns keep their own minimums. "Above" is strict.
+- **E15b:** population standard deviation; sessions are SPY's. XLC is left out until it has a 21-session return; any other sector ETF without one makes D null.
+- **E15c:** a symbol counts at D if it has a bar dated D and 50 bars to D. Membership is the window-wide 23e research-universe list, not point-in-time membership, so breadth carries the same survivorship as every 23e result. The report header says so.
+- **"out":** the complement of "in", so it includes the null trades; they are also counted on their own.
+- **Early nulls:** with the 126-value minimum, E15a needs 139 sessions before D and E15b 146, inside the ~206-session warm-up, so triggers at the window start have a value. (Built first with all 252 values required, which made early 2022, the base's only losing year, null and moved those trades to "out" mechanically.) The report lists null counts by year, the 2022 count on its own, and the first session with a value.
+
