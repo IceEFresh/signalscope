@@ -1,0 +1,12 @@
+{
+  "candidates": [
+    {
+      "id": "E3-5",
+      "population": "e3:E3-5",
+      "explore_commit": "0c141e0",
+      "explore_report": "explore-e3-2026-12-07.md",
+      "tries": 11,
+      "logged": "2026-12-07"
+    }
+  ]
+}

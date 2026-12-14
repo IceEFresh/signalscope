@@ -12,7 +12,7 @@
 //     -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT=$(git rev-parse --short HEAD) \
 //     harvester npx tsx scripts/simulate-aligned.ts
 // 23c exploration E1 (writes its 6 experiment rows before simulating): the same command with --years 5 --explore e1
-// Options: --years 2, --dry-run (summary only), --htf-csv (23j: only the trades CSV with the HTF assessment columns), --explore e1 … e13 (23c–23t explorations only, e11 = 23q market / sector reversal protection, e12 = 23r sympathetic earnings protection, e13 = 23t inside-day stop placement: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts), --from / --to (23b vault: refused until the --candidates runner exists), --tag <t> (23o2: -<t> on the exploration file names), --live-layers (23o2: the P3-0k layers use the live universe's profiles only, the pre-23o2 basis; by default they use the live universe, then the 23o research profile cache), --groups (23o: only the groups report, tradable-member coverage and descriptive splits, and the trades CSV with the HTF and group columns; no log rows). The plain run also carries the 23o columns and sections.
+// Options: --years 2, --dry-run (summary only), --htf-csv (23j: only the trades CSV with the HTF assessment columns), --explore e1 … e13 (23c–23t explorations only, e11 = 23q market / sector reversal protection, e12 = 23r sympathetic earnings protection, e13 = 23t inside-day stop placement: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts), --vault --candidates <file> (23v: the vault run, window 2016-12-01 to 2021-11-30, only the candidates in the file; see scripts/vault-run.ts), --from / --to (23b vault window: refused unless --vault --candidates is given), --tag <t> (23o2: -<t> on the exploration file names), --live-layers (23o2: the P3-0k layers use the live universe's profiles only, the pre-23o2 basis; by default they use the live universe, then the 23o research profile cache), --groups (23o: only the groups report, tradable-member coverage and descriptive splits, and the trades CSV with the HTF and group columns; no log rows). The plain run also carries the 23o columns and sections.
 
 import "dotenv/config";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -25,10 +25,12 @@ import { SECTOR_ETFS, industryEtfFor } from "@/lib/harvester/universe/sector-rot
 import { loadUniverse, loadUniverseProfiles, type UniverseProfiles } from "@/lib/harvester/universe/store";
 import { MARKET_ETFS } from "@/lib/harvester/universe/pyramid";
 import { zigzag } from "@/lib/harvester/universe/swings";
-import { earningsFromFile, earningsSessionsFromFile, egopSessionsFromFile } from "@/lib/harvester/edgar-earnings";
+import { earningsSessionsFromFile } from "@/lib/harvester/edgar-earnings";
 import { calendarCoverage, calendarExpiry, macroCalendar, type MacroEvent } from "@/lib/harvester/macro-calendar";
 import { commitId } from "@/lib/eval/commit";
 import { runForward } from "./forward-run";
+import { runVault } from "./vault-run";
+import { vaultMode } from "@/lib/eval/vault";
 import { baseScreenOn, RESEARCH_SCREEN_BASE } from "@/lib/harvester/universe/finviz-screens";
 import { loadResearchUniverse, universeLine } from "@/lib/harvester/universe/research-universe";
 import { atrSplitLines } from "@/lib/eval/funnel-report";
@@ -46,7 +48,8 @@ import type { SiRow } from "@/lib/harvester/finra";
 import type { SharesRow } from "@/lib/harvester/shares-outstanding";
 import type { SplitEvent } from "@/lib/harvester/splits";
 import { E9_TESTS, e9Base, e9ExperimentRow, e9Lines, accumulationAt, changeOfCharacterAt, E9_PERF_1M, E9_PERF_1W, openDistAt, openTurnAt, perfAt, perfPass, rsTurnFrom, sma50TurnAt, stage12At } from "@/lib/eval/explore-e9";
-import { E3_TESTS, e3Base, e3ExperimentRow, e3Lines, e3SplitsCsv, leaderFirstAt, sma20gt50At, weeklyTrendAt, weeklyTriggerAt, type E3Extras } from "@/lib/eval/explore-e3";
+import { E3_TESTS, e3ExperimentRow, e3Lines, e3SplitsCsv } from "@/lib/eval/explore-e3";
+import { e3SymbolTrades, layersFor, symbolInputFor } from "@/lib/eval/e3-symbol";
 import { addSpyFlips, E10_ALTS, E10_DEFAULT, E10_RUNS, e10ExperimentRow, e10Lines, e10SimOptions, eventStopFollow, newFlipTable, type EventStopFollow } from "@/lib/eval/explore-e10";
 import { E6_RUNS, E6_SPEC, E6_VARIANTS, e6ExperimentRow, e6SimOptions } from "@/lib/eval/explore-e6";
 import { E13_RUNS, E13_VARIANTS, annotatePostStop, e13ExperimentRow, e13Lines, e13SimOptions, type E13Variant } from "@/lib/eval/explore-e13";
@@ -57,7 +60,7 @@ import { E4_ESTIMATORS, e4ExperimentRow, e4Lines, e4Rooms, e4TradesCsv } from "@
 import { usualMoveRR } from "@/lib/eval/watch-entries";
 import { E1_RUNS, E1_VARIANTS, e1ExperimentRow, e1Lines, e1SimOptions, e1TradesCsv, reentryOk } from "@/lib/eval/explore-e1";
 import { lastExperimentNumber } from "@/lib/eval/report";
-import { scanSymbol, spyRegimeByDate } from "@/lib/eval/stp-sim";
+import { spyRegimeByDate } from "@/lib/eval/stp-sim";
 import { LEVEL_SWING_K } from "@/lib/eval/funnel";
 import { alignmentSeries, type Alignment } from "@/lib/eval/aligned";
 import { evaluateFunnel, simulateFunnelSymbol, type FunnelContext, type FunnelCounts, type FunnelTrade, type SymbolInput } from "@/lib/eval/funnel-sim";
@@ -157,13 +160,10 @@ async function main() {
   // 22z: forward tests F1 / F2 and the one descriptive F2 run on the backfill; nothing below runs
   if (process.argv.includes("--forward") || process.argv.includes("--stop05-backfill")) return runForward(process.argv);
   // (--forward handles its own --from for dry looks, so the vault check comes after it)
-  // 23b: a vault window (--from / --to) may only be simulated by a vault run that prints just the
-  // candidates named in its --candidates file (PHASE3-PREREG "Research protocol"). That runner
-  // isn't defined yet, so refuse before any vault data is read.
-  if (vaultWindowArg(process.argv))
-    throw new Error(
-      "--from / --to select the locked vault (2016-12 to 2021-11). PHASE3-PREREG \"Research protocol\": no report, chart or summary of it is opened except in a vault run that prints only the candidates in its --candidates file, and that runner isn't built yet. Nothing was read.",
-    );
+  // 23v: the vault run (--vault --candidates <file>) prints only the candidates in its file; nothing below runs
+  // 23b: a vault window (--from / --to) may only be simulated by that vault run (PHASE3-PREREG
+  // "Research protocol"); vaultMode refuses it, before any vault data is read, without --vault.
+  if (vaultMode(process.argv, vaultWindowArg(process.argv) != null)) return runVault(process.argv);
   const years = Number(arg("--years") ?? 2);
   const dryRun = process.argv.includes("--dry-run");
   const explore = arg("--explore");
@@ -506,16 +506,8 @@ async function main() {
     const prof = lProfiles[symbol];
     const sectorEtf = prof?.sector ? SECTOR_ETFS[prof.sector] ?? null : null;
     const industryEtf = industryEtfFor(prof?.industry);
-    const input: SymbolInput = {
-      symbol,
-      bars,
-      scanned: scanSymbol(symbol, bars, sessions, undefined, efJson ? egopSessionsFromFile(efJson) : undefined),
-      pivots: zigzag(bars, LEVEL_SWING_K),
-      pyramid: { market: [null, null, null], sector: null, industry: null },
-      earnings: efJson ? earningsSessionsFromFile(efJson) : undefined,
-      earningsFrom: efJson ? earningsFromFile(efJson) : undefined,
-    };
-    const layers = { industry: industryEtf ? align.get(industryEtf) ?? null : null, sector: sectorEtf ? align.get(sectorEtf) ?? null : null, market: MARKET_ETFS.map((e) => align.get(e) ?? null) };
+    const input: SymbolInput = symbolInputFor(symbol, bars, sessions, efJson);
+    const layers = layersFor(align, sectorEtf, industryEtf);
     if (e1) {
       // 23c: p3k3_all under exit B and the six E1 variants; nothing else runs
       const c3 = p3k3Candidates(input, layers, ctx);
@@ -576,26 +568,9 @@ async function main() {
       continue;
     }
     if (e3) {
-      // 23k: the F1 base (BUTN long, earnings ≤ 5 excluded) at size 1.0, tagged with the 23j columns and E3's extras
-      const c3 = p3k3Candidates(input, layers, ctx);
-      const weekly = buildTf(bars, "w");
+      // 23k: the F1 base (BUTN long, earnings ≤ 5 excluded) at size 1.0, tagged with the 23j columns and E3's extras (23v: shared with the vault runner)
       const secBars = sectorEtf ? (existsSync(join(ETF_DIR, `${sectorEtf}.json`)) ? load(ETF_DIR, `${sectorEtf}.json`) : null) : null;
-      const secWeekly = secBars ? buildTf(secBars, "w") : null;
-      const secIndex = secBars ? new Map(secBars.map((b, i) => [barDateOf(b) ?? "", i])) : null;
-      const tag = (c: Candidate): Partial<FunnelTrade> => {
-        const d = c.setup.i;
-        const sd = secIndex?.get(c.date);
-        const extras: E3Extras = {
-          sma20gt50: sma20gt50At(bars, d),
-          leaderFirst: leaderFirstAt(bars, spyCloseOn, d),
-          weeklyTrend: weeklyTrendAt(weekly, d),
-          weeklyTrigger: weeklyTriggerAt(weekly, d),
-          sectorWeeklyTrend: secWeekly && sd != null ? weeklyTrendAt(secWeekly, sd) : null,
-        };
-        return { e3: extras } as Partial<FunnelTrade>;
-      };
-      const ts = simulateFunnelSymbol(input, c3, "e3_base", "stop", ctx, { member: e3Base, size: () => 1, tag }).trades;
-      htf?.tag(ts, bars, sessions, sectorEtf, industryEtf);
+      const ts = e3SymbolTrades({ input, layers, ctx, sessions, spyCloseOn, secBars, sectorEtf, industryEtf, htf });
       e3.trades.push(...ts);
       if ((n + 1) % 200 === 0) console.log(`[explore e3] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       continue;
