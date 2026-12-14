@@ -2,6 +2,11 @@
 
 Chris's decisions, newest first: the date, his words where given, and what changed. Every session reads this file (see WORKFLOW "Decisions live in the repo"). Earlier decisions (Phases 1 to 3, up to 2026-11-30) live in PLAN.md, PHASE3-PREREG.md and PHASE3-PREP.md.
 
+## 2026-12-14
+
+### Vault (23v)
+- **E3-5 goes to the vault first.** "E3-5 cleared the promotion bar on the 2026-12-08 batch (321 trades, +0.140R, control −0.217R, 11 E3 tries); it gets the first vault run." Chris approved 23v, the vault runner (`simulate-aligned --vault --candidates`), with E3-5 (sector in the top 3 of 11 on ≥ 2 of 1 week / 1 month / 1 quarter) as its first candidate. Spec: WORKFLOW 23v. The builder never runs the vault; Chris runs `scripts/nas/run-vault.sh`.
+
 ## 2026-12-07
 
 ### Groups and layers (00:27 PT, answers to the 23o PR's questions in #168)
@@ -103,4 +108,5 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-07 | chore/security-lockfile, Dependabot lockfile fixes (Chris, 09:13, "Proceed"): cross-spawn, ws, viem (in range), effect via an `overrides` pin, lockfile only; Haiku tier | haiku (claude-haiku-5-5) | New. Five checks and npm audit (0 vulnerabilities) pass. No major bump needed, so nothing left out. Prisma stays at 7.10.1 (the audit-suggested fix was a major downgrade to 6.12.0, not taken). |
 | 2026-12-07 | #177 23t, merge main and E13 report intro line (manual fire, plan/23t-explore-e13) | haiku (claude-haiku-5-5) | Approved at 201ad90 (comment 7496412109). Merged main (d453b69, #176) with no force-push; the one conflict was DECISIONS.md, kept both rows; package files matched main. Added the post-stop ≥ 3R sentence to `e13Lines`. Ready for review. |
 | 2026-12-07 | 23u session AI score in the Phase 3 harness (plan/23u-session-shadow-compare), new item: data-source and report work | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet. The run message arrived after the first push (built from the reviewer handoff), so a second commit aligned it to the full spec. Log only: no score, stage, label, migration or live-harvest change. |
+| 2026-12-14 | 23v vault runner, E3-5 first candidate (plan/23v-vault-runner), new item: vault boundary and look-ahead (Opus row) | opus (claude-opus-5-5) | New. The E3 per-symbol step moved to `e3-symbol.ts` unchanged and shared by the exploration and the vault run; identity and look-ahead tests on fixtures. The vault was not run or read. |
 | 2026-12-14 | 23w social-source statuses and NAS probe (plan/23w-social-probe), new item, manual fire | sonnet (claude-sonnet-5-5) | New. Log and ops only: no score, stage, label, migration or dependency. Status history is a JSON file in data/watchlist. |

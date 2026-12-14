@@ -5,6 +5,9 @@
 //
 //   docker compose --profile harvest run --rm -v "$PWD/scripts/output:/app/scripts/output" \
 //     harvester npx tsx scripts/backfill-research-profiles.ts [--retry-empty] [--limit N]
+// 23v: --from / --to (the vault window) reads the vault's research universe (scripts/output/vault) and adds its
+// symbols to the same cache in scripts/output. A profile is today's Yahoo sector / industry, not vault price data,
+// and the vault run reads the layer profiles exactly as the 5-year run does (live universe, then this cache).
 import "dotenv/config";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,6 +15,7 @@ import { prisma } from "@/lib/prisma";
 import { fetchAssetProfile, fetchProfilesWith, logProfileStats } from "@/lib/harvester/fundamentals";
 import { loadUniverse, loadUniverseProfiles, type UniverseProfiles } from "@/lib/harvester/universe/store";
 import { loadResearchUniverse } from "@/lib/harvester/universe/research-universe";
+import { outputRoot, vaultWindowArg } from "@/lib/harvester/universe/backfill";
 import { loadProfileCache, mergeProfileCache, missingProfiles, PROFILE_CACHE_FILE } from "@/lib/harvester/universe/profile-cache";
 
 const ROOT = "scripts/output";
@@ -21,8 +25,9 @@ const arg = (name: string) => {
 };
 
 async function main() {
-  const research = loadResearchUniverse(ROOT);
-  if (!research) throw new Error(`${ROOT}/research-universe.json not found: run scripts/research-universe.ts first`);
+  const uRoot = outputRoot(vaultWindowArg(process.argv));
+  const research = loadResearchUniverse(uRoot);
+  if (!research) throw new Error(`${uRoot}/research-universe.json not found: run scripts/research-universe.ts first`);
   let live: UniverseProfiles = {};
   try {
     const u = await loadUniverse();

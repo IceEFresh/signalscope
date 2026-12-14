@@ -1,0 +1,252 @@
+/**
+ * 23v: the vault runner's rules (PHASE3-PREREG "Research protocol"; docs/WORKFLOW.md 23b, 23v). Pure functions:
+ * the candidates file, the population registry, the one-run-per-candidate guard on the experiment log, the
+ * coverage preflight, the KEEP verdict and the report. The runner (`vault-run.ts`, `scripts/vault-run.ts`)
+ * does the reading. Nothing here reads vault data.
+ */
+import { isHeadline } from "./stp-sim";
+import type { FunnelTrade } from "./funnel-sim";
+import { E3_TESTS } from "./explore-e3";
+
+/** The locked vault window (PHASE3-PREREG "Research protocol"); `--vault` runs only this. */
+export const VAULT_FROM = "2016-12-01";
+export const VAULT_TO = "2021-11-30";
+/** The preflight stops when a vault coverage share is below this fraction of the 5-year run's. */
+export const PREFLIGHT_MIN = 0.95;
+/** The refusal for --from / --to (or --candidates) without --vault: nothing is read. */
+export const VAULT_REFUSAL =
+  '--from / --to select the locked vault (2016-12 to 2021-11). PHASE3-PREREG "Research protocol": no report, chart or summary of it is opened except in a vault run, `--vault --candidates <file>`, which prints only the candidates in its file. Nothing was read.';
+/**
+ * simulate-aligned's vault gate, before anything is read: true for a vault run (`--vault`); throws VAULT_REFUSAL for
+ * a vault window (`--from` / `--to`) or a candidates file without `--vault`; false otherwise. The window itself is
+ * checked by vaultWindowArg.
+ */
+export function vaultMode(argv: readonly string[], hasWindow: boolean): boolean {
+  if (argv.includes("--vault")) return true;
+  if (hasWindow || argv.includes("--candidates")) throw new Error(VAULT_REFUSAL);
+  return false;
+}
+/** Vault KEEP: at least this many trades over the whole vault. */
+export const VAULT_KEEP_MIN_TRADES = 200;
+
+export interface VaultCandidate {
+  id: string;
+  population: string;
+  explore_commit: string;
+  explore_report: string;
+  tries: number;
+  logged: string;
+}
+
+/** The candidates file: `{ "candidates": [ … ] }` or a bare array. Throws on a missing or mistyped field or a repeated id. */
+export function parseCandidates(json: unknown): VaultCandidate[] {
+  const list = Array.isArray(json) ? json : (json as { candidates?: unknown } | null)?.candidates;
+  if (!Array.isArray(list) || list.length === 0) throw new Error("candidates file: no candidates");
+  const seen = new Set<string>();
+  return list.map((x, k) => {
+    const c = x as Record<string, unknown>;
+    for (const f of ["id", "population", "explore_commit", "explore_report", "logged"] as const)
+      if (typeof c[f] !== "string" || !(c[f] as string).trim()) throw new Error(`candidates file: entry ${k + 1} has no ${f}`);
+    if (typeof c.tries !== "number" || !Number.isInteger(c.tries) || c.tries < 1) throw new Error(`candidates file: entry ${k + 1} has no tries (a positive integer)`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(c.logged as string)) throw new Error(`candidates file: entry ${k + 1} logged must be YYYY-MM-DD`);
+    if (!/^[A-Za-z0-9-]+$/.test(c.id as string)) throw new Error(`candidates file: entry ${k + 1} id ${c.id}: letters, digits and hyphens only`);
+    if (seen.has(c.id as string)) throw new Error(`candidates file: ${c.id} appears twice`);
+    seen.add(c.id as string);
+    return { id: c.id, population: c.population, explore_commit: c.explore_commit, explore_report: c.explore_report, tries: c.tries, logged: c.logged } as VaultCandidate;
+  });
+}
+
+/** One population the vault can run: which base it simulates and which of the base's trades it keeps. */
+export interface VaultPopulation {
+  name: string;
+  /** The base simulation (only E3's for now). */
+  base: "e3";
+  label: string;
+  /** Kept trades: the base's headline trades (stop arm, ATR14 at D ≥ $1.50) passing the test. */
+  keep: (t: FunnelTrade) => boolean;
+}
+
+/**
+ * The registry. To start, only the E3 tests (23k): base `e3Base` (BUTN long, 23e base screen, earnings ≤ 5
+ * excluded, size 1.0, exit B), the headline ATR14 ≥ $1.50 cut, each trade's own matched control, as E3 ran.
+ */
+export const VAULT_POPULATIONS: ReadonlyMap<string, VaultPopulation> = new Map(
+  E3_TESTS.map((x) => [`e3:${x.id}`, { name: `e3:${x.id}`, base: "e3" as const, label: x.label, keep: (t: FunnelTrade) => t.arm === "stop" && isHeadline(t) && x.pass(t) }]),
+);
+
+/** Resolves a population name, or throws before any data is read. */
+export function resolvePopulation(name: string): VaultPopulation {
+  const p = VAULT_POPULATIONS.get(name);
+  if (!p) throw new Error(`unknown vault population "${name}" (known: ${[...VAULT_POPULATIONS.keys()].join(", ")}). Nothing was read.`);
+  return p;
+}
+
+const VAULT_MODEL = "vault run";
+const cell = (s: string) => s.replace(/\|/g, "/");
+const cellsOf = (line: string) => line.split("|").slice(1, -1).map((c) => c.trim());
+const isVaultRowFor = (line: string, id: string) => {
+  const c = cellsOf(line);
+  return c.length >= 14 && c[7] === VAULT_MODEL && c[13].includes(`candidate ${id} (`);
+};
+
+/** The experiment-log row numbers that already hold a vault run of `id` (pending ones included: a candidate is never retried). */
+export function vaultRowsFor(md: string, id: string): number[] {
+  return md
+    .split("\n")
+    .filter((l) => /^\|\s*\d+\s*\|/.test(l) && isVaultRowFor(l, id))
+    .map((l) => Number(cellsOf(l)[0]));
+}
+
+/** Refuses every candidate that already has a vault row. */
+export function assertNotRun(md: string, candidates: readonly VaultCandidate[]): void {
+  const done = candidates.map((c) => [c.id, vaultRowsFor(md, c.id)] as const).filter(([, rows]) => rows.length);
+  if (done.length)
+    throw new Error(`already run in the vault (one run per candidate, never retried): ${done.map(([id, rows]) => `${id} (row ${rows.join(", ")})`).join("; ")}. Nothing was read.`);
+}
+
+export const RESULT_PENDING = "result pending";
+
+/** The row written before the run. */
+export function vaultExperimentRow(c: VaultCandidate, meta: { number: number; date: string; commit: string; reportPath: string }): string {
+  const desc = `VAULT RUN (23v), candidate ${c.id} (population ${c.population}; exploration ${c.explore_report} at ${c.explore_commit}; count of tries ${c.tries}; logged ${c.logged}), window ${VAULT_FROM} to ${VAULT_TO}, logged before the run. One run, never retried. Judged by the vault KEEP: at least ${VAULT_KEEP_MIN_TRADES} trades, net expectancy > 0 and above control in both halves. Report: ${meta.reportPath}. Result: ${RESULT_PENDING}.`;
+  return `| ${meta.number} | ${meta.date} | ${meta.commit} | n/a | n/a | n/a | n/a | ${VAULT_MODEL} | pending | n/a | n/a | n/a | n/a | ${cell(desc)} |`;
+}
+
+/** Fills in the result of `id`'s pending vault row: the status and the result text. */
+export function fillVaultRow(md: string, id: string, status: "keep" | "drop", result: string): string {
+  let hits = 0;
+  const out = md.split("\n").map((l) => {
+    if (!/^\|\s*\d+\s*\|/.test(l) || !isVaultRowFor(l, id) || !l.includes(`Result: ${RESULT_PENDING}.`)) return l;
+    hits++;
+    const c = cellsOf(l);
+    c[8] = status;
+    c[13] = c[13].replace(`Result: ${RESULT_PENDING}.`, `Result: ${cell(result)}`);
+    return `| ${c.join(" | ")} |`;
+  });
+  if (hits !== 1) throw new Error(`experiment log: expected one pending vault row for ${id}, found ${hits}`);
+  return out.join("\n");
+}
+
+export interface VaultSlice {
+  n: number;
+  exp: number | null;
+  control: number | null;
+  nControl: number;
+  winRate: number | null;
+  share3R: number | null;
+  totalR: number;
+}
+
+export type VaultScored = Pick<FunnelTrade, "scanId" | "netR" | "controlNetR">;
+
+const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+export function vaultSlice(ts: readonly VaultScored[]): VaultSlice {
+  const c = ts.filter((t) => t.controlNetR != null).map((t) => t.controlNetR!);
+  return {
+    n: ts.length,
+    exp: mean(ts.map((t) => t.netR)),
+    control: mean(c),
+    nControl: c.length,
+    winRate: ts.length ? ts.filter((t) => t.netR > 0).length / ts.length : null,
+    share3R: ts.length ? ts.filter((t) => t.netR >= 3).length / ts.length : null,
+    totalR: ts.reduce((a, t) => a + t.netR, 0),
+  };
+}
+
+export interface VaultVerdict {
+  whole: VaultSlice;
+  half1: VaultSlice;
+  half2: VaultSlice;
+  keep: boolean;
+  checks: Array<{ label: string; ok: boolean }>;
+}
+
+const posAbove = (s: VaultSlice) => s.exp != null && s.exp > 0 && s.control != null && s.exp > s.control;
+
+/**
+ * PHASE3-PREREG vault KEEP: at least 200 trades (over the whole vault), and net expectancy > 0 and above its
+ * matched control in each half (split at the vault's midpoint session `mid`: half 2 starts on it).
+ */
+export function vaultVerdict(ts: readonly VaultScored[], mid: string): VaultVerdict {
+  const whole = vaultSlice(ts);
+  const half1 = vaultSlice(ts.filter((t) => t.scanId < mid));
+  const half2 = vaultSlice(ts.filter((t) => t.scanId >= mid));
+  const checks = [
+    { label: `≥ ${VAULT_KEEP_MIN_TRADES} trades`, ok: whole.n >= VAULT_KEEP_MIN_TRADES },
+    { label: "half 1: net > 0 and above control", ok: posAbove(half1) },
+    { label: "half 2: net > 0 and above control", ok: posAbove(half2) },
+  ];
+  return { whole, half1, half2, keep: checks.every((c) => c.ok), checks };
+}
+
+const f = (x: number | null, d = 3) => (x == null ? "–" : x.toFixed(d));
+const pct = (x: number | null) => (x == null ? "–" : `${(100 * x).toFixed(1)}%`);
+const row = (name: string, s: VaultSlice) => `| ${name} | ${s.n} | ${f(s.exp)} | ${f(s.control)} | ${pct(s.winRate)} | ${pct(s.share3R)} | ${f(s.totalR, 1)} |`;
+
+/** The vault report: per candidate only the whole and the two halves, the verdict, the count of tries and a survivorship line. */
+export function vaultReportLines(
+  results: ReadonlyArray<{ candidate: VaultCandidate; verdict: VaultVerdict }>,
+  meta: { date: string; commit: string; from: string; to: string; mid: string; survivorship: string },
+): string[] {
+  const out = [
+    `# Vault run (${meta.date}, ${meta.commit})`,
+    "",
+    `Triggers ${meta.from} to ${meta.to}; half 2 starts ${meta.mid}. Vault KEEP (PHASE3-PREREG "Research protocol"): at least ${VAULT_KEEP_MIN_TRADES} trades, net expectancy > 0 and above control in both halves. One run per candidate, never retried.`,
+    "",
+  ];
+  for (const { candidate: c, verdict: v } of results) {
+    out.push(
+      `## Candidate ${c.id} (${c.population})`,
+      "",
+      "| slice | trades | net exp R | control exp R | win rate | ≥ 3R share | total R |",
+      "|---|---|---|---|---|---|---|",
+      row("whole vault", v.whole),
+      row("half 1", v.half1),
+      row("half 2", v.half2),
+      "",
+      `**Verdict: ${v.keep ? "KEEP" : "DROP"}** (${v.checks.map((k) => `${k.label}: ${k.ok ? "yes" : "no"}`).join("; ")}).`,
+      "",
+      `Count of tries: ${c.tries} (exploration ${c.explore_report} at ${c.explore_commit}).`,
+      "",
+      `Survivorship: ${meta.survivorship}`,
+      "",
+    );
+  }
+  return out;
+}
+
+/** The share of a coverage count: `have` of `of`, or null when there is nothing to cover. */
+export interface CoverageShares {
+  /** Research-universe symbols with a chart bar file. */
+  bars: number | null;
+  /** Window sessions with a bar, averaged over the 11 sector ETFs (sec_rank_*). */
+  sectorEtfs: number | null;
+  /** Symbols with bars whose EDGAR earnings file covers the window start (F1 excludes earnings ≤ 5). */
+  earnings: number | null;
+  /** Symbols with bars that have a sector (live universe, then the 23o profile cache). */
+  profiles: number | null;
+}
+
+export const COVERAGE_LABELS: Record<keyof CoverageShares, string> = {
+  bars: "research symbols with chart bars",
+  sectorEtfs: "sector ETF sessions with bars (11 ETFs)",
+  earnings: "symbols with EDGAR earnings from the window start",
+  profiles: "symbols with a sector profile",
+};
+
+/** The preflight: counts only. Stops (ok false) when any vault share is below 95% of the 5-year run's, or is missing. */
+export function preflightCheck(vault: CoverageShares, five: CoverageShares): { ok: boolean; lines: string[]; missing: string[] } {
+  const lines = ["| coverage | vault | 5-year | vault ÷ 5-year |", "|---|---|---|---|"];
+  const missing: string[] = [];
+  for (const k of Object.keys(COVERAGE_LABELS) as Array<keyof CoverageShares>) {
+    const v = vault[k];
+    const r = five[k];
+    const ratio = v != null && r != null && r > 0 ? v / r : null;
+    lines.push(`| ${COVERAGE_LABELS[k]} | ${pct(v)} | ${pct(r)} | ${ratio == null ? "–" : ratio.toFixed(3)} |`);
+    if (v == null || r == null) missing.push(`${COVERAGE_LABELS[k]}: ${v == null ? "no vault data" : "no 5-year reference"}`);
+    else if (r > 0 && v < PREFLIGHT_MIN * r) missing.push(`${COVERAGE_LABELS[k]}: vault ${pct(v)} < 95% of the 5-year ${pct(r)}`);
+  }
+  return { ok: missing.length === 0, lines, missing };
+}
+

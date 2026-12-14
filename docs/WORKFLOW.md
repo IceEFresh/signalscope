@@ -322,6 +322,24 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests (fixtures, no network):** the excluded keys are not tested as features; the Spearman and quintile maths on a small hand-checked fixture; rows without a session score are skipped; the n < 100 label appears; the answered-before-scan rows are dropped and counted; `aiScore` is untouched.
    - **Not in this item:** answering the queue, the import, or any rule change based on the result.
 
+23v. **Vault runner: `simulate-aligned --vault --candidates <file>`, with E3-5 as its first candidate** (Chris approved 2026-12-14; Opus reviewer spec; WORKFLOW 23b, PHASE3-PREREG "Research protocol"; as built in PHASE3-PREP "23v"). Branch `plan/23v-vault-runner`. The builder never runs the vault and never opens vault data. Tests use fixtures only. Tier: Opus (vault boundary, look-ahead).
+   - **Candidates file:** `scripts/vault/candidates-2026-12-14.json` is the format. Each entry has `id` ("E3-5"), `population` (a name the code resolves to a filter plus a control, e.g. `e3:E3-5`), `explore_commit` (0c141e0), `explore_report` ("explore-e3-2026-12-07.md"), `tries` (11) and `logged` (a date).
+     - Populations resolve through a registry. To start, the E3 tests (`E3_TESTS`, base `e3Base`, the headline ATR14 ≥ $1.50 cut, the same matched control and the same exit B / F1 rules as E3) are the only entries. An unknown name refuses before any data is read.
+     - Same symbol rule as the exploration (23e base screen, the vault's own universe, survivorship noted).
+   - **Guard:**
+     - `--from` / `--to` stay refused unless `--vault --candidates` is given. `--vault` runs the window 2016-12-01 to 2021-11-30 from `scripts/output/vault/` only.
+     - Before reading any data, the runner checks `scripts/backtesting-experiments.md` and refuses a candidate id that already has a vault row (each candidate gets one run, never retried). It writes the vault row (candidate, commit, date, "result pending") before the run, then fills in the result.
+   - **Output:** `scripts/output/vault-<date>.md`, with only, per candidate:
+     - trades, net expectancy, control expectancy, win rate, ≥ 3R share and total R;
+     - the same numbers for each half of the vault (split at the midpoint session);
+     - the KEEP verdict: at least 200 trades, net > 0 and above control, in both halves;
+     - the count of tries, and a survivorship line.
+     - No descriptive sections, no splits, no gate counts, no SPY table and no trades CSV.
+   - **Coverage preflight:** counts only, no results, before simulating. It covers the symbols in the vault universe with chart bars; the sector ETF bars the `sec_rank_*` features need (E3-5 ranks the 11 sector ETFs on 1w / 1m / 1q); earnings coverage (F1 excludes earnings ≤ 5); and profiles for the sector map (live, then the 23o profile cache). If any is below 95% of the 5-year run's equivalent, it stops and prints what's missing. The backfill steps the 23e-added symbols and the vault ETFs need go in `scripts/nas/run-vault.sh`, guarded, resumable and additive, ending with the single vault run and its `Send:` line.
+   - **Look-ahead:** the vault run uses the same feature code as the 5-year run. Tests: the E3-5 population on a small fixture gives identical trades with and without the `--vault` window plumbing; the sector ranks at D use only bars ≤ D.
+   - **Tests (fixtures, no network):** an unknown population refuses; a repeated candidate id refuses; `--from` without `--vault` still refuses; the report has only the allowed sections; the KEEP logic on hand-made halves, including 199 vs 200 trades; the preflight stops below 95%.
+   - **Not in this item:** running the vault, any other candidate, or any rule change.
+
 23w. **Visible social-source failures and a NAS probe** (Chris approved 2026-12-14; reviewer spec; log and ops only: no score, stage or label change, no migration, no new dependency). Branch `plan/23w-social-probe`.
    - **Problem:** `harvest-health` shows reddit, stocktwits and x at 0 hits, the same whether a source was blocked, failed or found nothing.
    - **Per-source run status** for reddit, stocktwits and twitter: `ok` (with a hit count), `disabled` (no credential), `blocked` (401, 403, 429, or an HTML challenge page where JSON was expected), `parse_error` (page or shape changed), `error` (network). Stored where the watch-run summary lives, without a migration. `harvest-health` prints it next to the count and warns on `blocked` or `parse_error` 3 runs in a row; `disabled` is INFO. A failing source never stops a harvest.
