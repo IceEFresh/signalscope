@@ -8,8 +8,11 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 - **The vault KEEP's 200 trades count over the whole vault, not per half** (Chris).
 - **Sector ranks before 2018-06 are out of the 10 ETFs that existed then** (reviewer reading, unchallenged).
 - **A pending vault row with no report may be retried by hand, and the retry is logged here** (reviewer reading).
-- **E3-5 vault run: DROP.** 193 trades; half 1 −0.203R vs control +0.023R; half 2 +0.337R vs −0.213R.
+- **E3-5 vault run (2026-12-14, 6c2777f): DROP:** fewer than 200 trades; half 1 not positive or above control. The numbers stay off GitHub (Project results doc); row 33 of `scripts/backtesting-experiments.md` carries this verdict only.
 - **23x approved** (Chris): the BUTN-long base goes to the vault only if it first passes the promotion bar. Spec: WORKFLOW 23x.
+- **Vault and bar runs are recorded in an append-only ledger outside git, `scripts/output/vault/ledger.jsonl`** (reviewer, 23x review; the NAS resets the tracked experiment log before every pull). The vault guard and the bar guard refuse when either the ledger or the experiment log has the run. E3-5 is seeded by the NAS scripts.
+- **One bar run per population** (reviewer reading of the builder's question, 23x review): a FAIL is never re-run on a later window. A re-run of `run-base-vault.sh` gates on the logged report.
+- **Vault results stay off the public repo** (reviewer reading, 23x review): verdict text only in GitHub; trade counts and R values stay in the Project results doc.
 ### Wider stop on BUTN longs (23y)
 - **E14 approved** by Chris (run message, 2026-12-14; no quote available). Two tries on the E3 BUTN-long base: a 1.2 ATR stop, and the default stop 0.5 ATR further out. Exploration only; exit B is unchanged. Spec: WORKFLOW 23y.
 
@@ -120,4 +123,5 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-14 | 23v vault runner, E3-5 first candidate (plan/23v-vault-runner), new item: vault boundary and look-ahead (Opus row) | opus (claude-opus-5-5) | New. The E3 per-symbol step moved to `e3-symbol.ts` unchanged and shared by the exploration and the vault run; identity and look-ahead tests on fixtures. The vault was not run or read. |
 | 2026-12-14 | 23w social-source statuses and NAS probe (plan/23w-social-probe), new item, manual fire | sonnet (claude-sonnet-5-5) | New. Log and ops only: no score, stage, label, migration or dependency. Status history is a JSON file in data/watchlist. |
 | 2026-12-14 | 23x BUTN-long base behind a promotion-bar gate (plan/23x-base-vault-gate), new item | sonnet (claude-sonnet-5-5) | New. |
+| 2026-12-14 | PR #183 (23x) fix round 1: vault and bar ledger, one bar run per population, row 33 | opus (claude-opus-5-5) | Answering REQUEST_CHANGES (4 points). Main (#184) merged in first. |
 | 2026-12-14 | 23y E14 wider initial stop on BUTN longs (plan/23y-explore-e14), new exploration | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration). Reuses the E13 `stopRule` hook; no change to `stp-sim.ts` or `funnel-sim.ts` logic. `e3-symbol.ts` (shared with the vault run) gains an optional `run` override. |

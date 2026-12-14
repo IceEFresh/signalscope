@@ -4,9 +4,9 @@
 #   - the data steps run first and are additive and resumable (each skips what's already cached);
 #   - the vault run only starts when every data step succeeded;
 #   - simulate-aligned --vault itself refuses a candidate that already has a vault row in
-#     scripts/backtesting-experiments.md, and stops before writing that row if the coverage preflight
+#     scripts/backtesting-experiments.md or a line in scripts/output/vault/ledger.jsonl (23x), and stops before writing that row if the coverage preflight
 #     (counts only, no results) is below 95% of the 5-year run's. Re-running this script after a preflight
-#     stop is safe; re-running it after the run is refused by the experiment log.
+#     stop is safe; re-running it after the run is refused by the experiment log and the ledger.
 # Nothing else opens vault data. Don't look under scripts/output/vault/.
 #
 # From the repo root on the NAS, with run-next.sh and run-after.sh finished:
@@ -31,6 +31,15 @@ if pgrep -f "run-next.sh|run-after.sh" > /dev/null; then
   echo "[vault] run-next.sh or run-after.sh is still running: wait for it. Stopping."; exit 1
 fi
 [ -e "$OUT/vault/backfill-bars/SPY.json" ] || { echo "[vault] no vault chart cache: run-next.sh step 6 hasn't run. Stopping."; exit 1; }
+
+# 23x: the append-only vault and bar ledger, outside git, so resetting scripts/backtesting-experiments.md can't
+# reopen a run. E3-5 ran before the ledger existed: add its line if it's missing. Never edit or delete this file.
+LEDGER="$OUT/vault/ledger.jsonl"
+if ! grep -qF '"kind":"vault","id":"E3-5"' "$LEDGER" 2>/dev/null; then
+  [ -s "$LEDGER" ] && [ -n "$(tail -c1 "$LEDGER")" ] && echo >> "$LEDGER"
+  echo '{"kind":"vault","id":"E3-5","date":"2026-12-14","commit":"6c2777f"}' >> "$LEDGER"
+  echo "[vault] ledger: added E3-5 (run 2026-12-14 at 6c2777f)"
+fi
 
 COMMIT=$(git rev-parse --short HEAD)
 echo "[vault] $(date -Is) commit $COMMIT, docker compose --profile harvest build"

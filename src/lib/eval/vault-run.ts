@@ -3,8 +3,8 @@
  * is given (scripts/output/vault for a vault run), with the same per-symbol code as the 5-year exploration
  * (e3-symbol.ts). No database, no network.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { parseChartBars, type DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { BENCHMARK_SYMBOL } from "@/lib/harvester/universe/snapshot";
 import { backfillSessions, barDateOf } from "@/lib/harvester/universe/backfill";
@@ -19,7 +19,17 @@ import type { FunnelContext, FunnelTrade } from "./funnel-sim";
 import { newHtfTagger } from "./htf-tagger";
 import { spyRegimeByDate } from "./stp-sim";
 import { e3SymbolTrades, layersFor, symbolInputFor } from "./e3-symbol";
-import type { CoverageShares } from "./vault";
+import { LEDGER_PATH, parseLedger, type CoverageShares, type LedgerEntry } from "./vault";
+
+/** 23x: the vault and bar ledger, outside git (empty if the file doesn't exist yet). */
+export function readLedger(path = LEDGER_PATH): LedgerEntry[] {
+  return parseLedger(existsSync(path) ? readFileSync(path, "utf8") : null);
+}
+/** Appends to the ledger (never rewrites it). */
+export function appendLedger(text: string, path = LEDGER_PATH): void {
+  mkdirSync(dirname(path), { recursive: true });
+  appendFileSync(path, text);
+}
 
 export const dirsOf = (root: string) => ({
   bars: join(root, "backfill-bars"),

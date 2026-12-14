@@ -15,8 +15,8 @@ import type { MacroEvent } from "@/lib/harvester/macro-calendar";
 import { promotionBar, slice, type E1Cuts, type Scored } from "./explore-e1";
 import { heldOutFrom } from "./fudge-sweep";
 import { lastExperimentNumber } from "./report";
-import { resolvePopulation, VAULT_TO } from "./vault";
-import { dirsOf, e3BaseTrades } from "./vault-run";
+import { assertBarNotRun, ledgerLine, resolvePopulation, VAULT_TO } from "./vault";
+import { appendLedger, dirsOf, e3BaseTrades, readLedger } from "./vault-run";
 
 export const BAR_YEARS = 5;
 /** Populations with a registered count of tries. 23x: the bare base only. */
@@ -97,6 +97,8 @@ export interface BarRun {
   /** The 5-year backfill root (scripts/output). */
   root: string;
   logPath: string;
+  /** The vault and bar ledger (scripts/output/vault/ledger.jsonl). */
+  ledgerPath: string;
   profiles: () => Promise<UniverseProfiles>;
   events: readonly MacroEvent[];
   commit: string;
@@ -104,10 +106,12 @@ export interface BarRun {
   progress?: (n: number, of: number) => void;
 }
 
-/** Logs the experiment row, then simulates, then writes the report. Returns its path and verdict. */
+/** Refuses a second bar run of the population, then logs the ledger line and the experiment row, then simulates, then writes the report. Returns its path and verdict. */
 export async function runBar(o: BarRun): Promise<{ reportPath: string; verdict: "PASS" | "FAIL" }> {
   const { population, tries, note } = barArgs(o.argv);
   const pop = resolvePopulation(population);
+  // one bar run per population (23x review): the log and the ledger, before anything is read
+  assertBarNotRun(readFileSync(o.logPath, "utf8"), population, readLedger(o.ledgerPath));
   const now = o.now ?? new Date();
   const date = now.toISOString().slice(0, 10);
   if (!o.events.length) throw new Error("macro calendar is empty: the event size and stop rules need it");
@@ -122,6 +126,7 @@ export async function runBar(o: BarRun): Promise<{ reportPath: string; verdict: 
   const reportPath = join(o.root, barReportName(population, date));
   const md = readFileSync(o.logPath, "utf8");
   const n = lastExperimentNumber(md) + 1;
+  appendLedger(ledgerLine({ kind: "bar", population, date, commit: o.commit, report: reportPath }), o.ledgerPath);
   appendFileSync(o.logPath, (md.endsWith("\n") ? "" : "\n") + barExperimentRow(population, tries, { number: n, date, commit: o.commit, reportPath }) + "\n");
 
   const { trades, used, research } = e3BaseTrades({ root: o.root, sessionList, profiles, events: o.events, now, progress: o.progress });

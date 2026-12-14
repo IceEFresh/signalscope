@@ -3,14 +3,15 @@
 # the 5-year backfill. Steps: --bar e3:base (logs its row, writes scripts/output/bar-e3-base-<date>.md), then
 # the gate reads that report's BAR_VERDICT line. FAIL: "bar failed: no vault run", exit 0, no vault step.
 # PASS: the vault data steps (additive; cached files are skipped) and the one vault run, with the same guard
-# and preflight as run-vault.sh. Nothing else opens vault data. Don't look under scripts/output/vault/.
+# and preflight as run-vault.sh. Every bar and vault run is also recorded in scripts/output/vault/ledger.jsonl,
+# outside git; a re-run of this script gates on the logged bar report instead of running the bar again. Nothing else opens vault data. Don't look under scripts/output/vault/.
 #
 # From the repo root on the NAS, with no other batch running:
 #
 #   git pull && nohup bash scripts/nas/run-base-vault.sh > scripts/output/run-base-vault.log 2>&1 &
 #
-# Send: this log, scripts/output/bar-e3-base-*.md, scripts/output/vault-*.md (if it ran) and
-# scripts/backtesting-experiments.md.
+# Send: this log, scripts/output/bar-e3-base-*.md, scripts/output/vault-*.md (if it ran),
+# scripts/output/vault/ledger.jsonl and scripts/backtesting-experiments.md.
 set -u
 cd "$(dirname "$0")/../.."
 OUT="$PWD/scripts/output"
@@ -28,6 +29,15 @@ if pgrep -f "run-next.sh|run-after.sh|run-vault.sh" > /dev/null; then
   echo "[vault] run-next.sh, run-after.sh or run-vault.sh is still running: wait for it. Stopping."; exit 1
 fi
 [ -e "$OUT/vault/backfill-bars/SPY.json" ] || { echo "[vault] no vault chart cache: run-next.sh step 6 hasn't run. Stopping."; exit 1; }
+
+# 23x: the append-only vault and bar ledger, outside git, so resetting scripts/backtesting-experiments.md can't
+# reopen a run. E3-5 ran before the ledger existed: add its line if it's missing. Never edit or delete this file.
+LEDGER="$OUT/vault/ledger.jsonl"
+if ! grep -qF '"kind":"vault","id":"E3-5"' "$LEDGER" 2>/dev/null; then
+  [ -s "$LEDGER" ] && [ -n "$(tail -c1 "$LEDGER")" ] && echo >> "$LEDGER"
+  echo '{"kind":"vault","id":"E3-5","date":"2026-12-14","commit":"6c2777f"}' >> "$LEDGER"
+  echo "[vault] ledger: added E3-5 (run 2026-12-14 at 6c2777f)"
+fi
 
 COMMIT=$(git rev-parse --short HEAD)
 echo "[vault] $(date -Is) commit $COMMIT, docker compose --profile harvest build"
@@ -50,13 +60,23 @@ run() {  # run <label> <extra docker args...> -- <script and args...>
 HEAP=(-e NODE_OPTIONS=--max-old-space-size=6144)
 LOG=(-v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md")
 
-# The bar, on the 5-year backfill only. The gate reads the report this run writes (newer than the marker).
-MARK=$(mktemp)
-run "BAR e3:base" "${HEAP[@]}" "${LOG[@]}" -- scripts/simulate-aligned.ts --bar e3:base
-[ "$FAILED" -eq 0 ] || { echo "[vault] $(date -Is) the bar run failed: no vault run. Fix it and re-run this script."; rm -f "$MARK"; exit 1; }
-REPORT=$(find "$OUT" -maxdepth 1 -name 'bar-e3-base-*.md' -newer "$MARK" | head -1)
-rm -f "$MARK"
-[ -n "$REPORT" ] || { echo "[vault] no new bar report: no vault run. Stopping."; exit 1; }
+# The bar, on the 5-year backfill only, once: a population gets one bar run, never re-run on a later window
+# (the ledger and the experiment log both refuse a second). On a re-run of this script, the gate reads the report
+# the ledger names. Otherwise the bar runs and the gate reads the report it writes (newer than the marker).
+BAR_LINE=$(grep -F '"kind":"bar","population":"e3:base"' "$LEDGER" 2>/dev/null | head -1)
+if [ -n "$BAR_LINE" ]; then
+  REPORT_REL=$(printf '%s\n' "$BAR_LINE" | sed -n 's/.*"report":"\([^"]*\)".*/\1/p')
+  echo "[vault] the bar already ran ($BAR_LINE): no second bar run; gating on $REPORT_REL"
+  REPORT="$PWD/$REPORT_REL"
+  [ -n "$REPORT_REL" ] && [ -e "$REPORT" ] || { echo "[vault] the ledger's bar report is missing: no vault run. Stopping."; exit 1; }
+else
+  MARK=$(mktemp)
+  run "BAR e3:base" "${HEAP[@]}" "${LOG[@]}" -- scripts/simulate-aligned.ts --bar e3:base
+  [ "$FAILED" -eq 0 ] || { echo "[vault] $(date -Is) the bar run failed: no vault run. Send this log (once the bar is in the ledger, a re-run gates on its report and never runs it again)."; rm -f "$MARK"; exit 1; }
+  REPORT=$(find "$OUT" -maxdepth 1 -name 'bar-e3-base-*.md' -newer "$MARK" | head -1)
+  rm -f "$MARK"
+  [ -n "$REPORT" ] || { echo "[vault] no new bar report: no vault run. Stopping."; exit 1; }
+fi
 docker compose --profile harvest run --rm --no-deps -v "$OUT:/app/scripts/output" harvester npx tsx scripts/bar-gate.ts "scripts/output/$(basename "$REPORT")"
 case $? in
   0) echo "[vault] bar passed: $(basename "$REPORT")" ;;
@@ -83,4 +103,4 @@ fi
 run "VAULT RUN E3-0"             "${HEAP[@]}" "${LOG[@]}" -- scripts/simulate-aligned.ts --vault --candidates $CANDIDATES
 [ "$FAILED" -eq 0 ] || exit 1
 
-echo "[vault] $(date -Is) DONE. Send: this log, scripts/output/bar-e3-base-*.md, scripts/output/vault-*.md and scripts/backtesting-experiments.md."
+echo "[vault] $(date -Is) DONE. Send: this log, scripts/output/bar-e3-base-*.md, scripts/output/vault-*.md, scripts/output/vault/ledger.jsonl and scripts/backtesting-experiments.md."
