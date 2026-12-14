@@ -65,6 +65,8 @@ export interface VaultPopulation {
   label: string;
   /** Kept trades: the base's headline trades (stop arm, ATR14 at D ≥ $1.50) passing the test. */
   keep: (t: FunnelTrade) => boolean;
+  /** 23ac: a date regime on top of `keep`; the matched controls are drawn from in-regime days too. */
+  regime?: "E15b";
 }
 
 const e3Headline = (t: FunnelTrade) => t.arm === "stop" && isHeadline(t);
@@ -77,8 +79,15 @@ export const VAULT_POPULATIONS: ReadonlyMap<string, VaultPopulation> = new Map(
   [
     ...E3_TESTS.map((x) => ({ name: `e3:${x.id}`, base: "e3" as const, label: x.label, keep: (t: FunnelTrade) => e3Headline(t) && x.pass(t) })),
     { name: "e3:base", base: "e3" as const, label: "the bare base, no E3 test", keep: e3Headline },
-  ].map((p) => [p.name, p]),
+    { name: "e15:E15b", base: "e3" as const, label: "the bare base when sector dispersion is above its own median (E15b)", keep: e3Headline, regime: "E15b" as const },
+  ].map((p): [string, VaultPopulation] => [p.name, p]),
 );
+
+/** The base trades a population keeps. A regime population needs its regime and throws without it. */
+export function populationTrades(p: VaultPopulation, trades: readonly FunnelTrade[], regime?: ReadonlyMap<string, boolean | null>): FunnelTrade[] {
+  if (p.regime && !regime) throw new Error(`${p.name}: needs the ${p.regime} regime`);
+  return trades.filter((t) => p.keep(t) && (!p.regime || regime!.get(t.scanId) === true));
+}
 
 /** Resolves a population name, or throws before any data is read. */
 export function resolvePopulation(name: string): VaultPopulation {
@@ -288,6 +297,42 @@ export function vaultReportLines(
     );
   }
   return out;
+}
+
+/** 23ac: the SPY and sector ETF bars a regime population needs, from here on (252-session median plus 21-session returns before 2016-12). */
+export const REGIME_WARMUP_FROM = "2015-11-01";
+/** Slack for the first bar on or after REGIME_WARMUP_FROM (weekend, holiday). */
+export const REGIME_FIRST_BY = "2015-11-06";
+/** XLC lists in mid-2018; the regime leaves it out until it has a 21-session return. */
+export const REGIME_LATE_ETF = "XLC";
+
+/**
+ * 23ac: the warm-up coverage a regime population needs, counts only. SPY must start by REGIME_FIRST_BY and cover
+ * 95% of weekdays less holidays (≥ 0.93 of weekdays) from REGIME_WARMUP_FROM to `to`; each sector ETF must start
+ * by REGIME_FIRST_BY and have 95% of SPY's sessions since. XLC is counted from its own first bar.
+ */
+export function regimeCoverage(dates: ReadonlyMap<string, readonly string[]>, to: string): { ok: boolean; lines: string[]; missing: string[] } {
+  const spy = (dates.get("SPY") ?? []).filter((d) => d >= REGIME_WARMUP_FROM && d <= to);
+  const lines = ["| regime warm-up | first bar | share since 2015-11 |", "|---|---|---|"];
+  const missing: string[] = [];
+  for (const [sym, all] of dates) {
+    const own = all.filter((d) => d >= REGIME_WARMUP_FROM && d <= to);
+    const first = all.length ? [...all].sort()[0] : null;
+    let of: number;
+    if (sym === "SPY") {
+      let weekdays = 0;
+      for (let t = Date.parse(`${REGIME_WARMUP_FROM}T12:00:00Z`); t <= Date.parse(`${to}T12:00:00Z`); t += 86_400_000) if (new Date(t).getUTCDay() % 6 !== 0) weekdays++;
+      of = weekdays;
+    } else of = spy.filter((d) => sym !== REGIME_LATE_ETF || (first != null && d >= first)).length;
+    const have = sym === "SPY" ? own.length : new Set(own).size;
+    const share = of ? have / of : 0;
+    lines.push(`| ${sym} | ${first ?? "none"} | ${pct(share)} |`);
+    const late = sym !== REGIME_LATE_ETF && (first == null || first > REGIME_FIRST_BY);
+    const need = sym === "SPY" ? 0.93 : PREFLIGHT_MIN;
+    if (late) missing.push(`${sym}: bars start ${first ?? "never"}, need ${REGIME_FIRST_BY} or earlier`);
+    else if (share < need) missing.push(`${sym}: ${pct(share)} of sessions since 2015-11 (need ${pct(need)})`);
+  }
+  return { ok: missing.length === 0, lines, missing };
 }
 
 /** The share of a coverage count: `have` of `of`, or null when there is nothing to cover. */

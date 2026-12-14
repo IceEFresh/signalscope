@@ -392,6 +392,11 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests** (fixtures): each regime input including the 252-session median and the XLC start, look-ahead, null handling, in plus out equals the base, the bar table.
    - **Not in this item:** shorts, other populations, the vault, or any default change.
 
+23ac. **F3 forward test and E15b for the vault** (Chris approved 2026-12-14; Opus reviewer spec; log only: no default rule, score, stage, label or Pine change, no migration; as built in PHASE3-PREP "23ac"). Branch `plan/23ac-f3-e15b`. Tier: Sonnet.
+   - **F3 in `forward-sim.ts` / `--forward`:** F1's population kept only when `dispersionRegime` (explore-e15.ts) is true at D, from the live bar store's SPY and sector ETF bars; null regime counted and excluded; triggers from 2026-12-15; control inside the regime on its own date; verdict rules as F1. F1 and F2 unchanged. PHASE3-PREREG "Forward test F3".
+   - **Vault:** `e15:E15b` in `VAULT_POPULATIONS` (E3 base + E15b, in-regime matched control), `scripts/vault/candidates-2027-01-02.json` (E15-B), `run-vault.sh [candidates file]`, a preflight on SPY and sector ETF bars from 2015-11.
+   - **Not in this item:** running the vault or changing E15. Chris runs the vault on or after 2027-01-02.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:

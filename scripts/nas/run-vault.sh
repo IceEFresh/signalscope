@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 23v: the first vault run (PHASE3-PREREG "Research protocol"; docs/WORKFLOW.md 23v). Candidate E3-5, from
-# scripts/vault/candidates-2026-12-14.json. Each candidate gets ONE vault run and is never retried, so:
+# 23v: a vault run (PHASE3-PREREG "Research protocol"; docs/WORKFLOW.md 23v, 23ac). The candidates file is
+# the first argument, default scripts/vault/candidates-2026-12-14.json (E3-5, already run). Each candidate gets ONE vault run and is never retried, so:
 #   - the data steps run first and are additive and resumable (each skips what's already cached);
 #   - the vault run only starts when every data step succeeded;
 #   - simulate-aligned --vault itself refuses a candidate that already has a vault row in
@@ -13,18 +13,22 @@
 #
 #   git pull && nohup bash scripts/nas/run-vault.sh > scripts/output/run-vault.log 2>&1 &
 #
+# 23ac, E15-B (on or after 2027-01-02):
+#
+#   git pull && nohup bash scripts/nas/run-vault.sh scripts/vault/candidates-2027-01-02.json > scripts/output/run-vault.log 2>&1 &
+#
 # Send: this log, scripts/output/vault-<date>-<ids>.md and scripts/backtesting-experiments.md (its new vault row).
 set -u
 cd "$(dirname "$0")/../.."
 OUT="$PWD/scripts/output"
 FROM=2016-12-01
 TO=2021-11-30
-CANDIDATES=scripts/vault/candidates-2026-12-14.json
+CANDIDATES=${1:-scripts/vault/candidates-2026-12-14.json}
 # 23s: web bind-mounts scripts/output/ai-queue, and Synology's Docker won't create a missing bind source
 mkdir -p "$OUT/ai-queue" && { chown 1001:1001 "$OUT/ai-queue" 2>/dev/null || true; }
 
-for f in scripts/vault-run.ts src/lib/eval/vault.ts src/lib/eval/vault-run.ts src/lib/eval/e3-symbol.ts "$CANDIDATES"; do
-  [ -e "$f" ] || { echo "[vault] $f missing: 23v isn't on this checkout (git pull). Stopping."; exit 1; }
+for f in scripts/vault-run.ts src/lib/eval/vault.ts src/lib/eval/vault-run.ts src/lib/eval/e3-symbol.ts src/lib/eval/explore-e15.ts "$CANDIDATES"; do
+  [ -e "$f" ] || { echo "[vault] $f missing: not on this checkout (git pull), or a wrong candidates path. Stopping."; exit 1; }
 done
 grep -q vaultWindowArg scripts/backfill-research-profiles.ts || { echo "[vault] backfill-research-profiles has no vault mode (git pull). Stopping."; exit 1; }
 if pgrep -f "run-next.sh|run-after.sh" > /dev/null; then
@@ -67,7 +71,8 @@ LOG=(-v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experi
 # excludes earnings ≤ 5); the ETF step fetches any vault ETF not cached yet (the 11 sector ETFs for sec_rank_*,
 # QQQ / DIA / IWM, the industry ETFs); the profiles step adds the vault-only symbols' Yahoo sector / industry to
 # scripts/output/backfill-profiles.json, the cache the 5-year run's layers read.
-run "vault: ETFs"                -- scripts/simulate-stp.ts --dataset backfill --from $FROM --to $TO
+# 23ac: 400 warm-up days, so SPY and the sector ETFs reach 2015-11 (the E15b regime); a shorter cached chart is refetched
+run "vault: ETFs"                -- scripts/simulate-stp.ts --dataset backfill --from $FROM --to $TO --warmup-days 400
 run "vault: research universe"   -- scripts/research-universe.ts --from $FROM --to $TO
 run "vault: earnings"            -- scripts/backfill-earnings.ts --from $FROM --to $TO
 run "vault: profiles (23o cache)" -- scripts/backfill-research-profiles.ts --from $FROM --to $TO
@@ -77,7 +82,7 @@ if [ "$FAILED" -ne 0 ]; then
   exit 1
 fi
 
-# The single vault run: E3-5. Preflight first (counts only); then the row, the simulation, the report.
-run "VAULT RUN E3-5"             "${HEAP[@]}" "${LOG[@]}" -- scripts/simulate-aligned.ts --vault --candidates $CANDIDATES
+# The single vault run of $CANDIDATES. Preflight first (counts only); then the row, the simulation, the report.
+run "VAULT RUN $CANDIDATES"      "${HEAP[@]}" "${LOG[@]}" -- scripts/simulate-aligned.ts --vault --candidates "$CANDIDATES"
 
 echo "[vault] $(date -Is) DONE. Send: this log, scripts/output/vault-<date>-<ids>.md and scripts/backtesting-experiments.md."

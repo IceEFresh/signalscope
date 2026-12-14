@@ -16,6 +16,7 @@ import { earningsFromFile } from "@/lib/harvester/edgar-earnings";
 import type { MacroEvent } from "@/lib/harvester/macro-calendar";
 import { alignmentSeries, type Alignment } from "./aligned";
 import type { FunnelContext, FunnelTrade } from "./funnel-sim";
+import { dispersionRegime, type Regime } from "./explore-e15";
 import { newHtfTagger } from "./htf-tagger";
 import { spyRegimeByDate } from "./stp-sim";
 import { e3SymbolTrades, layersFor, symbolInputFor } from "./e3-symbol";
@@ -91,13 +92,32 @@ export function coverageShares(root: string, profiles: UniverseProfiles, now = n
   };
 }
 
+/** 23ac: SPY and the sector ETFs for a regime: SPY from the ETF cache (it has the longer warm-up) else the chart cache. */
+function regimeBars(root: string, now: Date): { spy: DailyBar[]; etfs: Map<string, DailyBar[]> } {
+  const d = dirsOf(root);
+  const load = loader(now);
+  return { spy: load(d.etfs, BENCHMARK_SYMBOL) ?? load(d.bars, BENCHMARK_SYMBOL) ?? [], etfs: new Map(sectorEtfList().map((e) => [e, load(d.etfs, e) ?? []])) };
+}
+
+/** 23ac: the session dates of each of those, for the warm-up coverage count. */
+export function regimeDates(root: string, now = new Date()): Map<string, string[]> {
+  const { spy, etfs } = regimeBars(root, now);
+  return new Map([[BENCHMARK_SYMBOL, spy] as const, ...etfs].map(([sym, bars]) => [sym, bars.map(barDateOf).filter((x): x is string => x != null)]));
+}
+
+/** 23ac: E15b on a root, by the exploration's own function. */
+export function rootDispersionRegime(root: string, now = new Date()): Regime {
+  const { spy, etfs } = regimeBars(root, now);
+  return dispersionRegime(spy, etfs);
+}
+
 /**
  * The E3 base trades (23k) on a root, exactly as `simulate-aligned --explore e3` builds them: the root's SPY
  * and ETF bars for the layers and the 23j context, its research universe for the symbols, its EDGAR earnings,
  * and `profiles` (the research-run layer profiles) for the sector and industry ETFs. Triggers only on
  * `sessionList`; bars after the last session are read only to exit trades.
  */
-export function e3BaseTrades(opts: { root: string; sessionList: readonly string[]; profiles: UniverseProfiles; events: readonly MacroEvent[]; now?: Date; progress?: (n: number, of: number) => void }): { trades: FunnelTrade[]; used: number; research: ResearchUniverse } {
+export function e3BaseTrades(opts: { root: string; sessionList: readonly string[]; profiles: UniverseProfiles; events: readonly MacroEvent[]; now?: Date; progress?: (n: number, of: number) => void; controlRegime?: Regime }): { trades: FunnelTrade[]; used: number; research: ResearchUniverse } {
   const now = opts.now ?? new Date();
   const d = dirsOf(opts.root);
   const load = loader(now);
@@ -111,7 +131,8 @@ export function e3BaseTrades(opts: { root: string; sessionList: readonly string[
   const ctx: FunnelContext = { sessions: allSessions, events: opts.events, regime: spyRegimeByDate(spy), researchBase: RESEARCH_SCREEN_BASE };
   const align = new Map<string, Map<string, Alignment>>([[BENCHMARK_SYMBOL, alignmentSeries(spy, barDateOf)]]);
   if (existsSync(d.etfs))
-    for (const f of readdirSync(d.etfs).filter((x) => x.endsWith(".json"))) {
+    // 23ac: an SPY file in the ETF cache is the regime's warm-up only; the market layer keeps the chart cache's SPY
+    for (const f of readdirSync(d.etfs).filter((x) => x.endsWith(".json") && x !== `${BENCHMARK_SYMBOL}.json`)) {
       const sym = f.replace(/\.json$/, "");
       align.set(sym, alignmentSeries(load(d.etfs, sym)!, barDateOf));
     }
@@ -137,7 +158,9 @@ export function e3BaseTrades(opts: { root: string; sessionList: readonly string[
     const input = symbolInputFor(symbol, bars, sessions, efJson);
     const layers = layersFor(align, sectorEtf, industryEtf);
     const secBars = sectorEtf ? load(d.etfs, sectorEtf) : null;
-    trades.push(...e3SymbolTrades({ input, layers, ctx, sessions, spyCloseOn, secBars, sectorEtf, industryEtf, htf }));
+    const regime = opts.controlRegime;
+    const controlExclude = regime ? (k: number) => regime.get(barDateOf(bars[k]) ?? "") !== true : undefined;
+    trades.push(...e3SymbolTrades({ input, layers, ctx, sessions, spyCloseOn, secBars, sectorEtf, industryEtf, htf, controlExclude }));
     opts.progress?.(n + 1, symbols.length);
   }
   htf.finish();

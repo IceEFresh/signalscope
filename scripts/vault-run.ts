@@ -16,8 +16,8 @@ import { researchLayers } from "@/lib/harvester/universe/profile-cache";
 import { macroCalendar } from "@/lib/harvester/macro-calendar";
 import { commitId } from "@/lib/eval/commit";
 import { lastExperimentNumber } from "@/lib/eval/report";
-import { assertNotRun, assertReportFree, fillVaultRow, ledgerLine, parseCandidates, preflightCheck, resolvePopulation, VAULT_FROM, VAULT_TO, vaultExperimentRow, vaultReportLines, vaultReportPath, vaultVerdict, type VaultCandidate, type VaultVerdict } from "@/lib/eval/vault";
-import { appendLedger, coverageShares, e3BaseTrades, readLedger, windowSessions } from "@/lib/eval/vault-run";
+import { assertNotRun, assertReportFree, fillVaultRow, ledgerLine, parseCandidates, populationTrades, preflightCheck, regimeCoverage, resolvePopulation, VAULT_FROM, VAULT_TO, vaultExperimentRow, vaultReportLines, vaultReportPath, vaultVerdict, type VaultCandidate, type VaultVerdict } from "@/lib/eval/vault";
+import { appendLedger, coverageShares, e3BaseTrades, readLedger, regimeDates, rootDispersionRegime, windowSessions } from "@/lib/eval/vault-run";
 
 const LOG_PATH = "scripts/backtesting-experiments.md";
 
@@ -70,6 +70,13 @@ export async function runVault(argv: readonly string[]): Promise<void> {
   console.log(`[vault] preflight (counts only): vault ${vault.window}, ${vault.withBars}/${vault.symbols} research symbols with bars, ${vault.sessions} sessions; 5-year ${five.window}, ${five.withBars}/${five.symbols}, ${five.sessions} sessions`);
   for (const l of pf.lines) console.log(`[vault] ${l}`);
   if (!pf.ok) throw new Error(`preflight: vault coverage below 95% of the 5-year run's. Missing: ${pf.missing.join("; ")}. Run scripts/nas/run-vault.sh's data steps; no row was written and nothing was simulated.`);
+  // 23ac: a regime population also needs SPY and the sector ETFs from 2015-11 (counts only)
+  const needsRegime = pops.some(([, p]) => p.regime);
+  if (needsRegime) {
+    const rc = regimeCoverage(regimeDates(VAULT_ROOT, now), VAULT_TO);
+    for (const l of rc.lines) console.log(`[vault] ${l}`);
+    if (!rc.ok) throw new Error(`preflight: regime warm-up coverage is short. Missing: ${rc.missing.join("; ")}. Run scripts/nas/run-vault.sh's data steps; no row was written and nothing was simulated.`);
+  }
 
   // 4. the rows, before the simulation
   const commit = commitId();
@@ -81,18 +88,25 @@ export async function runVault(argv: readonly string[]): Promise<void> {
   // 5. the simulation, vault root only
   const sessionList = windowSessions(VAULT_ROOT, VAULT_FROM, VAULT_TO, now);
   const t0 = Date.now();
-  const { trades, research } = e3BaseTrades({
-    root: VAULT_ROOT,
-    sessionList,
-    profiles: layers.profiles,
-    events: macroCalendar(),
-    now,
-    progress: (n, of) => {
-      if (n % 200 === 0) console.log(`[vault] ${n}/${of} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-    },
-  });
+  const regime = needsRegime ? rootDispersionRegime(VAULT_ROOT, now) : undefined;
+  const simulate = (controlRegime?: typeof regime) =>
+    e3BaseTrades({
+      root: VAULT_ROOT,
+      sessionList,
+      profiles: layers.profiles,
+      events: macroCalendar(),
+      now,
+      controlRegime,
+      progress: (n, of) => {
+        if (n % 200 === 0) console.log(`[vault] ${n}/${of} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+      },
+    });
+  // A regime population is simulated again with in-regime controls (the trades are the base's)
+  const plain = pops.some(([, p]) => !p.regime) ? simulate() : undefined;
+  const inRegime = needsRegime ? simulate(regime) : undefined;
+  const { research } = (plain ?? inRegime)!;
   const mid = sessionList[Math.floor(sessionList.length / 2)] ?? "";
-  const results: Array<{ candidate: VaultCandidate; verdict: VaultVerdict }> = pops.map(([c, p]) => ({ candidate: c, verdict: vaultVerdict(trades.filter(p.keep), mid) }));
+  const results: Array<{ candidate: VaultCandidate; verdict: VaultVerdict }> = pops.map(([c, p]) => ({ candidate: c, verdict: vaultVerdict(populationTrades(p, (p.regime ? inRegime! : plain!).trades, regime), mid) }));
 
   // 6. the report and the rows' results
   mkdirSync(DEFAULT_OUTPUT_ROOT, { recursive: true });
