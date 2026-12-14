@@ -1672,7 +1672,7 @@ Spec: PHASE3-PREREG "Research protocol" (Chris, 2026-11-30).
   - `backfill-form4`: `vault/backfill-form4` with its own raw cache `vault/edgar-form4`.
   - `backfill-finra`: `vault/backfill-finra` with raw files and floats in `vault/finra`. Short interest is fetched to `--to`, not today.
   - `backfill-house-ptr`: `vault/backfill-house-ptr` with its own raw cache `vault/house-ptr`. PTRs filed from `from` − 45 days to `to`; past-year indexes aren't refetched.
-  - `simulate-aligned`: with `--from` / `--to` it **refuses before reading anything**. The protocol allows vault data only in a vault run that prints the candidates in its `--candidates` file, and that runner isn't defined yet.
+  - `simulate-aligned`: with `--from` / `--to` it **refuses before reading anything**. The protocol allows vault data only in a vault run that prints the candidates in its `--candidates` file, and that runner isn't defined yet. (23v built it: `--vault --candidates <file>`; `--from` / `--to` without it still refuse.)
 - **Floats and the universe:** both are today's (current members, current Yahoo floats), as in the 5-year backfill. That survivorship is why a vault KEEP goes forward as a paper test.
 
 ## 23c: exploration E1, earlier breakeven + one re-entry (as built)
@@ -2015,3 +2015,24 @@ Spec: docs/WORKFLOW.md 23u. Code: `src/lib/eval/session-compare.ts`; `candidateK
 - **Multiple testing:** no correction is computed in code. The report counts `results.length`; the only hard-coded count was 94 in PHASE3-PREREG and its test, now 97.
 - **Health report:** `harvest-health.ts` is unchanged, so `session_ai` has no coverage line there. The import script already prints its counts.
 - **NAS:** no `run-after.sh` step. The comparison needs imported answers and 7-day returns. Rebuild the harvester image before the next `validate-features` run.
+
+## 23v: the vault runner, E3-5 first (as built)
+
+Spec: docs/WORKFLOW.md 23v (Chris, 2026-12-14). PHASE3-PREREG "Research protocol". Nothing in this item runs or reads the vault.
+- **Run (NAS only):** `scripts/nas/run-vault.sh` → `simulate-aligned --vault --candidates scripts/vault/candidates-2026-12-14.json`. `--vault` runs alone (no `--explore`, `--forward` or `--years`); `--from` / `--to`, if given, must be exactly 2016-12-01 / 2021-11-30. `--from` / `--to` or `--candidates` without `--vault` refuse (`vaultMode`, `VAULT_REFUSAL`) before anything is read.
+- **Order** (`scripts/vault-run.ts`):
+  1. parse the candidates file (`parseCandidates`: every field present, `tries` a positive integer, no id twice) and resolve every population (`resolvePopulation`); an unknown name refuses;
+  2. refuse any candidate with a vault row in `scripts/backtesting-experiments.md` (`assertNotRun`; a row with model `vault run` naming `candidate <id> (`, pending or filled);
+  3. the coverage preflight (counts only), which stops below 95% of the 5-year run's shares, with no row written;
+  4. append one `vault run` / `pending` row per candidate ("Result: result pending");
+  5. simulate on `scripts/output/vault/` only;
+  6. write `scripts/output/vault-<date>.md`, then fill each row's status (`keep` / `drop`) and result (`fillVaultRow`).
+- **Registry** (`vault.ts` `VAULT_POPULATIONS`): `e3:E3-1` … `e3:E3-11`. Each keeps the E3 base's stop-arm headline trades (ATR14 at D ≥ $1.50) passing that test; the control is each trade's own matched control, as in the E3 report.
+- **Same feature code:** the E3 per-symbol step (symbol input, layers, `e3Base` trades with E3's extras and the 23j columns) moved out of `simulate-aligned.ts` into `e3-symbol.ts` unchanged; `--explore e3` and the vault run (`vault-run.ts` `e3BaseTrades`) both call it. The vault run reads the vault root's SPY, ETF, earnings and research-universe files and the same layer profiles as the 5-year run (live universe, then `scripts/output/backfill-profiles.json`).
+- **Window and halves:** triggers on the SPY sessions from 2016-12-01 to 2021-11-30 (`windowSessions`, equal to `backfillSessions` with `vaultWindowArg`'s since / until); half 2 starts on the session at the middle index, as E3's halves do.
+- **KEEP** (`vaultVerdict`): ≥ 200 trades over the whole vault, and in each half net expectancy > 0 and above the half's mean matched control. Reading to confirm: "at least 200 trades" is over the whole vault, not per half.
+- **Report** (`vaultReportLines`): per candidate, the whole vault and each half (trades, net expectancy, control expectancy, win rate (net R > 0), ≥ 3R share (net R ≥ 3), total R), the verdict with its three checks, the count of tries and the 23e survivorship note. Nothing else.
+- **Preflight** (`coverageShares`, `preflightCheck`), each as a share, vault vs the 5-year root over each research universe's window: research symbols with chart bars; window sessions with a bar, averaged over the 11 sector ETFs (XLC starts 2018-06, so the vault's share is about 97% of the 5-year's, not 100%); symbols with bars whose EDGAR earnings file starts on or before the window's first session; symbols with bars that have a sector profile.
+- **NAS data steps** (`run-vault.sh`, additive and resumable): vault ETFs, the vault research universe (adds the 23e symbols' charts), vault earnings, and `backfill-research-profiles --from / --to` (new: reads the vault research universe and adds its symbols to the `scripts/output` profile cache, so the layers read one cache). The vault run starts only if every data step succeeded.
+- **Tests** (`vault-runner.test.ts`, fixtures written by `fixtures/vault/vault-root.ts`): the refusals, the row guard, KEEP at 199 / 200 trades, the report sections, the preflight at 95%, identical E3 and E3-5 trades from the vault plumbing and from the exploration wiring on the same bars, and unchanged sector ranks for trades at or before a cut when every ETF bar after the cut changes.
+
