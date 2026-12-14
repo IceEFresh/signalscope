@@ -66,12 +66,17 @@ export interface VaultPopulation {
   keep: (t: FunnelTrade) => boolean;
 }
 
+const e3Headline = (t: FunnelTrade) => t.arm === "stop" && isHeadline(t);
+
 /**
- * The registry. To start, only the E3 tests (23k): base `e3Base` (BUTN long, 23e base screen, earnings ≤ 5
- * excluded, size 1.0, exit B), the headline ATR14 ≥ $1.50 cut, each trade's own matched control, as E3 ran.
+ * The registry: the E3 tests (23k) and, since 23x, the bare E3 base. Base: `e3Base` (BUTN long, 23e base screen,
+ * earnings ≤ 5 excluded, size 1.0, exit B), the headline ATR14 ≥ $1.50 cut, each trade's own matched control, as E3 ran.
  */
 export const VAULT_POPULATIONS: ReadonlyMap<string, VaultPopulation> = new Map(
-  E3_TESTS.map((x) => [`e3:${x.id}`, { name: `e3:${x.id}`, base: "e3" as const, label: x.label, keep: (t: FunnelTrade) => t.arm === "stop" && isHeadline(t) && x.pass(t) }]),
+  [
+    ...E3_TESTS.map((x) => ({ name: `e3:${x.id}`, base: "e3" as const, label: x.label, keep: (t: FunnelTrade) => e3Headline(t) && x.pass(t) })),
+    { name: "e3:base", base: "e3" as const, label: "the bare base, no E3 test", keep: e3Headline },
+  ].map((p) => [p.name, p]),
 );
 
 /** Resolves a population name, or throws before any data is read. */
@@ -97,11 +102,63 @@ export function vaultRowsFor(md: string, id: string): number[] {
     .map((l) => Number(cellsOf(l)[0]));
 }
 
-/** Refuses every candidate that already has a vault row. */
-export function assertNotRun(md: string, candidates: readonly VaultCandidate[]): void {
-  const done = candidates.map((c) => [c.id, vaultRowsFor(md, c.id)] as const).filter(([, rows]) => rows.length);
+/**
+ * 23x: the append-only ledger of vault and bar runs, outside git (`scripts/output/vault/ledger.jsonl`), so a reset
+ * of the tracked experiment log (`git checkout -- scripts/backtesting-experiments.md` before a NAS pull) can't
+ * reopen a run. One JSON line per run, written before it starts: `{"kind":"vault","id":…}` or
+ * `{"kind":"bar","population":…,"report":…}`, with its date and commit. Both guards read the ledger and the log.
+ */
+export const LEDGER_PATH = "scripts/output/vault/ledger.jsonl";
+export type LedgerEntry =
+  | { kind: "vault"; id: string; date: string; commit: string }
+  | { kind: "bar"; population: string; date: string; commit: string; report: string };
+/** The run already done before the ledger existed (23v, row 33); the NAS scripts add it if it's missing. */
+export const LEDGER_SEED: LedgerEntry = { kind: "vault", id: "E3-5", date: "2026-12-14", commit: "6c2777f" };
+
+/** The ledger's entries. A missing file is an empty ledger; a line that isn't a vault or bar entry throws (refuse, never skip). */
+export function parseLedger(text: string | null): LedgerEntry[] {
+  if (text == null) return [];
+  return text
+    .split("\n")
+    .map((l, k) => [l.trim(), k + 1] as const)
+    .filter(([l]) => l)
+    .map(([l, k]) => {
+      let e: Record<string, unknown>;
+      try {
+        e = JSON.parse(l);
+      } catch {
+        throw new Error(`vault ledger line ${k} is not JSON. Nothing was read.`);
+      }
+      const key = e?.kind === "vault" ? "id" : e?.kind === "bar" ? "population" : null;
+      if (!key || typeof e[key] !== "string" || !e[key]) throw new Error(`vault ledger line ${k} is not a vault or bar entry. Nothing was read.`);
+      return e as unknown as LedgerEntry;
+    });
+}
+
+export const ledgerLine = (e: LedgerEntry) => JSON.stringify(e) + "\n";
+
+/** Refuses every candidate that already has a vault row in the experiment log or a vault line in the ledger. */
+export function assertNotRun(md: string, candidates: readonly VaultCandidate[], ledger: readonly LedgerEntry[] = []): void {
+  const done = candidates
+    .map((c) => {
+      const rows = vaultRowsFor(md, c.id).map((r) => `row ${r}`);
+      const led = ledger.filter((e) => e.kind === "vault" && e.id === c.id).map((e) => `ledger ${e.date}`);
+      return [c.id, [...rows, ...led]] as const;
+    })
+    .filter(([, where]) => where.length);
   if (done.length)
-    throw new Error(`already run in the vault (one run per candidate, never retried): ${done.map(([id, rows]) => `${id} (row ${rows.join(", ")})`).join("; ")}. Nothing was read.`);
+    throw new Error(`already run in the vault (one run per candidate, never retried): ${done.map(([id, where]) => `${id} (${where.join(", ")})`).join("; ")}. Nothing was read.`);
+}
+
+/** 23x: one bar run per population, never re-run on a later window. Refuses when the log has its bar row or the ledger its bar line. */
+export function assertBarNotRun(md: string, population: string, ledger: readonly LedgerEntry[]): void {
+  const rows = md
+    .split("\n")
+    .filter((l) => /^\|\s*\d+\s*\|/.test(l) && cellsOf(l)[7] === `Promotion bar ${population}`)
+    .map((l) => `row ${cellsOf(l)[0]}`);
+  const led = ledger.filter((e) => e.kind === "bar" && e.population === population).map((e) => `ledger ${e.date}`);
+  if (rows.length || led.length)
+    throw new Error(`--bar ${population} already ran (${[...rows, ...led].join(", ")}): one bar run per population, never re-run on a later window. Nothing was read.`);
 }
 
 export const RESULT_PENDING = "result pending";

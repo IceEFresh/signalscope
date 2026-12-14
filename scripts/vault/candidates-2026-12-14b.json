@@ -1,0 +1,12 @@
+{
+  "candidates": [
+    {
+      "id": "E3-0",
+      "population": "e3:base",
+      "explore_commit": "fcb0b95",
+      "explore_report": "NAS batch of 2026-12-06 (BUTN long)",
+      "tries": 1,
+      "logged": "2026-12-14"
+    }
+  ]
+}

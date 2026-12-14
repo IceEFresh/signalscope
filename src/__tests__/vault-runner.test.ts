@@ -45,7 +45,7 @@ describe("23v candidates file and the population registry", () => {
   it("an unknown population refuses, naming the known ones", () => {
     expect(() => resolvePopulation("e3:E3-99")).toThrow(/unknown vault population "e3:E3-99".*Nothing was read/);
     expect(() => resolvePopulation("p3k3_all")).toThrow(/unknown vault population/);
-    expect([...VAULT_POPULATIONS.keys()]).toEqual(Array.from({ length: 11 }, (_, k) => `e3:E3-${k + 1}`));
+    expect([...VAULT_POPULATIONS.keys()]).toEqual([...Array.from({ length: 11 }, (_, k) => `e3:E3-${k + 1}`), "e3:base"]);
   });
 
   it("a malformed file or a repeated id in it refuses", () => {

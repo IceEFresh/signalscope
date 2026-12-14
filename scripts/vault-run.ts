@@ -1,9 +1,10 @@
 // 23v: the vault run (PHASE3-PREREG "Research protocol"; docs/WORKFLOW.md 23b, 23v). Called by
 // `simulate-aligned --vault --candidates <file>`; nothing else in simulate-aligned runs. Order:
 //   1. the candidates file, every population resolved (an unknown name refuses), before any data is read;
-//   2. the experiment log: a candidate id that already has a vault row (pending included) refuses;
+//   2. the experiment log and the ledger (scripts/output/vault/ledger.jsonl, 23x): a candidate id that already has a
+//      vault row (pending included) or a ledger line refuses;
 //   3. the coverage preflight: counts only, no result; below 95% of the 5-year run's coverage it stops;
-//   4. one "vault run" row per candidate, result pending, written before the simulation;
+//   4. one ledger line and one "vault run" row per candidate, result pending, written before the simulation;
 //   5. the simulation on scripts/output/vault only (window 2016-12-01 to 2021-11-30, the 5-year run's feature code);
 //   6. scripts/output/vault-<date>.md with only the allowed sections, then the rows' results filled in.
 // The builder never runs this; Chris runs it on the NAS with scripts/nas/run-vault.sh.
@@ -14,8 +15,8 @@ import { researchLayers } from "@/lib/harvester/universe/profile-cache";
 import { macroCalendar } from "@/lib/harvester/macro-calendar";
 import { commitId } from "@/lib/eval/commit";
 import { lastExperimentNumber } from "@/lib/eval/report";
-import { assertNotRun, fillVaultRow, parseCandidates, preflightCheck, resolvePopulation, VAULT_FROM, VAULT_TO, vaultExperimentRow, vaultReportLines, vaultVerdict, type VaultCandidate, type VaultVerdict } from "@/lib/eval/vault";
-import { coverageShares, e3BaseTrades, windowSessions } from "@/lib/eval/vault-run";
+import { assertNotRun, fillVaultRow, ledgerLine, parseCandidates, preflightCheck, resolvePopulation, VAULT_FROM, VAULT_TO, vaultExperimentRow, vaultReportLines, vaultVerdict, type VaultCandidate, type VaultVerdict } from "@/lib/eval/vault";
+import { appendLedger, coverageShares, e3BaseTrades, readLedger, windowSessions } from "@/lib/eval/vault-run";
 
 const LOG_PATH = "scripts/backtesting-experiments.md";
 
@@ -34,7 +35,7 @@ export function vaultArgs(argv: readonly string[]): { candidatesFile: string } {
   return { candidatesFile };
 }
 
-async function liveProfiles(): Promise<UniverseProfiles> {
+export async function liveProfiles(): Promise<UniverseProfiles> {
   try {
     const u = await loadUniverse();
     return u ? await loadUniverseProfiles(u.id) : {};
@@ -49,9 +50,9 @@ export async function runVault(argv: readonly string[]): Promise<void> {
   const { candidatesFile } = vaultArgs(argv);
   const candidates: VaultCandidate[] = parseCandidates(JSON.parse(readFileSync(candidatesFile, "utf8")));
   const pops = candidates.map((c) => [c, resolvePopulation(c.population)] as const);
-  // 2. one run per candidate
+  // 2. one run per candidate: the experiment log and the ledger
   const md = readFileSync(LOG_PATH, "utf8");
-  assertNotRun(md, candidates);
+  assertNotRun(md, candidates, readLedger());
 
   // 3. coverage preflight (counts only)
   const now = new Date();
@@ -71,6 +72,7 @@ export async function runVault(argv: readonly string[]): Promise<void> {
   const commit = commitId();
   const reportPath = `${DEFAULT_OUTPUT_ROOT}/vault-${date}.md`;
   const n0 = lastExperimentNumber(md) + 1;
+  appendLedger(candidates.map((c) => ledgerLine({ kind: "vault", id: c.id, date, commit })).join(""));
   appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + candidates.map((c, k) => vaultExperimentRow(c, { number: n0 + k, date, commit, reportPath })).join("\n") + "\n");
   console.log(`[vault] logged rows ${n0}-${n0 + candidates.length - 1} (result pending) in ${LOG_PATH}`);
 

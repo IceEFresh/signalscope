@@ -12,7 +12,7 @@
 //     -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT=$(git rev-parse --short HEAD) \
 //     harvester npx tsx scripts/simulate-aligned.ts
 // 23c exploration E1 (writes its 6 experiment rows before simulating): the same command with --years 5 --explore e1
-// Options: --years 2, --dry-run (summary only), --htf-csv (23j: only the trades CSV with the HTF assessment columns), --explore e1 … e14 (23c–23y explorations only, e14 = 23y wider initial stop on BUTN longs, e11 = 23q market / sector reversal protection, e12 = 23r sympathetic earnings protection, e13 = 23t inside-day stop placement: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts), --vault --candidates <file> (23v: the vault run, window 2016-12-01 to 2021-11-30, only the candidates in the file; see scripts/vault-run.ts), --from / --to (23b vault window: refused unless --vault --candidates is given), --tag <t> (23o2: -<t> on the exploration file names), --live-layers (23o2: the P3-0k layers use the live universe's profiles only, the pre-23o2 basis; by default they use the live universe, then the 23o research profile cache), --groups (23o: only the groups report, tradable-member coverage and descriptive splits, and the trades CSV with the HTF and group columns; no log rows). The plain run also carries the 23o columns and sections.
+// Options: --years 2, --dry-run (summary only), --htf-csv (23j: only the trades CSV with the HTF assessment columns), --explore e1 … e14 (23c–23y explorations only, e14 = 23y wider initial stop on BUTN longs, e11 = 23q market / sector reversal protection, e12 = 23r sympathetic earnings protection, e13 = 23t inside-day stop placement: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts), --vault --candidates <file> (23v: the vault run, window 2016-12-01 to 2021-11-30, only the candidates in the file; see scripts/vault-run.ts), --bar <population> (23x: the promotion bar on the 5-year backfill, alone; e3:base only; logs its row, writes scripts/output/bar-<population, colon as hyphen>-<date>.md), --from / --to (23b vault window: refused unless --vault --candidates is given), --tag <t> (23o2: -<t> on the exploration file names), --live-layers (23o2: the P3-0k layers use the live universe's profiles only, the pre-23o2 basis; by default they use the live universe, then the 23o research profile cache), --groups (23o: only the groups report, tradable-member coverage and descriptive splits, and the trades CSV with the HTF and group columns; no log rows). The plain run also carries the 23o columns and sections.
 
 import "dotenv/config";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -30,6 +30,7 @@ import { calendarCoverage, calendarExpiry, macroCalendar, type MacroEvent } from
 import { commitId } from "@/lib/eval/commit";
 import { runForward } from "./forward-run";
 import { runVault } from "./vault-run";
+import { runBarCli } from "./bar-run";
 import { vaultMode } from "@/lib/eval/vault";
 import { baseScreenOn, RESEARCH_SCREEN_BASE } from "@/lib/harvester/universe/finviz-screens";
 import { loadResearchUniverse, universeLine } from "@/lib/harvester/universe/research-universe";
@@ -158,6 +159,8 @@ function historyCoverageLines(windowStart: string, events: readonly MacroEvent[]
 }
 
 async function main() {
+  // 23x: the promotion bar for one population on the 5-year backfill; refuses vault windows and every other mode
+  if (process.argv.includes("--bar")) return runBarCli(process.argv);
   // 22z: forward tests F1 / F2 and the one descriptive F2 run on the backfill; nothing below runs
   if (process.argv.includes("--forward") || process.argv.includes("--stop05-backfill")) return runForward(process.argv);
   // (--forward handles its own --from for dry looks, so the vault check comes after it)
