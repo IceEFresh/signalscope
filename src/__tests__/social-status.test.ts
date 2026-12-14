@@ -44,6 +44,7 @@ describe("social source status (23w)", () => {
     ["reddit changed shape", respond("{}"), "parse_error"],
     ["reddit network failure", () => Promise.reject(new TypeError("fetch failed")), "error"],
   ])("%s", async (_name, impl, expected) => {
+    vi.stubEnv("REDDIT_SCRAPER", "on"); // 23z: off by default
     stub(impl);
     const signals = await run(fetchRedditSignals);
     expect(sourceStatuses().reddit).toMatchObject({ status: expected, hits: signals.length });
@@ -54,6 +55,7 @@ describe("social source status (23w)", () => {
     ["trendspider page without ticker rows", fixture("trendspider-missing.html"), "parse_error", 0],
     ["challenge page", "<title>Just a moment...</title>", "blocked", 0],
   ])("%s", async (_name, html, expected, hits) => {
+    vi.stubEnv("STOCKTWITS_SOURCE", "on"); // 23z: off by default
     stub(respond(html, 200, "text/html"));
     await run(fetchStockTwitsSignals);
     expect(sourceStatuses().stocktwits).toMatchObject({ status: expected, hits });
@@ -122,7 +124,7 @@ describe("status history and probe (23w)", () => {
   it("redacts the token and classifies each source", async () => {
     vi.stubGlobal("fetch", vi.fn((url: string) => respond(`denied for Bearer secret-token at ${url.slice(8, 20)}`, 403, "text/plain")()));
     const results = await run(() => probeSocial("secret-token"));
-    expect(results.map((r) => r.state)).toEqual(["blocked", "blocked", "blocked"]);
+    expect(results.map((r) => r.state)).toEqual(["blocked", "blocked", "blocked", "blocked", "blocked"]);
     expect(formatProbe(results[2])).not.toContain("secret-token");
   });
 });

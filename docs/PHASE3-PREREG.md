@@ -32,8 +32,8 @@
 8. **Log every run, kept or not,** in `scripts/backtesting-experiments.md`. Each run appends one summary row and writes a full per-bucket report to `scripts/output/phase3-validation-<date>.md`.
 9. **A KEEP is a reason to open a rule-change PR, not the change itself.** Each rule change is its own PR with its own experiment entry, as `CLAUDE.md` requires.
 
-## Candidate features: 97 comparisons
-Every logged key below is tested once, on its own. That is **97 comparisons** (94 as first written, plus the 3 `session_ai` keys added 2026-12-07, before any session score existed).
+## Candidate features: 100 comparisons
+Every logged key below is tested once, on its own. That is **100 comparisons** (94 as first written, plus the 3 `session_ai` keys added 2026-12-07, before any session score existed, and the 3 exploratory `wsb` keys added 2026-12-14, before any data existed).
 - **What chance alone produces:** at a nominal 5% false-positive rate per comparison, about 5 KEEPs could come from chance alone, before the 2-of-3 fold rule. The fold rule cuts that further, but by an amount the fold correlation determines, which isn't known in advance.
 - **How to read a result:** judge any KEEP against that count. A single KEEP in a family that otherwise all DROPs is weak evidence.
 
@@ -51,10 +51,11 @@ Every logged key below is tested once, on its own. That is **97 comparisons** (9
 | reddit (2c) | 6 | reddit_comment_count, reddit_dd_count, reddit_dd_max_upvotes, reddit_dd_max_words, reddit_hype_count, reddit_other_count |
 | shadow_ai (1d) | 3 | shadow_ai_score, shadow_ai_raw_score, shadow_ai_sentiment |
 | session_ai (23s) | 3 | session_ai_score, session_ai_raw_score, session_ai_sentiment |
+| wsb (23z, exploratory; added 2026-12-14, before any data existed) | 3 | wsb_comments, wsb_sentiment, wsb_sentiment_score |
 
 **Excluded, never tested** (`EXCLUDED_KEYS` in `src/lib/eval/features.ts`):
 - **Version stamps and bases:** `features_version`, `opt_features_version`, `alp_version`, `regime.regime_version`, `insider_class_basis`, `reddit_post_type_basis`.
-- **Dates and names:** `bar_date`, `regime.spy_bar_date`, `earnings_date`, `industry`, `shadow_ai_model`, `session_ai_model`, `session_ai_answered_at`.
+- **Dates and names:** `bar_date`, `regime.spy_bar_date`, `earnings_date`, `industry`, `shadow_ai_model`, `session_ai_model`, `session_ai_answered_at`, `wsb_fetched_at`.
 - **Raw price levels, not comparable across tickers:** `close`, `week_open`, `month_open`, `atr14`, `regime.spy_close`.
 - **Data-quality flags:** `alp_snapshots_capped`, `alp_trades_capped`.
 - **Expiry-choice bookkeeping:** `opt_near_days`, `opt_far_days`.
@@ -76,6 +77,12 @@ Every logged key below is tested once, on its own. That is **97 comparisons** (9
   - the Spearman correlation between each pair of scores.
 - A horizon with fewer than 100 rows is labelled **interim, n < 100**. Scores are never ranked.
 - **Limit:** `SHADOW_SCORING=queue` replaces the API shadow call, so scans scored that way have no `shadow_ai_score`.
+
+### `wsb` family (23z, exploratory, added 2026-12-14, before any data existed)
+- **Source:** Tradestie's free r/wallstreetbets feed (top 50 tickers by comments, refreshed every 15 minutes), fetched once per harvest and stored in `ValidatedTicker.features` for every signal ticker. Signals dataset only; not on the universe snapshot.
+- **Keys:** `wsb_comments` (numeric), `wsb_sentiment` (`bullish` / `bearish`, categorical), `wsb_sentiment_score` (numeric). A ticker outside the top 50 has nulls, which are the missing bucket and never selected. A failed fetch leaves the keys off the row.
+- **Look-ahead:** `wsb_fetched_at` is the fetch time, before the scan is created at ingest. The values are as of that time only; Tradestie's `?date=` history is not used to fill past scans.
+- **Exploratory:** the source's method (how comments and sentiment are counted) is not published, and the top-50 cut leaves most rows missing, so expect INSUFFICIENT for months. A KEEP here is a reason for a pre-registered follow-up, not a rule change.
 
 ## Universe dataset (P3-0c, P3-0d): 43 comparisons, reported separately
 `scripts/validate-features.ts --dataset universe` runs the same rules on `UniverseSnapshot`: one row per universe member per session, about 1,485 a day. The two datasets are never pooled. Each gets its own report and its own experiment-log row.

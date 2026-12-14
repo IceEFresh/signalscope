@@ -2,10 +2,15 @@
 import { REDDIT_HEADERS, redditListingUrl } from "./sources/reddit";
 import { countTickerRows, TRENDSPIDER_HEADERS, TRENDSPIDER_URL } from "./sources/stocktwits";
 import { X_QUERY, xSearchUrl } from "./sources/twitter";
-import { stateForBadJson, stateForEmptyPage, stateForHttp, type SocialSource, type SourceState } from "./source-status";
+import { stateForBadJson, stateForEmptyPage, stateForHttp, type SourceState, type StatusSource } from "./source-status";
+import { APEWISDOM_URL, parseAwPage } from "./apewisdom";
+import { parseTradestie, TRADESTIE_HEADERS, TRADESTIE_URL } from "./sources/tradestie";
+
+/** 23z: the probe files HTTP 404 (a removed endpoint, as reddit's .json on 2026-12-14) as blocked. */
+export const probeStateForHttp = (status: number): SourceState => (status === 404 ? "blocked" : stateForHttp(status));
 
 export interface ProbeResult {
-  source: SocialSource;
+  source: StatusSource;
   url: string;
   httpStatus: number | null;
   contentType: string | null;
@@ -22,7 +27,7 @@ const jsonState = (body: string, contentType: string | null, readable: (j: unkno
 };
 
 async function probe(
-  source: SocialSource,
+  source: StatusSource,
   url: string,
   headers: Record<string, string>,
   classify: (body: string, contentType: string | null) => SourceState,
@@ -32,7 +37,7 @@ async function probe(
     const res = await fetch(url, { headers, signal: AbortSignal.timeout(15000) });
     const contentType = res.headers.get("content-type");
     const body = await res.text();
-    const state = res.ok ? classify(body, contentType) : stateForHttp(res.status);
+    const state = res.ok ? classify(body, contentType) : probeStateForHttp(res.status);
     return { source, url, httpStatus: res.status, contentType, body: redact(body).slice(0, 300), state };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -58,7 +63,18 @@ export async function probeSocial(token: string | undefined = process.env.X_BEAR
         (s) => s.split(token).join("[redacted]").replace(/Bearer\s+\S+/gi, "Bearer [redacted]"),
       )
     : { source: "x", url: xUrl, httpStatus: null, contentType: null, body: "X_BEARER_TOKEN not set, no request sent", state: "disabled" };
-  return [reddit, stocktwits, x];
+  // 23z: the free mention feeds (no key); page 1 of ApeWisdom all-stocks, Tradestie's one request
+  const apewisdom = await probe("apewisdom", `${APEWISDOM_URL}/all-stocks/page/1`, { Accept: "application/json" }, (body, type) =>
+    jsonState(body, type, (j) => (parseAwPage(j)?.rows.length ?? 0) > 0),
+  );
+  const tradestie = await probe("tradestie", TRADESTIE_URL, TRADESTIE_HEADERS, (body, type) => {
+    try {
+      return parseTradestie(JSON.parse(body)) ? "ok" : "parse_error";
+    } catch (err) {
+      return /html/i.test(type ?? "") ? stateForEmptyPage(body) : stateForBadJson(err, type);
+    }
+  });
+  return [reddit, stocktwits, x, apewisdom, tradestie];
 }
 
 export function formatProbe(r: ProbeResult): string {

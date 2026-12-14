@@ -27,12 +27,16 @@ const trendspiderPage = ["PLTR", "SOFI"]
   .join("");
 
 beforeEach(() => {
+  vi.stubEnv("STOCKTWITS_SOURCE", "on"); // 23z: off by default; "on" must behave exactly as before
   mockFetch.mockReset();
   resetYahooHealth();
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe("withRetry (S2)", () => {
   it("is the same function as the 1e withYahooRetry", () => {

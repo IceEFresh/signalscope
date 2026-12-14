@@ -13,6 +13,7 @@
  * had no mentions in the window); a failed fetch leaves the keys off the rows.
  */
 import { throwIfRetryable, withRetry } from "@/lib/yahoo-retry";
+import { stateForBadJson, stateForHttp, type SourceStatus, type StatusTally } from "./source-status";
 
 export const APEWISDOM_URL = "https://apewisdom.io/api/v1.0/filter";
 export const AW_FILTERS = ["all-stocks", "wallstreetbets", "all-crypto"] as const;
@@ -79,11 +80,11 @@ export const awFeatures = (r: AwRow | undefined): AwFeatures =>
 /** GET JSON; throws an HttpError on 429/5xx so the shared backoff retries it. */
 export type AwGet = (url: string) => Promise<unknown>;
 
-export function awGetter(minIntervalMs = AW_MIN_INTERVAL_MS): AwGet & { requests: () => number } {
+export function awGetter(minIntervalMs = AW_MIN_INTERVAL_MS, tally?: StatusTally): AwGet & { requests: () => number } {
   let last = 0;
   let n = 0;
-  const get = (url: string) =>
-    withRetry(
+  const get = (url: string) => {
+    const p = withRetry(
       async () => {
         const wait = last + minIntervalMs - Date.now();
         if (wait > 0) await new Promise((r) => setTimeout(r, wait));
@@ -96,6 +97,22 @@ export function awGetter(minIntervalMs = AW_MIN_INTERVAL_MS): AwGet & { requests
       },
       { label: "apewisdom" },
     );
+    // 23z: each request's outcome, after its retries, for the source status
+    return tally
+      ? p.then(
+          (j) => {
+            tally.ok();
+            return j;
+          },
+          (err: unknown) => {
+            const status = (err as { status?: unknown })?.status;
+            if (typeof status === "number") tally.fail(stateForHttp(status), `HTTP ${status}`);
+            else tally.fail(stateForBadJson(err, null), err instanceof SyntaxError ? "not JSON" : "network");
+            throw err;
+          },
+        )
+      : p;
+  };
   return Object.assign(get, { requests: () => n });
 }
 
@@ -173,4 +190,14 @@ export function awLine(aw: AwLive, spikes: ReadonlySet<string>, redditScraper: R
     `spikes ${spikes.size}; Reddit scraper tickers ${redditScraper.size}, both ${both}`;
   const warn = aw.failed.length > 0;
   return { line: warn ? `${line}; WARNING: ${aw.failed.join(", ")} failed${aw.stocks ? "" : ", Reddit hits fall back to the scraper"}` : line, warn };
+}
+
+/**
+ * 23z: ApeWisdom's run status. Hits are the all-stocks tickers. A run whose requests all answered
+ * but whose all-stocks list is unreadable (page 1 changed shape) is a parse_error.
+ */
+export function awSourceStatus(aw: AwLive | null, tally: StatusTally): SourceStatus {
+  const st = tally.result(aw?.stocks?.size ?? 0);
+  if (st.status === "ok" && !aw?.stocks) return { ...st, status: "parse_error", detail: st.detail ?? "all-stocks unreadable" };
+  return st;
 }
