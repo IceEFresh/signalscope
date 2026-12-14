@@ -377,6 +377,19 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **NAS:** a step in `run-after.sh` (`--years 5 --explore e14`).
    - **Not in this item:** shorts, other populations, any default change, or running the vault.
 
+23ab. **Exploration E15: regime filters on the BUTN-long base** (Chris approved 2026-12-14; Opus reviewer spec; exploration on the 5-year backfill, PHASE3-PREREG "Research protocol"; as built in PHASE3-PREP "23ab"). Branch `plan/23ab-explore-e15`. Log only: no default rule, score, stage, label or Pine change. Tier: Sonnet.
+   - **Why:** the BUTN-long base clears the 5-year bar, but it lost in the first vault half (2016-12 to 2019-06), and on the 5-year data it lost in 2022. Is that the market regime?
+   - **Base:** the E3 base via `e3SymbolTrades` / `e3SymbolRun` (BUTN long, earnings ≤ 5 excluded, size 1.0, stop entry, exit B), headline ATR14 at D ≥ $1.50, the matched control as in E3.
+   - **Tries** (3, each a filter on the base, each logged as a row before the run). Every input is computed at D from bars ≤ D only.
+     - **E15a, volatility:** SPY ATR14 / close at D is above its own median over the 252 sessions to D.
+     - **E15b, sector dispersion:** the cross-sectional standard deviation of the 11 sector ETFs' 21-session returns at D (XLC excluded before it has 21 sessions) is above its own median over the 252 sessions to D.
+     - **E15c, breadth:** the share of the 23e universe with close > SMA50 at D is between 40% and 80% inclusive. Use only symbols with ≥ 50 bars to D, and require at least 200 symbols, else null.
+     - A trade whose regime input is null isn't in the filter, and is counted.
+     - E3-4 (SPY above its 50 and 200 SMAs) was already tried in E3, so it isn't repeated.
+   - **Report:** `scripts/output/explore-e15-<date>.md`. For each try, both "in" and "out": trades, net, control, vs control, win rate, ≥ 3R share, half 1, half 2, newest 30%, R by year. Then the 7-check promotion-bar table for the "in" sets only, the null counts, the count of tries (3) and a per-year table of the share of base trades each filter keeps. The report says: "These filters were proposed after seeing the vault halves, so any PASS is a weak candidate: forward test first, vault only with a new quarter's slot and Chris's OK."
+   - **NAS:** a `run-after.sh` step, `--years 5 --explore e15`; the single command is at the top of `explore-e15.ts`.
+   - **Tests** (fixtures): each regime input including the 252-session median and the XLC start, look-ahead, null handling, in plus out equals the base, the bar table.
+   - **Not in this item:** shorts, other populations, the vault, or any default change.
 
 ### NAS batch (23f to 23r)
 

@@ -2045,3 +2045,13 @@ Spec: docs/WORKFLOW.md 23y. Code: `src/lib/eval/explore-e14.ts`; `--explore e14`
 - Post-stop ≥ 3R and "stopped ≤ 1 day" are E13's definitions.
 - Each variant runs independently, so a wider stop can change overlap skips and fills; unpaired counts are reported.
 
+## 23ab: E15 as built (2026-12-14)
+
+`src/lib/eval/explore-e15.ts`, `--explore e15`. Readings where the spec is silent:
+
+- **Median:** the 252 sessions include D; all 252 values must exist, else null. "Above" is strict.
+- **E15b:** population standard deviation; sessions are SPY's. XLC is left out until it has a 21-session return; any other sector ETF without one makes D null.
+- **E15c:** a symbol counts at D if it has a bar dated D and 50 bars to D. Membership is the research-universe symbol list, which is built over the whole window.
+- **"out":** the complement of "in", so it includes the null trades; they are also counted on their own.
+- **Early nulls:** E15a and E15b need about 270 sessions before D, more than the 300-day backfill warm-up holds, so early triggers can be null. The report lists null counts by year and the first session with a value.
+

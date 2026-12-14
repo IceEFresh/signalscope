@@ -4,6 +4,9 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 
 ## 2026-12-14
 
+### Market regime on the BUTN-long base (23ab)
+- **E15 approved** by Chris (run message; no quote available). E3-0 (the BUTN-long base) passed the promotion bar but was a vault DROP (half 1 not positive or above control); E14 failed; E15 tests whether market regime explains the BUTN edge. Spec: WORKFLOW 23ab.
+
 ### Vault results and readings (recorded with 23x, from the run message)
 - **The vault KEEP's 200 trades count over the whole vault, not per half** (Chris).
 - **Sector ranks before 2018-06 are out of the 10 ETFs that existed then** (reviewer reading, unchallenged).
@@ -130,3 +133,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-14 | 23z free social sources (plan/23z-free-social), new item: live-harvester change (Opus row), manual fire | opus (claude-opus-5-5) | New. Log only: no score, stage, label, migration or dependency. `wsb_*` rides the payload's per-ticker features into `ValidatedTicker.features`. |
 | 2026-12-14 | 23y E14 wider initial stop on BUTN longs (plan/23y-explore-e14), new exploration | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration). Reuses the E13 `stopRule` hook; no change to `stp-sim.ts` or `funnel-sim.ts` logic. `e3-symbol.ts` (shared with the vault run) gains an optional `run` override. |
 | 2026-12-14 | PR #183 (23x) fix round 1: vault and bar ledger, one bar run per population, row 33 | opus (claude-opus-5-5) | Answering REQUEST_CHANGES (4 points). Main (#184) merged in first. |
+| 2026-12-14 | 23ab E15 market regime on the BUTN-long base (plan/23ab-explore-e15), new exploration, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration). Reuses `e3SymbolTrades`; no change to shared sim modules. |
