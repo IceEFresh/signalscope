@@ -340,6 +340,14 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests (fixtures, no network):** an unknown population refuses; a repeated candidate id refuses; `--from` without `--vault` still refuses; the report has only the allowed sections; the KEEP logic on hand-made halves, including 199 vs 200 trades; the preflight stops below 95%.
    - **Not in this item:** running the vault, any other candidate, or any rule change.
 
+23w. **Visible social-source failures and a NAS probe** (Chris approved 2026-12-14; reviewer spec; log and ops only: no score, stage or label change, no migration, no new dependency). Branch `plan/23w-social-probe`.
+   - **Problem:** `harvest-health` shows reddit, stocktwits and x at 0 hits, the same whether a source was blocked, failed or found nothing.
+   - **Per-source run status** for reddit, stocktwits and twitter: `ok` (with a hit count), `disabled` (no credential), `blocked` (401, 403, 429, or an HTML challenge page where JSON was expected), `parse_error` (page or shape changed), `error` (network). Stored where the watch-run summary lives, without a migration. `harvest-health` prints it next to the count and warns on `blocked` or `parse_error` 3 runs in a row; `disabled` is INFO. A failing source never stops a harvest.
+   - **Probe:** `scripts/probe-social.ts`, one request per source as the harvester sends it; prints URL, HTTP status, content-type, first 300 characters (token redacted) and status class. No writes. NAS step "23w social probe" in `run-after.sh` writes `scripts/output/probe-social-<date>.txt`.
+   - **Tests** on fixtures, no network.
+   - **Not in this item:** replacing a source, OAuth, paid APIs, or any change to scoring. The probe result decides the follow-up, which is Chris's call.
+   - **As built:** statuses are in `data/watchlist/source-status.json` (last 30 runs). A run is `ok` if any request was readable; the detail counts the failures. Other HTTP errors (402, 404, 5xx) are `error`.
+
 23x. **Gate the BUTN-long base (F1's population, `e3Base`, headline ATR14 ≥ $1.50, size 1.0, stop entry, exit B, the same matched control as E3) to the vault** (Chris approved 2026-12-14; Opus reviewer spec). Branch `plan/23x-base-vault-gate`. Tier: Sonnet.
    - **Registry:** `e3:base` in `VAULT_POPULATIONS` (`src/lib/eval/vault.ts`), the bare base with no E3 test.
    - **The bar first, on the 5-year backfill only:** `simulate-aligned --bar <population>` logs its experiment row, then writes `scripts/output/bar-<population>-<date>.md` (the colon becomes a hyphen): trades, net, control, vs control, half 1, half 2, newest 30%, R by year, and the 7 checks of the E3 table. Count of tries 1. The base was first seen in the 2026-12-06 results, so this isn't a blind test. Reuses `e3SymbolTrades`; no new feature code.
