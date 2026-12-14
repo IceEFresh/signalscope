@@ -1,7 +1,7 @@
 import type { RawSignal } from "../types";
 import { extractTickers, extractCashtagTickers } from "./ticker-utils";
 import { logXApiCall } from "@/lib/x-api-log";
-import { reportSourceStatus, stateForBadJson, stateForHttp, StatusTally } from "../source-status";
+import { reportSourceStatus, sourceEnabled, stateForBadJson, stateForHttp, StatusTally, switchedOff } from "../source-status";
 
 // Single combined query — pay-per-use tier has limited search rate
 // Operators like has:cashtags and lang: require Pro tier ($5000/mo)
@@ -115,6 +115,12 @@ async function searchTweets(
 }
 
 export async function fetchTwitterSignals(): Promise<RawSignal[]> {
+  // 23z: X_SOURCE=off stops X even with a token; unset or on keeps today's behaviour (needs X_BEARER_TOKEN)
+  if (!sourceEnabled("X_SOURCE")) {
+    console.log("Twitter: X_SOURCE is off, skipping (no request sent)");
+    reportSourceStatus("x", switchedOff("X_SOURCE"));
+    return [];
+  }
   const bearerToken = process.env.X_BEARER_TOKEN;
   if (!bearerToken) {
     console.warn("Twitter: X_BEARER_TOKEN not set, skipping");

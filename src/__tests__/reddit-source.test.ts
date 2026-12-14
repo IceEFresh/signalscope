@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Stub setTimeout to eliminate sleep delays (resolve on next tick instead)
 const realSetTimeout = globalThis.setTimeout;
@@ -78,6 +78,7 @@ function urlStr(url: string | URL | Request): string {
 }
 
 beforeEach(() => {
+  vi.stubEnv("REDDIT_SCRAPER", "on"); // 23z: off by default; "on" must behave exactly as before
   fetchCalls = [];
   mockFetch.mockReset();
   // Default: all URLs return empty listing
@@ -86,6 +87,8 @@ beforeEach(() => {
     return emptyListing();
   });
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 // ── Pagination ─────────────────────────────────────────────────────────────────
 

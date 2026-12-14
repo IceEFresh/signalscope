@@ -8,13 +8,32 @@ import { dirname } from "node:path";
 
 export const SOCIAL_SOURCES = ["reddit", "stocktwits", "x"] as const;
 export type SocialSource = (typeof SOCIAL_SOURCES)[number];
+/** 23z: the free mention feeds read after the signal fetch (log only, no signals). */
+export const FEED_SOURCES = ["apewisdom", "tradestie"] as const;
+export type FeedSource = (typeof FEED_SOURCES)[number];
+export type StatusSource = SocialSource | FeedSource;
 export type SourceState = "ok" | "disabled" | "blocked" | "parse_error" | "error";
 export interface SourceStatus {
   status: SourceState;
   hits: number;
   detail?: string;
 }
-export type SourceStatuses = Partial<Record<SocialSource, SourceStatus>>;
+export type SourceStatuses = Partial<Record<StatusSource, SourceStatus>>;
+
+/** 23z: on/off switches for the social sources. Unset or unrecognised means the default. */
+export type SourceSwitch = "REDDIT_SCRAPER" | "STOCKTWITS_SOURCE" | "X_SOURCE";
+/** Reddit and StockTwits default to off (dead on the 2026-12-14 probe); X stays on, and still needs X_BEARER_TOKEN. */
+export const SOURCE_SWITCH_DEFAULTS: Readonly<Record<SourceSwitch, boolean>> = { REDDIT_SCRAPER: false, STOCKTWITS_SOURCE: false, X_SOURCE: true };
+
+export function sourceEnabled(name: SourceSwitch, env: Record<string, string | undefined> = process.env): boolean {
+  const v = env[name]?.trim().toLowerCase();
+  if (v === "on") return true;
+  if (v === "off") return false;
+  return SOURCE_SWITCH_DEFAULTS[name];
+}
+
+/** The status of a source switched off: no request was sent. */
+export const switchedOff = (name: SourceSwitch): SourceStatus => ({ status: "disabled", hits: 0, detail: `${name}=off` });
 
 export function stateForHttp(status: number): SourceState {
   if (status >= 200 && status < 300) return "ok";
@@ -68,7 +87,7 @@ export function resetSourceStatuses(): void {
   current = {};
 }
 
-export function reportSourceStatus(source: SocialSource, status: SourceStatus): void {
+export function reportSourceStatus(source: StatusSource, status: SourceStatus): void {
   current[source] = status;
 }
 
@@ -114,4 +133,29 @@ export function saveSourceStatusRun(run: SourceStatusRun, path: string = sourceS
     .slice(0, SOURCE_STATUS_KEEP);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify(runs));
+}
+
+/**
+ * 23z: health of the mention feeds (ApeWisdom, Tradestie), newest run first. Warns when each of the
+ * last ZERO_HIT_RUNS runs that recorded the feed had zero hits or was `blocked` / `parse_error`.
+ */
+export const FEED_WARN_RUNS = 3;
+
+export function feedSourceHealth(runs: readonly SourceStatusRun[]): { lines: string[]; warnings: string[] } {
+  const lines: string[] = [];
+  const warnings: string[] = [];
+  for (const f of FEED_SOURCES) {
+    const history = runs.filter((r) => r.sources[f]).map((r) => r.sources[f]!);
+    if (history.length === 0) {
+      lines.push(`INFO [sources] ${f}: no status recorded yet`);
+      continue;
+    }
+    const latest = history[0];
+    const detail = latest.detail ? ` [${latest.detail}]` : "";
+    lines.push(`[sources] ${f}: ${latest.status} (${latest.hits})${detail}`);
+    const recent = history.slice(0, FEED_WARN_RUNS);
+    if (recent.length === FEED_WARN_RUNS && recent.every((s) => s.hits === 0 || s.status === "blocked" || s.status === "parse_error"))
+      warnings.push(`WARNING [sources] ${f}: zero hits, blocked or unreadable in each of the last ${FEED_WARN_RUNS} runs${detail}`);
+  }
+  return { lines, warnings };
 }

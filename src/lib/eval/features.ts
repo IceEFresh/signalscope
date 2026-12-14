@@ -52,6 +52,7 @@ export const EXCLUDED_KEYS: ReadonlySet<string> = new Set([
   "earnings_date", "industry", "opt_features_version", "alp_version",
   "insider_class_basis", "reddit_post_type_basis", "shadow_ai_model",
   "session_ai_model", "session_ai_answered_at",
+  "wsb_fetched_at",
   "alp_snapshots_capped", "alp_trades_capped", "opt_near_days", "opt_far_days",
   "regime.regime_version", "regime.spy_bar_date", "regime.spy_close",
 ]);
@@ -65,7 +66,8 @@ export function candidateKeys(rows: readonly EvalRow[]): string[] {
   for (const r of rows) for (const k of Object.keys(r.attrs)) {
     if (EXCLUDED_KEYS.has(k) || k.startsWith("macro.")) continue;
     // 23u: session_ai_* is imported after the harvest (23s), so it isn't one of the health report's families.
-    if (k.startsWith("regime.") || k.startsWith("session_ai_") || familyOf(k)) keys.add(k);
+    // 23z: wsb_* (Tradestie, exploratory, PHASE3-PREREG) is the same: not a health-report family.
+    if (k.startsWith("regime.") || k.startsWith("session_ai_") || k.startsWith("wsb_") || familyOf(k)) keys.add(k);
   }
   return [...keys].sort();
 }

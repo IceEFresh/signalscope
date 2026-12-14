@@ -4,6 +4,9 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 
 ## 2026-12-14
 
+### Social sources (23z)
+- **Free social sources only for now; paid sources (Eulerpool Pro, Finnhub social, Apify) may come later.** Chris: "proceed with the free sources; we may add paid sources in the future." After the 23w NAS probe showed the Reddit scraper (404), the StockTwits mirror (502) and X (no token) dead, 23z adds Tradestie's free WSB feed as log-only `wsb_*` keys, switches the dead sources off by default (`REDDIT_SCRAPER`, `STOCKTWITS_SOURCE`, `X_SOURCE`), and adds ApeWisdom and Tradestie to the health check and the probe. Spec: WORKFLOW 23z. No scoring use.
+
 ### Vault (23v)
 - **E3-5 goes to the vault first.** "E3-5 cleared the promotion bar on the 2026-12-08 batch (321 trades, +0.140R, control −0.217R, 11 E3 tries); it gets the first vault run." Chris approved 23v, the vault runner (`simulate-aligned --vault --candidates`), with E3-5 (sector in the top 3 of 11 on ≥ 2 of 1 week / 1 month / 1 quarter) as its first candidate. Spec: WORKFLOW 23v. The builder never runs the vault; Chris runs `scripts/nas/run-vault.sh`.
 
@@ -110,3 +113,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-07 | 23u session AI score in the Phase 3 harness (plan/23u-session-shadow-compare), new item: data-source and report work | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet. The run message arrived after the first push (built from the reviewer handoff), so a second commit aligned it to the full spec. Log only: no score, stage, label, migration or live-harvest change. |
 | 2026-12-14 | 23v vault runner, E3-5 first candidate (plan/23v-vault-runner), new item: vault boundary and look-ahead (Opus row) | opus (claude-opus-5-5) | New. The E3 per-symbol step moved to `e3-symbol.ts` unchanged and shared by the exploration and the vault run; identity and look-ahead tests on fixtures. The vault was not run or read. |
 | 2026-12-14 | 23w social-source statuses and NAS probe (plan/23w-social-probe), new item, manual fire | sonnet (claude-sonnet-5-5) | New. Log and ops only: no score, stage, label, migration or dependency. Status history is a JSON file in data/watchlist. |
+| 2026-12-14 | 23z free social sources (plan/23z-free-social), new item: live-harvester change (Opus row), manual fire | opus (claude-opus-5-5) | New. Log only: no score, stage, label, migration or dependency. `wsb_*` rides the payload's per-ticker features into `ValidatedTicker.features`. |

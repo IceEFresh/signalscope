@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { calendarExpiry, macroCalendar } from "@/lib/harvester/macro-calendar";
 import { watchSourceHealth } from "@/lib/harvester/watchlist";
-import { readSourceStatusRuns } from "@/lib/harvester/source-status";
+import { feedSourceHealth, readSourceStatusRuns } from "@/lib/harvester/source-status";
 import { prisma } from "@/lib/prisma";
 import { analyzeScan, flagsFor, renderText, type ScanInput } from "@/lib/health/harvest-health";
 
@@ -83,11 +83,14 @@ async function main() {
     readSourceStatusRuns(), // 23w
   );
   console.log(["", ...watchHealth.lines, ...watchHealth.warnings].join("\n"));
+  // 23z: ApeWisdom and Tradestie
+  const feeds = feedSourceHealth(readSourceStatusRuns());
+  console.log([...feeds.lines, ...feeds.warnings].join("\n"));
   // P3-0j: the macro calendar must stay ≥ 60 days ahead
   const calendar = calendarExpiry(macroCalendar(), new Date().toISOString().slice(0, 10));
   console.log(`\n${calendar.warn ? "WARNING " : ""}${calendar.line}`);
   mkdirSync(dirname(out), { recursive: true });
-  writeFileSync(out, JSON.stringify({ generatedAt: new Date().toISOString(), reports, flags, calendar, watchHealth }, null, 2));
+  writeFileSync(out, JSON.stringify({ generatedAt: new Date().toISOString(), reports, flags, calendar, watchHealth, feedHealth: feeds }, null, 2));
   console.log(`\nJSON written to ${out}`);
   await prisma.$disconnect();
 }

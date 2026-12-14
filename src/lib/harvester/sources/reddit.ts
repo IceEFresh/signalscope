@@ -1,7 +1,7 @@
 import type { RawSignal } from "../types";
 import { extractTickers } from "./ticker-utils";
 import { classifyRedditPost, countWords } from "../reddit-post-type";
-import { reportSourceStatus, stateForBadJson, stateForHttp, StatusTally } from "../source-status";
+import { reportSourceStatus, sourceEnabled, stateForBadJson, stateForHttp, StatusTally, switchedOff } from "../source-status";
 
 type SortConfig = { type: "new" | "rising" | "hot"; limit: number; pages?: number };
 
@@ -271,6 +271,12 @@ async function fetchSubreddit(
 }
 
 export async function fetchRedditSignals(): Promise<RawSignal[]> {
+  // 23z: off by default (old.reddit.com returned 404 on the 2026-12-14 probe); REDDIT_SCRAPER=on restores it
+  if (!sourceEnabled("REDDIT_SCRAPER")) {
+    console.log("Reddit: REDDIT_SCRAPER is off, skipping (no request sent)");
+    reportSourceStatus("reddit", switchedOff("REDDIT_SCRAPER"));
+    return [];
+  }
   const commentFetchedPermalinks = new Set<string>();
   const tally = new StatusTally();
 
