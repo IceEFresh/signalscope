@@ -2026,7 +2026,7 @@ Spec: docs/WORKFLOW.md 23v (Chris, 2026-12-14). PHASE3-PREREG "Research protocol
   3. the coverage preflight (counts only), which stops below 95% of the 5-year run's shares, with no row written;
   4. append one `vault run` / `pending` row per candidate ("Result: result pending");
   5. simulate on `scripts/output/vault/` only;
-  6. write `scripts/output/vault-<date>.md`, then fill each row's status (`keep` / `drop`) and result (`fillVaultRow`).
+  6. write `scripts/output/vault-<date>-<ids>.md` (23aa), then fill each row's status (`keep` / `drop`) and result (`fillVaultRow`).
 - **Registry** (`vault.ts` `VAULT_POPULATIONS`): `e3:E3-1` … `e3:E3-11`. Each keeps the E3 base's stop-arm headline trades (ATR14 at D ≥ $1.50) passing that test; the control is each trade's own matched control, as in the E3 report.
 - **Same feature code:** the E3 per-symbol step (symbol input, layers, `e3Base` trades with E3's extras and the 23j columns) moved out of `simulate-aligned.ts` into `e3-symbol.ts` unchanged; `--explore e3` and the vault run (`vault-run.ts` `e3BaseTrades`) both call it. The vault run reads the vault root's SPY, ETF, earnings and research-universe files and the same layer profiles as the 5-year run (live universe, then `scripts/output/backfill-profiles.json`).
 - **Window and halves:** triggers on the SPY sessions from 2016-12-01 to 2021-11-30 (`windowSessions`, equal to `backfillSessions` with `vaultWindowArg`'s since / until); half 2 starts on the session at the middle index, as E3's halves do.

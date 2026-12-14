@@ -4,6 +4,7 @@
  * coverage preflight, the KEEP verdict and the report. The runner (`vault-run.ts`, `scripts/vault-run.ts`)
  * does the reading. Nothing here reads vault data.
  */
+import { existsSync } from "node:fs";
 import { isHeadline } from "./stp-sim";
 import type { FunnelTrade } from "./funnel-sim";
 import { E3_TESTS } from "./explore-e3";
@@ -162,6 +163,22 @@ export function assertBarNotRun(md: string, population: string, ledger: readonly
 }
 
 export const RESULT_PENDING = "result pending";
+
+/** 23aa: a vault report's file name, `vault-<date>-<ids>.md`, the candidate ids joined by "+" in file order (e.g. `vault-2026-12-14-E3-0.md`). */
+export function vaultReportName(candidates: readonly VaultCandidate[], date: string): string {
+  if (!candidates.length) throw new Error("a vault report needs at least one candidate");
+  return `vault-${date}-${candidates.map((c) => c.id).join("+")}.md`;
+}
+
+/** 23aa: the report's path under `root`. */
+export function vaultReportPath(root: string, candidates: readonly VaultCandidate[], date: string): string {
+  return `${root}/${vaultReportName(candidates, date)}`;
+}
+
+/** 23aa: refuses an existing report. Called before any data is read; a report is never overwritten. */
+export function assertReportFree(path: string): void {
+  if (existsSync(path)) throw new Error(`${path} already exists: a vault report is never overwritten (23aa). Nothing was read.`);
+}
 
 /** The row written before the run. */
 export function vaultExperimentRow(c: VaultCandidate, meta: { number: number; date: string; commit: string; reportPath: string }): string {
