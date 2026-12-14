@@ -13,7 +13,7 @@ import type { Alignment } from "./aligned";
 import type { LayerSeries } from "./aligned-sim";
 import { p3k3Candidates } from "./aligned-v2-sim";
 import { LEVEL_SWING_K } from "./funnel";
-import { simulateFunnelSymbol, type Candidate, type FunnelContext, type FunnelTrade, type SymbolInput } from "./funnel-sim";
+import { simulateFunnelSymbol, type Candidate, type FunnelContext, type FunnelTrade, type Population, type StopRule, type SymbolInput } from "./funnel-sim";
 import { buildTf } from "./htf-features";
 import type { newHtfTagger } from "./htf-tagger";
 import { scanSymbol } from "./stp-sim";
@@ -48,10 +48,17 @@ export interface E3SymbolArgs {
   sectorEtf: string | null;
   industryEtf: string | null;
   htf: ReturnType<typeof newHtfTagger> | null;
+  /** 23y E14: run the same base under another population name and initial stop. Unset: the E3 run. */
+  run?: { population: Population; stopRule?: StopRule };
 }
 
 /** 23k: the F1 base (BUTN long, earnings ≤ 5 excluded) at size 1.0, tagged with E3's extras and the 23j columns. */
 export function e3SymbolTrades(a: E3SymbolArgs): FunnelTrade[] {
+  return e3SymbolRun(a).trades;
+}
+
+/** e3SymbolTrades with the simulation's counts. */
+export function e3SymbolRun(a: E3SymbolArgs): ReturnType<typeof simulateFunnelSymbol> {
   const { input, layers, ctx } = a;
   const bars = input.bars;
   const c3 = p3k3Candidates(input, layers, ctx);
@@ -70,7 +77,7 @@ export function e3SymbolTrades(a: E3SymbolArgs): FunnelTrade[] {
     };
     return { e3: extras } as Partial<FunnelTrade>;
   };
-  const ts = simulateFunnelSymbol(input, c3, "e3_base", "stop", ctx, { member: e3Base, size: () => 1, tag }).trades;
-  a.htf?.tag(ts, bars, a.sessions, a.sectorEtf, a.industryEtf);
-  return ts;
+  const r = simulateFunnelSymbol(input, c3, a.run?.population ?? "e3_base", "stop", ctx, { member: e3Base, size: () => 1, tag, ...(a.run?.stopRule ? { stopRule: a.run.stopRule } : {}) });
+  a.htf?.tag(r.trades, bars, a.sessions, a.sectorEtf, a.industryEtf);
+  return r;
 }

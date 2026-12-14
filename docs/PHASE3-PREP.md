@@ -2036,3 +2036,12 @@ Spec: docs/WORKFLOW.md 23v (Chris, 2026-12-14). PHASE3-PREREG "Research protocol
 - **NAS data steps** (`run-vault.sh`, additive and resumable): vault ETFs, the vault research universe (adds the 23e symbols' charts), vault earnings, and `backfill-research-profiles --from / --to` (new: reads the vault research universe and adds its symbols to the `scripts/output` profile cache, so the layers read one cache). The vault run starts only if every data step succeeded.
 - **Tests** (`vault-runner.test.ts`, fixtures written by `fixtures/vault/vault-root.ts`): the refusals, the row guard, KEEP at 199 / 200 trades, the report sections, the preflight at 95%, identical E3 and E3-5 trades from the vault plumbing and from the exploration wiring on the same bars, and unchanged sector ranks for trades at or before a cut when every ETF bar after the cut changes.
 
+## 23y: exploration E14, wider initial stop on BUTN longs (as built)
+
+Spec: docs/WORKFLOW.md 23y. Code: `src/lib/eval/explore-e14.ts`; `--explore e14` in `simulate-aligned.ts`; an optional `run` override (population name, stop rule) in `e3-symbol.ts`, unset for E3 and the vault run. `stp-sim.ts` and the `funnel-sim.ts` simulation are unchanged.
+
+- E14a is E13a's rule (`e13StopRule`). E14b is D's low − fudge − 0.5 × ATR14(D); controls use their own bar's low, fudge and ATR.
+- **E14b differs from F2 in one way:** F2 keeps the 3R trail trigger at the original risk; E14b keys it off the new, wider risk, as the 23y spec says. E14b's result therefore doesn't carry over to F2.
+- Post-stop ≥ 3R and "stopped ≤ 1 day" are E13's definitions.
+- Each variant runs independently, so a wider stop can change overlap skips and fills; unpaired counts are reported.
+

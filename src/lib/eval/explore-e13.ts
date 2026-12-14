@@ -107,7 +107,7 @@ export function annotatePostStop(trades: FunnelTrade[], bars: readonly DailyBar[
 
 // ── Report ──────────────────────────────────────────────────────────────────────────────────────
 
-const scored = (ts: readonly FunnelTrade[]): Scored[] => ts.map((t) => ({ scanId: t.scanId, r: t.netR, control: t.controlNetR }));
+export const e13Scored = (ts: readonly FunnelTrade[]): Scored[] => ts.map((t) => ({ scanId: t.scanId, r: t.netR, control: t.controlNetR }));
 const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : null);
 const sum = (xs: readonly number[]) => xs.reduce((s, v) => s + v, 0);
 const f = (x: number | null, d = 3) => (x == null ? "–" : x.toFixed(d));
@@ -155,8 +155,8 @@ export function stopStats(ts: readonly FunnelTrade[]): StopStats {
 }
 
 /** One direction's table rows for a run, the base's columns (trades … promotion bar) and the three stop numbers. */
-function runRow(label: string, ts: readonly FunnelTrade[], pairs: readonly E13Pair[] | null, bar: ReturnType<typeof promotionBar> | null, cuts: E1Cuts, months: number): string {
-  const w = slice(scored(ts));
+export function e13RunRow(label: string, ts: readonly FunnelTrade[], pairs: readonly E13Pair[] | null, bar: ReturnType<typeof promotionBar> | null, cuts: E1Cuts, months: number): string {
+  const w = slice(e13Scored(ts));
   const total = sum(ts.map((t) => t.netR));
   const s = stopStats(ts);
   const pm = (ps: readonly E13Pair[]) => mean(ps.map((x) => x.v.netR - x.b.netR));
@@ -199,12 +199,12 @@ export function e13Lines(all: readonly FunnelTrade[], meta: { date: string; comm
     for (const [p, v] of E13_RUNS) {
       const ts = pick(p, dir);
       const pairs = v ? e13Pairs(ts, base) : null;
-      const bar = v ? promotionBar(scored(ts), meta.cuts) : null;
+      const bar = v ? promotionBar(e13Scored(ts), meta.cuts) : null;
       if (v && bar) {
         bars.push([v, bar]);
         unpaired.push(`${v}: ${ts.length - pairs!.length} only in ${v}, ${base.length - pairs!.length} only in the default${meta.skipped ? `, ${meta.skipped[v]} triggers skipped for an unusable stop (both directions)` : ""}`);
       }
-      out.push(runRow(v ?? "default", ts, pairs, bar, meta.cuts, months));
+      out.push(e13RunRow(v ?? "default", ts, pairs, bar, meta.cuts, months));
     }
     if (bars.length) {
       out.push("", `| variant | ${bars[0][1].checks.map((c) => c.label).join(" | ")} |`, `|---|${bars[0][1].checks.map(() => "---").join("|")}|`);
