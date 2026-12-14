@@ -22,6 +22,8 @@ export type E15Variant = (typeof E15_VARIANTS)[number];
 export const E15_TRIES = E15_VARIANTS.length;
 
 export const E15_MEDIAN_SESSIONS = 252;
+/** PR #187 review: with fewer than 252 sessions to D the median runs over those available, down to this many. */
+export const E15_MEDIAN_MIN = 126;
 export const E15_RETURN_SESSIONS = 21;
 export const E15_LATE_ETF = "XLC";
 export const E15_BREADTH_SMA = 50;
@@ -35,7 +37,7 @@ export const E15_SENTENCE =
 const DESC: Record<E15Variant, string> = {
   E15a: "volatility: SPY ATR14 / close at D above its own median over the 252 sessions to D",
   E15b: "sector dispersion: the cross-sectional standard deviation of the sector ETFs' 21-session returns at D (XLC excluded before it has 21 sessions) above its own median over the 252 sessions to D",
-  E15c: "breadth: the share of the 23e universe with close > SMA50 at D between 40% and 80% inclusive (at least 200 symbols with 50 bars, else null)",
+  E15c: "breadth: the share of the 23e universe with close > SMA50 at D between 40% and 80% inclusive (at least 200 symbols with 50 bars, else null; membership is the window-wide 23e list, not point-in-time)",
 };
 
 /** A regime by session date: true = the trade is kept, false = not, null = the input can't be computed. */
@@ -48,12 +50,17 @@ const median = (xs: readonly number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
-/** Whether each value is above the median of the `n` values ending at it (itself included); null unless all n exist. */
-export function aboveOwnMedian(values: ReadonlyArray<number | null>, n = E15_MEDIAN_SESSIONS): Array<boolean | null> {
+/**
+ * Whether each value is above the median of the values in the `n` sessions ending at it (itself included).
+ * PR #187 review: when fewer than n values exist (the window start, or gaps), the median runs over the
+ * values that do exist in those n sessions, with at least `min` of them; below that, null. The inputs
+ * (ATR14, the 21-session returns) keep their own minimums before they produce a value.
+ */
+export function aboveOwnMedian(values: ReadonlyArray<number | null>, n = E15_MEDIAN_SESSIONS, min = E15_MEDIAN_MIN): Array<boolean | null> {
   return values.map((v, i) => {
-    if (v == null || i < n - 1) return null;
-    const w = values.slice(i - n + 1, i + 1);
-    return w.every((x): x is number => x != null) ? v > median(w) : null;
+    if (v == null) return null;
+    const w = values.slice(Math.max(0, i - n + 1), i + 1).filter((x): x is number => x != null);
+    return w.length >= min ? v > median(w) : null;
   });
 }
 
@@ -155,7 +162,9 @@ export function e15Lines(
     "",
     ...E15_VARIANTS.map((v) => `- **${v}:** ${DESC[v]}.`),
     "",
-    "\"out\" is the complement of \"in\", including the trades whose input is null. Breadth membership is the research-universe symbol list, built over the whole window.",
+    `"out" is the complement of "in", including the trades whose input is null. The E15a and E15b medians run over the ${E15_MEDIAN_SESSIONS} sessions to D, or over the values available in them when fewer exist, with at least ${E15_MEDIAN_MIN}; below that the input is null.`,
+    "",
+    "Breadth membership (E15c) is the window-wide 23e research-universe list, not point-in-time membership, so breadth carries the same survivorship as every 23e result.",
     "",
     "Half and newest-30% cells are net exp R (vs control R).",
     "",
@@ -179,10 +188,10 @@ export function e15Lines(
   const bars = splits.map(([v, s]) => [v, promotionBar(scored(s.in), meta.cuts)] as const);
   out.push("**Promotion bar (\"in\" sets):**", "", ...head(["try", ...bars[0][1].checks.map((c) => c.label), "verdict"]));
   for (const [v, bar] of bars) out.push(`| ${v} | ${bar.checks.map((c) => (c.ok ? "yes" : "no")).join(" | ")} | ${bar.pass ? "PASS" : "fail"} |`);
-  out.push("", "**Trades with a null input (in \"out\"):**", "", ...head(["try", "trades", ...years, "first session with a value"]));
+  out.push("", "**Trades with a null input (in \"out\"):**", "", ...head(["try", "trades", "in 2022", ...years, "first session with a value"]));
   for (const [v, s] of splits) {
     const first = [...regimes[v]].filter(([, x]) => x != null).map(([d]) => d).sort()[0] ?? "none";
-    out.push(`| ${v} | ${s.nulls.length} | ${years.map((y) => String(inYear(s.nulls, y).length)).join(" | ")} | ${first} |`);
+    out.push(`| ${v} | ${s.nulls.length} | ${inYear(s.nulls, "2022").length} | ${years.map((y) => String(inYear(s.nulls, y).length)).join(" | ")} | ${first} |`);
   }
   out.push("", `Count of tries: ${E15_TRIES}.`, "");
   return out;

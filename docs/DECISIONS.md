@@ -135,3 +135,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-14 | PR #183 (23x) fix round 1: vault and bar ledger, one bar run per population, row 33 | opus (claude-opus-5-5) | Answering REQUEST_CHANGES (4 points). Main (#184) merged in first. |
 | 2026-12-14 | 23aa vault report names by candidate (plan/23aa-vault-report-name), mechanical | haiku (claude-haiku-5-5) | New. Report name `vault-<date>-<ids>.md`, refuses an existing report; no rule change. |
 | 2026-12-14 | 23ab E15 market regime on the BUTN-long base (plan/23ab-explore-e15), new exploration, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration). Reuses `e3SymbolTrades`; no change to shared sim modules. |
+| 2026-12-14 | PR #187 (23ab) fix round 1: median over available sessions (min 126), 2022 null count, breadth membership note | opus (claude-opus-5-5) | Answering REQUEST_CHANGES (2 points). Main (#186) merged in first. |

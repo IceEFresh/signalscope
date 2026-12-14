@@ -385,6 +385,7 @@ Chris is the decision-maker. Questions either session can't answer go to him.
      - **E15b, sector dispersion:** the cross-sectional standard deviation of the 11 sector ETFs' 21-session returns at D (XLC excluded before it has 21 sessions) is above its own median over the 252 sessions to D.
      - **E15c, breadth:** the share of the 23e universe with close > SMA50 at D is between 40% and 80% inclusive. Use only symbols with ≥ 50 bars to D, and require at least 200 symbols, else null.
      - A trade whose regime input is null isn't in the filter, and is counted.
+     - The medians run over the available sessions when fewer than 252 exist, with a minimum of 126 (PR #187 review).
      - E3-4 (SPY above its 50 and 200 SMAs) was already tried in E3, so it isn't repeated.
    - **Report:** `scripts/output/explore-e15-<date>.md`. For each try, both "in" and "out": trades, net, control, vs control, win rate, ≥ 3R share, half 1, half 2, newest 30%, R by year. Then the 7-check promotion-bar table for the "in" sets only, the null counts, the count of tries (3) and a per-year table of the share of base trades each filter keeps. The report says: "These filters were proposed after seeing the vault halves, so any PASS is a weak candidate: forward test first, vault only with a new quarter's slot and Chris's OK."
    - **NAS:** a `run-after.sh` step, `--years 5 --explore e15`; the single command is at the top of `explore-e15.ts`.

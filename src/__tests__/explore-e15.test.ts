@@ -3,7 +3,7 @@ import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { barDateOf } from "@/lib/harvester/universe/backfill";
 import type { FunnelTrade } from "@/lib/eval/funnel-sim";
 import {
-  BreadthCounter, E15_SENTENCE, E15_TRIES, E15_VARIANTS, aboveOwnMedian, dispersionRegime, e15ExperimentRow, e15Lines, e15Split,
+  BreadthCounter, E15_SENTENCE, E15_TRIES, E15_VARIANTS, E15_MEDIAN_MIN, E15_MEDIAN_SESSIONS, aboveOwnMedian, dispersionRegime, e15ExperimentRow, e15Lines, e15Split,
   sectorDispersion, volatilityRegime, type E15Regimes,
 } from "@/lib/eval/explore-e15";
 import { walk } from "./fixtures/vault/vault-root";
@@ -15,18 +15,33 @@ const changedAfter = (bars: DailyBar[], d: number) => bars.map((b, i) => (i > d 
 const withCloses = (closes: number[]) => spy.slice(0, closes.length).map((b, i) => ({ ...b, close: closes[i] }));
 
 describe("23ab E15 median", () => {
-  it("is above the median of the n values ending at it, strictly, and null without n values", () => {
-    expect(aboveOwnMedian([1, 2, 3, 4, 2, 9], 3)).toEqual([null, null, true, true, false, true]);
-    expect(aboveOwnMedian([1, null, 3, 4, 5], 3)).toEqual([null, null, null, null, true]);
-    expect(aboveOwnMedian([5, 5, 5], 3)).toEqual([null, null, false]);
+  it("is above the median of the n values ending at it, strictly, and null with fewer than the minimum", () => {
+    expect(aboveOwnMedian([1, 2, 3, 4, 2, 9], 3, 3)).toEqual([null, null, true, true, false, true]);
+    expect(aboveOwnMedian([1, null, 3, 4, 5], 3, 3)).toEqual([null, null, null, null, true]);
+    expect(aboveOwnMedian([5, 5, 5], 3, 3)).toEqual([null, null, false]);
+  });
+  it("runs over the available values when fewer than n exist, with at least the minimum", () => {
+    expect(aboveOwnMedian([1, 2, 3, 0, 9], 4, 2)).toEqual([null, true, true, false, true]);
+    expect(aboveOwnMedian([1, null, 3, 4, 5], 3, 2)).toEqual([null, null, true, true, true]);
+  });
+  it("defaults to 252 sessions with a minimum of 126: a value at the window start after a ~206-session warm-up, null at 125", () => {
+    expect(E15_MEDIAN_SESSIONS).toBe(252);
+    expect(E15_MEDIAN_MIN).toBe(126);
+    const ramp = (k: number) => Array.from({ length: k }, (_, i) => i);
+    expect(aboveOwnMedian(ramp(125)).at(-1)).toBeNull();
+    expect(aboveOwnMedian(ramp(126)).at(-1)).toBe(true);
+    expect(aboveOwnMedian(ramp(206)).at(-1)).toBe(true);
   });
 });
 
 describe("23ab E15a volatility", () => {
   const reg = volatilityRegime(spy);
-  it("needs 252 ATR values: ATR starts at bar 14, so the first value is at bar 265", () => {
-    expect(reg.get(date(spy[264]))).toBeNull();
-    expect(reg.get(date(spy[265]))).not.toBeNull();
+  it("needs 126 ATR values: ATR starts at bar 14, so the first value is at bar 139", () => {
+    expect(reg.get(date(spy[138]))).toBeNull();
+    expect(reg.get(date(spy[139]))).not.toBeNull();
+  });
+  it("has a value at D with the ~206-session backfill warm-up", () => {
+    expect(volatilityRegime(spy.slice(0, 207)).get(date(spy[206]))).not.toBeNull();
   });
   it("is true when the range expands", () => {
     const wide = spy.map((b, i) => (i > 400 ? { ...b, high: b.close * 1.2, low: b.close * 0.8 } : b));
@@ -57,12 +72,12 @@ describe("23ab E15b sector dispersion", () => {
   it("is null when another sector ETF has no return at D", () => {
     expect(sectorDispersion(spy, new Map([["XLK", up], ["XLF", []]]))[100]).toBeNull();
   });
-  it("needs 252 dispersion values and uses bars ≤ D only", () => {
+  it("needs 126 dispersion values and uses bars ≤ D only", () => {
     const etfs = (a: DailyBar[], b: DailyBar[]) => new Map([["XLK", a], ["XLF", b]]);
     const a = walk(700, 11), b = walk(700, 12);
     const reg = dispersionRegime(spy, etfs(a, b));
-    expect(reg.get(date(spy[271]))).toBeNull();
-    expect(reg.get(date(spy[272]))).not.toBeNull();
+    expect(reg.get(date(spy[145]))).toBeNull();
+    expect(reg.get(date(spy[146]))).not.toBeNull();
     expect(dispersionRegime(changedAfter(spy, 500), etfs(changedAfter(a, 500), changedAfter(b, 500))).get(date(spy[500]))).toBe(reg.get(date(spy[500])));
   });
 });
@@ -113,6 +128,9 @@ describe("23ab E15 split and report", () => {
     const md = e15Lines(trades, regimes, { date: "2026-12-14", commit: "abc", from: "2024-01-02", to: "2025-06-02", symbols: 1, cuts: { mid: "2025-01-01", heldFrom: "2025-06-01" } }).join("\n");
     expect(md).toContain(E15_SENTENCE);
     expect(md).toContain("Count of tries: 3.");
+    expect(md).toContain("Breadth membership (E15c) is the window-wide 23e research-universe list, not point-in-time membership");
+    expect(md).toContain("with at least 126; below that the input is null");
+    expect(md).toContain("| try | trades | in 2022 |");
     for (const v of E15_VARIANTS) {
       expect(md).toContain(`| ${v} in |`);
       expect(md).toContain(`| ${v} out |`);
