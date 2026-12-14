@@ -340,6 +340,13 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests (fixtures, no network):** an unknown population refuses; a repeated candidate id refuses; `--from` without `--vault` still refuses; the report has only the allowed sections; the KEEP logic on hand-made halves, including 199 vs 200 trades; the preflight stops below 95%.
    - **Not in this item:** running the vault, any other candidate, or any rule change.
 
+23x. **Gate the BUTN-long base (F1's population, `e3Base`, headline ATR14 ≥ $1.50, size 1.0, stop entry, exit B, the same matched control as E3) to the vault** (Chris approved 2026-12-14; Opus reviewer spec). Branch `plan/23x-base-vault-gate`. Tier: Sonnet.
+   - **Registry:** `e3:base` in `VAULT_POPULATIONS` (`src/lib/eval/vault.ts`), the bare base with no E3 test.
+   - **The bar first, on the 5-year backfill only:** `simulate-aligned --bar <population>` logs its experiment row, then writes `scripts/output/bar-<population>-<date>.md` (the colon becomes a hyphen): trades, net, control, vs control, half 1, half 2, newest 30%, R by year, and the 7 checks of the E3 table. Count of tries 1. The base was first seen in the 2026-12-06 results, so this isn't a blind test. Reuses `e3SymbolTrades`; no new feature code.
+   - **Gate:** `scripts/nas/run-base-vault.sh` runs `--bar e3:base`, then the vault with `scripts/vault/candidates-2026-12-14b.json` (E3-0, `e3:base`, tries 1) only if the report reads `BAR_VERDICT: PASS`; otherwise it prints "bar failed: no vault run" and exits 0. Same guards and data steps as `run-vault.sh`; `assertNotRun` and the preflight are unchanged.
+   - **Tests (fixtures, no network):** `e3:base` resolves; the report has the 7 checks and the verdict line; one failed check gives FAIL; the gate helper; `--bar` refuses vault windows.
+   - **Not in this item:** any rule change, any other population, or running anything.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:

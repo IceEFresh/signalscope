@@ -34,7 +34,7 @@ export function vaultArgs(argv: readonly string[]): { candidatesFile: string } {
   return { candidatesFile };
 }
 
-async function liveProfiles(): Promise<UniverseProfiles> {
+export async function liveProfiles(): Promise<UniverseProfiles> {
   try {
     const u = await loadUniverse();
     return u ? await loadUniverseProfiles(u.id) : {};

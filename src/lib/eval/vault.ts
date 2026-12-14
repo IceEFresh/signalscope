@@ -66,12 +66,17 @@ export interface VaultPopulation {
   keep: (t: FunnelTrade) => boolean;
 }
 
+const e3Headline = (t: FunnelTrade) => t.arm === "stop" && isHeadline(t);
+
 /**
- * The registry. To start, only the E3 tests (23k): base `e3Base` (BUTN long, 23e base screen, earnings ≤ 5
- * excluded, size 1.0, exit B), the headline ATR14 ≥ $1.50 cut, each trade's own matched control, as E3 ran.
+ * The registry: the E3 tests (23k) and, since 23x, the bare E3 base. Base: `e3Base` (BUTN long, 23e base screen,
+ * earnings ≤ 5 excluded, size 1.0, exit B), the headline ATR14 ≥ $1.50 cut, each trade's own matched control, as E3 ran.
  */
 export const VAULT_POPULATIONS: ReadonlyMap<string, VaultPopulation> = new Map(
-  E3_TESTS.map((x) => [`e3:${x.id}`, { name: `e3:${x.id}`, base: "e3" as const, label: x.label, keep: (t: FunnelTrade) => t.arm === "stop" && isHeadline(t) && x.pass(t) }]),
+  [
+    ...E3_TESTS.map((x) => ({ name: `e3:${x.id}`, base: "e3" as const, label: x.label, keep: (t: FunnelTrade) => e3Headline(t) && x.pass(t) })),
+    { name: "e3:base", base: "e3" as const, label: "the bare base, no E3 test", keep: e3Headline },
+  ].map((p) => [p.name, p]),
 );
 
 /** Resolves a population name, or throws before any data is read. */
