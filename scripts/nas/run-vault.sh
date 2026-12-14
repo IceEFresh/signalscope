@@ -13,7 +13,7 @@
 #
 #   git pull && nohup bash scripts/nas/run-vault.sh > scripts/output/run-vault.log 2>&1 &
 #
-# Send: this log, scripts/output/vault-*.md and scripts/backtesting-experiments.md (its new vault row).
+# Send: this log, scripts/output/vault-<date>-<ids>.md and scripts/backtesting-experiments.md (its new vault row).
 set -u
 cd "$(dirname "$0")/../.."
 OUT="$PWD/scripts/output"
@@ -80,4 +80,4 @@ fi
 # The single vault run: E3-5. Preflight first (counts only); then the row, the simulation, the report.
 run "VAULT RUN E3-5"             "${HEAP[@]}" "${LOG[@]}" -- scripts/simulate-aligned.ts --vault --candidates $CANDIDATES
 
-echo "[vault] $(date -Is) DONE. Send: this log, scripts/output/vault-*.md and scripts/backtesting-experiments.md."
+echo "[vault] $(date -Is) DONE. Send: this log, scripts/output/vault-<date>-<ids>.md and scripts/backtesting-experiments.md."

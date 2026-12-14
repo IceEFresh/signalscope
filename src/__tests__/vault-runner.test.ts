@@ -28,6 +28,9 @@ import {
   vaultVerdict,
   type VaultCandidate,
   type VaultScored,
+  assertReportFree,
+  vaultReportName,
+  vaultReportPath,
 } from "@/lib/eval/vault";
 import { coverageShares, e3BaseTrades, windowSessions } from "@/lib/eval/vault-run";
 import { FIXTURE_PROFILES, FIXTURE_SYMBOLS, writeRoot } from "./fixtures/vault/vault-root";
@@ -76,7 +79,7 @@ describe("23v guard", () => {
 
   it("a candidate with a vault row, pending or filled, refuses; other ids and prose mentions don't", () => {
     expect(() => assertNotRun(LOG_HEAD, [CAND])).not.toThrow();
-    const row = vaultExperimentRow(CAND, { number: 33, date: "2026-12-15", commit: "abc1234", reportPath: "scripts/output/vault-2026-12-15.md" });
+    const row = vaultExperimentRow(CAND, { number: 33, date: "2026-12-15", commit: "abc1234", reportPath: "scripts/output/vault-2026-12-15-E3-5.md" });
     const md = LOG_HEAD + row + "\n";
     expect(vaultRowsFor(md, "E3-5")).toEqual([33]);
     expect(vaultRowsFor(md, "E3-1")).toEqual([]);
@@ -271,5 +274,30 @@ describe("23v vault runner on fixtures (no network)", () => {
     expect(c.earnings).toBeCloseTo(0.5);
     expect(c.profiles).toBeCloseTo(2 / 6);
     expect(coverageShares(join(tmp, "nothing"), {}, NOW).bars).toBeNull();
+  });
+});
+
+describe("23aa vault report names", () => {
+  const E30 = { ...CAND, id: "E3-0" };
+  it("one candidate: vault-<date>-<id>.md under the output root", () => {
+    expect(vaultReportName([CAND], "2026-12-14")).toBe("vault-2026-12-14-E3-5.md");
+    expect(vaultReportPath("scripts/output", [CAND], "2026-12-14")).toBe("scripts/output/vault-2026-12-14-E3-5.md");
+  });
+  it("two candidates: ids joined by + in file order", () => {
+    expect(vaultReportName([E30, CAND], "2026-12-14")).toBe("vault-2026-12-14-E3-0+E3-5.md");
+    expect(() => vaultReportName([], "2026-12-14")).toThrow(/at least one candidate/);
+  });
+  it("an existing report refuses before any data is read and is never overwritten; a free name passes", () => {
+    const dir = mkdtempSync(join(tmpdir(), "vault-23aa-"));
+    const taken = join(dir, vaultReportName([CAND], "2026-12-14"));
+    writeFileSync(taken, "old report");
+    expect(() => assertReportFree(taken)).toThrow(/already exists.*never overwritten.*Nothing was read/);
+    expect(() => assertReportFree(join(dir, vaultReportName([E30, CAND], "2026-12-14")))).not.toThrow();
+    expect(readFileSync(taken, "utf8")).toBe("old report");
+  });
+  it("the row carries the new report name", () => {
+    const path = vaultReportPath("scripts/output", [E30, CAND], "2026-12-14");
+    const row = vaultExperimentRow(CAND, { number: 34, date: "2026-12-14", commit: "abc1234", reportPath: path });
+    expect(row).toContain("Report: scripts/output/vault-2026-12-14-E3-0+E3-5.md. Result: result pending.");
   });
 });

@@ -329,7 +329,7 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Guard:**
      - `--from` / `--to` stay refused unless `--vault --candidates` is given. `--vault` runs the window 2016-12-01 to 2021-11-30 from `scripts/output/vault/` only.
      - Before reading any data, the runner checks `scripts/backtesting-experiments.md` and refuses a candidate id that already has a vault row (each candidate gets one run, never retried). It writes the vault row (candidate, commit, date, "result pending") before the run, then fills in the result.
-   - **Output:** `scripts/output/vault-<date>.md`, with only, per candidate:
+   - **Output:** `scripts/output/vault-<date>-<ids>.md` (23aa), with only, per candidate:
      - trades, net expectancy, control expectancy, win rate, ≥ 3R share and total R;
      - the same numbers for each half of the vault (split at the midpoint session);
      - the KEEP verdict: at least 200 trades, net > 0 and above control, in both halves;
@@ -404,6 +404,13 @@ Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `r
 ### Decisions live in the repo
 
 Every decision Chris makes is recorded in `docs/DECISIONS.md` (date, his words, what changed), in the PR that acts on it. If no PR acts on it, the reviewer adds it in a small docs PR. The code graph (`graphify update .`) indexes that file along with the code and the other docs, so every session and every model reads the same source.
+
+23aa. **Vault report names by candidate** (Chris approved 2026-12-14; Opus reviewer spec; mechanical, Haiku tier). Branch `plan/23aa-vault-report-name`.
+   - **Why:** on 2026-12-14 the second vault run (E3-0) overwrote E3-5's report on the NAS, because both are named `scripts/output/vault-<date>.md`.
+   - **Name:** each vault report is `scripts/output/vault-<date>-<ids>.md`, the candidate ids joined by `+` (e.g. `vault-2026-12-14-E3-0.md`).
+   - **Guard:** if that file already exists, the run refuses before any data is read. Never overwrite.
+   - **Every writer and name:** the report path and the row's "Report:" text in `vault.ts` and `vault-run.ts`, the `Send:` lines of `run-vault.sh` and `run-base-vault.sh`, and the WORKFLOW and PHASE3-PREP text. Row 33 of `backtesting-experiments.md` stays as committed.
+   - No rule change, no migration.
 
 ### Models and sessions (Chris, 2026-12-01; tiers and graph rule 2026-12-06)
 

@@ -10,7 +10,7 @@
 #
 #   git pull && nohup bash scripts/nas/run-base-vault.sh > scripts/output/run-base-vault.log 2>&1 &
 #
-# Send: this log, scripts/output/bar-e3-base-*.md, scripts/output/vault-*.md (if it ran),
+# Send: this log, scripts/output/bar-e3-base-*.md, scripts/output/vault-<date>-<ids>.md (if it ran),
 # scripts/output/vault/ledger.jsonl and scripts/backtesting-experiments.md.
 set -u
 cd "$(dirname "$0")/../.."
@@ -103,4 +103,4 @@ fi
 run "VAULT RUN E3-0"             "${HEAP[@]}" "${LOG[@]}" -- scripts/simulate-aligned.ts --vault --candidates $CANDIDATES
 [ "$FAILED" -eq 0 ] || exit 1
 
-echo "[vault] $(date -Is) DONE. Send: this log, scripts/output/bar-e3-base-*.md, scripts/output/vault-*.md, scripts/output/vault/ledger.jsonl and scripts/backtesting-experiments.md."
+echo "[vault] $(date -Is) DONE. Send: this log, scripts/output/bar-e3-base-*.md, scripts/output/vault-<date>-<ids>.md, scripts/output/vault/ledger.jsonl and scripts/backtesting-experiments.md."
