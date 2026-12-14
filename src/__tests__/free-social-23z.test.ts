@@ -231,8 +231,9 @@ describe("probe (23z)", () => {
 
   it("adds ApeWisdom and Tradestie, and the reddit 404 is blocked", async () => {
     stub((url) => {
-      if (url.includes("reddit.com")) return respond("Not Found", 404, "text/plain")();
-      if (url.includes("apewisdom")) return respond(fx("apewisdom", "all-stocks-p1.json"))();
+      const host = new URL(url).hostname;
+      if (host === "old.reddit.com") return respond("Not Found", 404, "text/plain")();
+      if (host === "apewisdom.io") return respond(fx("apewisdom", "all-stocks-p1.json"))();
       if (url === TRADESTIE_URL) return respond(fx("tradestie", "reddit-ok.json"))();
       return respond("bad gateway", 502, "text/html")();
     });
