@@ -340,6 +340,14 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests (fixtures, no network):** an unknown population refuses; a repeated candidate id refuses; `--from` without `--vault` still refuses; the report has only the allowed sections; the KEEP logic on hand-made halves, including 199 vs 200 trades; the preflight stops below 95%.
    - **Not in this item:** running the vault, any other candidate, or any rule change.
 
+23w. **Visible social-source failures and a NAS probe** (Chris approved 2026-12-14; reviewer spec; log and ops only: no score, stage or label change, no migration, no new dependency). Branch `plan/23w-social-probe`.
+   - **Problem:** `harvest-health` shows reddit, stocktwits and x at 0 hits, the same whether a source was blocked, failed or found nothing.
+   - **Per-source run status** for reddit, stocktwits and twitter: `ok` (with a hit count), `disabled` (no credential), `blocked` (401, 403, 429, or an HTML challenge page where JSON was expected), `parse_error` (page or shape changed), `error` (network). Stored where the watch-run summary lives, without a migration. `harvest-health` prints it next to the count and warns on `blocked` or `parse_error` 3 runs in a row; `disabled` is INFO. A failing source never stops a harvest.
+   - **Probe:** `scripts/probe-social.ts`, one request per source as the harvester sends it; prints URL, HTTP status, content-type, first 300 characters (token redacted) and status class. No writes. NAS step "23w social probe" in `run-after.sh` writes `scripts/output/probe-social-<date>.txt`.
+   - **Tests** on fixtures, no network.
+   - **Not in this item:** replacing a source, OAuth, paid APIs, or any change to scoring. The probe result decides the follow-up, which is Chris's call.
+   - **As built:** statuses are in `data/watchlist/source-status.json` (last 30 runs). A run is `ok` if any request was readable; the detail counts the failures. Other HTTP errors (402, 404, 5xx) are `error`.
+
 23y. **Exploration E14: wider initial stop on BUTN longs** (Chris approved 2026-12-14; Opus reviewer spec; exploration on the 5-year backfill, PHASE3-PREREG "Research protocol"; as built in PHASE3-PREP "23y"). Branch `plan/23y-explore-e14`. Log only: no default rule, score, stage, label or Pine change. Exit B stays unchanged until E14 passes the bar.
    - **Why:** on inside days, E13's 1.2 ATR stop gave a paired +0.066R long and +0.091R short, consistent in every period (report explore-e13-2026-12-08, results kept off GitHub). On losing populations that's noise. On the BUTN-long base (+0.106R on 1,168 trades) it could matter.
    - **Population:** the E3 base (`e3Base`: BUTN long, earnings ≤ 5 excluded, 23e screen, size 1.0, stop entry, exit B with the event and earnings rules), headline ATR14 at D ≥ $1.50. Built with `e3-symbol.ts`, not new copies.
@@ -351,6 +359,7 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Report:** `scripts/output/explore-e14-<date>.md`, in E13's layout: per run trades, net, control, win rate, ≥ 3R share, total R, R per month, stopped ≤ 1 day, median stop in ATR, post-stop ≥ 3R, pairs, paired mean R, half 1, half 2, newest 30%; the 7-check promotion-bar table; unpaired counts; exit reasons. Half split and newest-30% rule as E3. Count of tries: 2.
    - **NAS:** a step in `run-after.sh` (`--years 5 --explore e14`).
    - **Not in this item:** shorts, other populations, any default change, or running the vault.
+
 
 ### NAS batch (23f to 23r)
 

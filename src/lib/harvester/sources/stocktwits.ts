@@ -1,10 +1,35 @@
 import type { RawSignal } from "../types";
 import { BLACKLIST, MEGA_CAPS } from "./ticker-utils";
-import { throwIfRetryable, withRetry } from "@/lib/yahoo-retry";
+import { HttpError, throwIfRetryable, withRetry } from "@/lib/yahoo-retry";
+import { reportSourceStatus, stateForEmptyPage, stateForHttp, type SourceState } from "../source-status";
 
 // StockTwits website is Cloudflare-protected (403). TrendSpider mirrors their
 // trending list at a publicly accessible URL and is server-side rendered.
-const TRENDSPIDER_URL = "https://trendspider.com/markets/trending-on-stocktwits/";
+export const TRENDSPIDER_URL = "https://trendspider.com/markets/trending-on-stocktwits/";
+
+export const TRENDSPIDER_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.5",
+};
+
+/** Ticker rows readable on the page, before the blacklist and mega-cap filters. */
+export function countTickerRows(html: string): number {
+  let n = 0;
+  for (const m of html.matchAll(/x-data="ticker\((\{[^"]+\})\)"/g)) {
+    try {
+      if ((JSON.parse(decodeHtmlEntities(m[1])) as { symbol?: string }).symbol) n++;
+    } catch {
+      // malformed row
+    }
+  }
+  return n;
+}
+
+function report(status: SourceState, hits: number, detail?: string): void {
+  reportSourceStatus("stocktwits", { status, hits, ...(detail ? { detail } : {}) });
+}
 
 export async function fetchStockTwitsSignals(): Promise<RawSignal[]> {
   console.log("StockTwits: fetching trending tickers via TrendSpider mirror...");
@@ -14,12 +39,7 @@ export async function fetchStockTwitsSignals(): Promise<RawSignal[]> {
     const res = await withRetry(
       async () => {
         const r = await fetch(TRENDSPIDER_URL, {
-          headers: {
-            "User-Agent":
-              "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-            Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            "Accept-Language": "en-US,en;q=0.5",
-          },
+          headers: TRENDSPIDER_HEADERS,
           signal: AbortSignal.timeout(15000),
         });
         throwIfRetryable(r);
@@ -30,11 +50,15 @@ export async function fetchStockTwitsSignals(): Promise<RawSignal[]> {
 
     if (!res.ok) {
       console.warn(`StockTwits: TrendSpider returned ${res.status}. Skipping.`);
+      report(stateForHttp(res.status), 0, `HTTP ${res.status}`);
       return [];
     }
 
     const html = await res.text();
     const tickers = parseTrendingTickers(html);
+
+    if (countTickerRows(html) > 0) report("ok", tickers.length);
+    else report(stateForEmptyPage(html), 0, "no ticker rows on the page");
 
     if (tickers.length === 0) {
       console.warn("StockTwits: no tickers parsed from TrendSpider page. Page may be JS-rendered.");
@@ -62,6 +86,7 @@ export async function fetchStockTwitsSignals(): Promise<RawSignal[]> {
     console.log(`StockTwits: ${signals.length} trending tickers via TrendSpider`);
     return signals;
   } catch (err) {
+    report(err instanceof HttpError ? stateForHttp(err.status) : "error", 0, err instanceof Error ? err.message : String(err));
     console.warn(
       "StockTwits: failed to fetch TrendSpider data:",
       err instanceof Error ? err.message : err

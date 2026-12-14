@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { fetchSignals } from "../src/lib/harvester/index.js";
+import { saveSourceStatusRun, sourceStatuses, type SourceStatusRun } from "../src/lib/harvester/source-status.js";
 import type { HarvestIngestPayload } from "../src/lib/harvester/types.js";
 import { yahoo429s, yahooHealthSummary } from "../src/lib/yahoo-retry.js";
 import { captureWarnings, healthcheck, summaryLines } from "../src/lib/harvester/healthcheck.js";
@@ -147,6 +148,16 @@ async function main() {
   console.log(`[trace] Starting local signal fetch...`);
   const fetchStart = Date.now();
   const signals = await fetchSignals({ scanSymbols: prep.scanSymbols });
+  // 23w: saved now, so a run that fails later still records its source statuses
+  const statusRun: SourceStatusRun = { at: new Date(fetchStart).toISOString(), sources: sourceStatuses() };
+  const saveStatus = () => {
+    try {
+      saveSourceStatusRun(statusRun);
+    } catch (err) {
+      console.warn(`[sources] status not saved: ${err instanceof Error ? err.message : err}`);
+    }
+  };
+  saveStatus();
 
   // 1b. Bar metrics for every symbol, and the daily watch re-check
   const extras = await computeIngestExtras(signals, prep.watch);
@@ -502,6 +513,9 @@ async function main() {
       await finish(1, false, `harvest failed: remote processing failed twice (${retryErr instanceof Error ? retryErr.message : retryErr}); signals saved for replay`);
     }
   }
+
+  statusRun.scanId = scanId;
+  saveStatus();
 
   console.log(`Finished at: ${new Date().toISOString()}`);
   await finish(0, true, `harvest ok: scan ${scanId}, ${signals.length} signals, ${snapshot.rows.length} stock and ${cryptoSnapshot.rows.length} crypto snapshot rows`);
