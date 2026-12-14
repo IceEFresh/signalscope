@@ -1,6 +1,7 @@
 import type { RawSignal } from "../types";
 import { extractTickers } from "./ticker-utils";
 import { classifyRedditPost, countWords } from "../reddit-post-type";
+import { reportSourceStatus, stateForBadJson, stateForHttp, StatusTally } from "../source-status";
 
 type SortConfig = { type: "new" | "rising" | "hot"; limit: number; pages?: number };
 
@@ -172,44 +173,71 @@ interface RedditPageResponse {
   };
 }
 
+export const redditListingUrl = (subreddit: string, sort: string, limit: number, after?: string) => {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (after) params.set("after", after);
+  return `https://old.reddit.com/r/${subreddit}/${sort}.json?${params}`;
+};
+
+export const REDDIT_HEADERS = { "User-Agent": UA, "Accept": "application/json" };
+
+async function readPage(res: Response, tally: StatusTally): Promise<RedditPageResponse> {
+  let page: RedditPageResponse;
+  try {
+    page = (await res.json()) as RedditPageResponse;
+  } catch (err) {
+    const contentType = res.headers?.get("content-type");
+    tally.fail(stateForBadJson(err, contentType), "not JSON");
+    throw err;
+  }
+  if (Array.isArray(page?.data?.children)) tally.ok();
+  else tally.fail("parse_error", "no data.children");
+  return page;
+}
+
+async function request(url: string, tally: StatusTally): Promise<Response> {
+  try {
+    return await fetch(url, { headers: REDDIT_HEADERS, signal: AbortSignal.timeout(15000) });
+  } catch (err) {
+    tally.fail("error", "network");
+    throw err;
+  }
+}
+
 async function fetchRedditPage(
+  tally: StatusTally,
   subreddit: string,
   sort: string,
   limit: number,
   after?: string
 ): Promise<RedditPageResponse | null> {
-  const params = new URLSearchParams({ limit: String(limit) });
-  if (after) params.set("after", after);
-  const url = `https://old.reddit.com/r/${subreddit}/${sort}.json?${params}`;
+  const url = redditListingUrl(subreddit, sort, limit, after);
 
-  const res = await fetch(url, {
-    headers: { "User-Agent": UA, "Accept": "application/json" },
-    signal: AbortSignal.timeout(15000),
-  });
+  const res = await request(url, tally);
 
   if (res.status === 429 || res.status === 503) {
     console.warn(`Reddit ${subreddit}/${sort}: ${res.status}, retrying after backoff...`);
     await sleep(5000 + Math.random() * 3000);
-    const retryRes = await fetch(url, {
-      headers: { "User-Agent": UA, "Accept": "application/json" },
-      signal: AbortSignal.timeout(15000),
-    });
+    const retryRes = await request(url, tally);
     if (!retryRes.ok) {
       console.warn(`Reddit ${subreddit}/${sort}: retry failed with ${retryRes.status}`);
+      tally.fail(stateForHttp(retryRes.status), `HTTP ${retryRes.status}`);
       return null;
     }
-    return (await retryRes.json()) as RedditPageResponse;
+    return readPage(retryRes, tally);
   }
 
   if (!res.ok) {
     console.warn(`Reddit ${subreddit}/${sort}: ${res.status}`);
+    tally.fail(stateForHttp(res.status), `HTTP ${res.status}`);
     return null;
   }
 
-  return (await res.json()) as RedditPageResponse;
+  return readPage(res, tally);
 }
 
 async function fetchSubreddit(
+  tally: StatusTally,
   subreddit: string,
   sort: "new" | "rising" | "hot",
   limit: number,
@@ -220,7 +248,7 @@ async function fetchSubreddit(
     const allPosts: RedditPost[] = [];
 
     // Fetch first page
-    const firstPage = await fetchRedditPage(subreddit, sort, limit);
+    const firstPage = await fetchRedditPage(tally, subreddit, sort, limit);
     if (!firstPage?.data?.children) return [];
     allPosts.push(...firstPage.data.children);
 
@@ -229,7 +257,7 @@ async function fetchSubreddit(
     for (let page = 2; page <= pages; page++) {
       if (!afterToken) break;
       await sleep(1500);
-      const nextPage = await fetchRedditPage(subreddit, sort, limit, afterToken);
+      const nextPage = await fetchRedditPage(tally, subreddit, sort, limit, afterToken);
       if (!nextPage?.data?.children?.length) break;
       allPosts.push(...nextPage.data.children);
       afterToken = nextPage.data.after;
@@ -244,6 +272,7 @@ async function fetchSubreddit(
 
 export async function fetchRedditSignals(): Promise<RawSignal[]> {
   const commentFetchedPermalinks = new Set<string>();
+  const tally = new StatusTally();
 
   const tasks = SUBREDDIT_CONFIG.flatMap((config) =>
     config.sorts.map((sort) => ({
@@ -261,7 +290,7 @@ export async function fetchRedditSignals(): Promise<RawSignal[]> {
   for (let i = 0; i < tasks.length; i += CONCURRENCY) {
     const batch = tasks.slice(i, i + CONCURRENCY);
     const results = await Promise.all(
-      batch.map((t) => fetchSubreddit(t.name, t.sort, t.limit, t.pages, commentFetchedPermalinks).catch((err) => {
+      batch.map((t) => fetchSubreddit(tally, t.name, t.sort, t.limit, t.pages, commentFetchedPermalinks).catch((err) => {
         console.warn(`Reddit ${t.name}/${t.sort} error:`, err);
         return [] as RawSignal[];
       }))
@@ -272,5 +301,6 @@ export async function fetchRedditSignals(): Promise<RawSignal[]> {
 
   const signals = allResults.flat();
   console.log(`Reddit: fetched ${signals.length} raw signals`);
+  reportSourceStatus("reddit", tally.result(signals.length));
   return signals;
 }

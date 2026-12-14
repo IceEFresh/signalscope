@@ -21,6 +21,7 @@
  * - wyckoff (P3-0k4): a stock row whose wyk_range is "acc" (an accumulation range) → bullish. It's
  *   added after the day's snapshot rows are built, so it shows in the watch keys from the next run.
  */
+import { SOCIAL_SOURCES, type SocialSource, type SourceStatusRun } from "./source-status";
 import type { RawSignal, Source } from "./types";
 
 export const WATCH_SESSIONS = 10;
@@ -195,11 +196,16 @@ export function watchOnlySymbols(store: WatchStore, universe: Iterable<string>, 
 export const ZERO_HIT_RUNS = 3;
 
 /**
- * Health report: per-source signal counts for each of the latest scans (newest first), and a
- * warning per source with zero hits in each of the last ZERO_HIT_RUNS scans. Counts come from
- * the stored signals by source (the direction filters aren't applied here).
+ * Health report: per-source signal counts for each of the latest scans (newest first), with the
+ * run status of the social sources (23w). Warns on a social source `blocked` or `parse_error` in
+ * each of the last ZERO_HIT_RUNS runs, and on any other source with zero hits in each of the last
+ * ZERO_HIT_RUNS scans (also the rule for a social source with no status recorded yet). Counts come
+ * from the stored signals by source (the direction filters aren't applied here).
  */
-export function watchSourceHealth(scans: ReadonlyArray<{ scanId: string; bySource: Partial<Record<string, number>> }>): { lines: string[]; warnings: string[] } {
+export function watchSourceHealth(
+  scans: ReadonlyArray<{ scanId: string; bySource: Partial<Record<string, number>> }>,
+  runs: readonly SourceStatusRun[] = [],
+): { lines: string[]; warnings: string[] } {
   const per = scans.map((s) => {
     const c = Object.fromEntries(WATCH_SOURCES.map((w) => [w, 0])) as Record<WatchSource, number>;
     for (const [src, n] of Object.entries(s.bySource)) {
@@ -208,12 +214,34 @@ export function watchSourceHealth(scans: ReadonlyArray<{ scanId: string; bySourc
     }
     return { scanId: s.scanId, c };
   });
-  const lines = per.map((p) => `[watch] ${p.scanId}: ${WATCH_SOURCES.map((w) => `${w} ${p.c[w]}`).join(", ")}`);
-  const recent = per.slice(0, ZERO_HIT_RUNS);
-  const warnings =
-    recent.length < ZERO_HIT_RUNS
-      ? []
-      : WATCH_SOURCES.filter((w) => recent.every((p) => p.c[w] === 0)).map((w) => `WARNING [watch] ${w}: zero hits in each of the last ${ZERO_HIT_RUNS} runs`);
+  const social = (w: WatchSource) => (SOCIAL_SOURCES as readonly string[]).includes(w) ? (w as SocialSource) : null;
+  const lines = per.map((p) => {
+    const run = runs.find((r) => r.scanId === p.scanId);
+    const parts = WATCH_SOURCES.map((w) => {
+      const s = social(w);
+      const st = s ? run?.sources[s] : undefined;
+      return `${w} ${p.c[w]}${st ? ` (${st.status})` : ""}`;
+    });
+    return `[watch] ${p.scanId}: ${parts.join(", ")}`;
+  });
+  const warnings: string[] = [];
+  for (const w of WATCH_SOURCES) {
+    const s = social(w);
+    const history = s ? runs.filter((r) => r.sources[s]) : [];
+    if (s && history.length > 0) {
+      const latest = history[0].sources[s]!;
+      const detail = latest.detail ? `: ${latest.detail}` : "";
+      const recent = history.slice(0, ZERO_HIT_RUNS);
+      if (latest.status === "disabled") lines.push(`INFO [watch] ${w}: disabled${detail}`);
+      else if (recent.length === ZERO_HIT_RUNS && recent.every((r) => ["blocked", "parse_error"].includes(r.sources[s]!.status)))
+        warnings.push(`WARNING [watch] ${w}: ${latest.status} or unreadable in each of the last ${ZERO_HIT_RUNS} runs${detail}`);
+      else if (latest.status !== "ok") lines.push(`INFO [watch] ${w}: ${latest.status}${detail}`);
+      continue;
+    }
+    const recent = per.slice(0, ZERO_HIT_RUNS);
+    if (recent.length === ZERO_HIT_RUNS && recent.every((p) => p.c[w] === 0))
+      warnings.push(`WARNING [watch] ${w}: zero hits in each of the last ${ZERO_HIT_RUNS} runs`);
+  }
   return { lines, warnings };
 }
 
