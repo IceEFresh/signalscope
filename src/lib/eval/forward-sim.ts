@@ -10,14 +10,13 @@
  *   shares follow from the fixed dollar risk, so the dollar risk is unchanged. Paired by trade.
  *
  * F3 `fwd:butn-e15b:vs-control:long` (23ac, pre-registered 2026-12-14): F1's trades kept only when the
- *   E15b regime (`dispersionRegime`) is true at D, from F3_FROM on; the matched control is also drawn from
- *   in-regime days. A trigger with a null regime is counted and excluded. Verdict rules as F1.
+ *   E15b regime (`dispersionRegime`) is true at D, from F3_FROM on; each kept trade keeps F1's matched control,
+ *   with no regime test on the control's date (E15's definition). A trigger with a null regime is counted and excluded. Verdict rules as F1.
  *
  * No held-out split: every forward trade is out of sample. A verdict needs ≥ 150 trades (F1) or
  * pairs (F2) and ≥ 3 calendar months since FORWARD_FROM; before that the look is INTERIM and can't
  * KEEP. KEEP also needs the metric positive in each half of the forward trades split by trigger date.
  */
-import { barDateOf } from "@/lib/harvester/universe/backfill";
 import { EXIT_B_CAP, groupMetrics, type Dir } from "./stp-sim";
 import { pairKey, simulateFunnelSymbol, type Candidate, type FunnelContext, type FunnelTrade, type Population, type SymbolInput } from "./funnel-sim";
 import type { Regime } from "./explore-e15";
@@ -63,13 +62,12 @@ export function fwdSimOptions(p: FwdPopulation) {
 
 /**
  * 23ac F3 for one symbol: F1's simulation (same candidates, fill, fudge, size 1.0, v1 event rule, one position
- * per ticker) with the matched controls restricted to in-regime days, then the trades dated ≥ F3_FROM kept
- * when the regime is true on D. The trades themselves are F1's; only their controls differ. Null-regime and
- * out-of-regime triggers are counted and excluded.
+ * per ticker), then the trades dated ≥ F3_FROM kept when the regime is true on D. The trades and their matched
+ * controls are F1's: as in E15, the control's own date has no regime test. Null-regime and out-of-regime
+ * triggers are counted and excluded.
  */
 export function f3SymbolTrades(input: SymbolInput, cands: readonly Candidate[], ctx: FunnelContext, regime: Regime): { trades: FunnelTrade[]; nullRegime: number; outRegime: number } {
-  const dates = input.bars.map((b) => barDateOf(b) ?? "");
-  const all = simulateFunnelSymbol(input, cands, "fwd_butn_e15b", "stop", ctx, { ...fwdSimOptions("fwd_butn_e15b"), controlExclude: (k) => regime.get(dates[k]) !== true }).trades;
+  const all = simulateFunnelSymbol(input, cands, "fwd_butn_e15b", "stop", ctx, fwdSimOptions("fwd_butn_e15b")).trades;
   const window = all.filter((t) => t.scanId >= F3_FROM);
   return {
     trades: window.filter((t) => regime.get(t.scanId) === true),
@@ -205,9 +203,9 @@ export function evaluateF1(trades: readonly FunnelTrade[], asOf: string): Forwar
   return evaluateVsControl(trades, asOf, "fwd_butn_long", "fwd:butn:vs-control:long", "F1: butn long (no gates; earnings ≤ 5 excluded) vs its after-trigger matched control", FORWARD_FROM);
 }
 
-/** F3: F1 inside the E15b regime vs its in-regime after-trigger matched control, months from F3_FROM. */
+/** F3: F1 inside the E15b regime vs F1's after-trigger matched control, months from F3_FROM. */
 export function evaluateF3(trades: readonly FunnelTrade[], asOf: string): ForwardResult {
-  return evaluateVsControl(trades, asOf, "fwd_butn_e15b", "fwd:butn-e15b:vs-control:long", "F3: F1 when sector dispersion is above its own median (E15b) vs its in-regime after-trigger matched control", F3_FROM);
+  return evaluateVsControl(trades, asOf, "fwd_butn_e15b", "fwd:butn-e15b:vs-control:long", "F3: F1 when sector dispersion is above its own median (E15b) vs its after-trigger matched control", F3_FROM);
 }
 
 /** F2 pairs: R of the stop-0.5-ATR variant minus R of the same trade under exit B as run. */
@@ -327,7 +325,7 @@ export function forwardLines(
   if (f3) {
     const r = evaluateF3(trades, meta.asOf);
     out.push(
-      `**F3 (PHASE3-PREREG "Forward test F3"): ${r.id} ${r.verdict}.** Triggers from ${F3_FROM}; controls drawn from in-regime days only. Excluded F1 triggers in that window (matured or not): ${f3.nullRegime} with a null regime, ${f3.outRegime} out of the regime. Maturing, not counted: ${maturing.filter((t) => t.population === "fwd_butn_e15b").length}.`,
+      `**F3 (PHASE3-PREREG "Forward test F3"): ${r.id} ${r.verdict}.** Triggers from ${F3_FROM}; controls are F1's, with no regime test on the control's date. Excluded F1 triggers in that window (matured or not): ${f3.nullRegime} with a null regime, ${f3.outRegime} out of the regime. Maturing, not counted: ${maturing.filter((t) => t.population === "fwd_butn_e15b").length}.`,
       "",
       "| test | verdict | n | months | whole | whole control | half 1 | half 2 | reason |",
       "|---|---|---|---|---|---|---|---|---|",

@@ -89,24 +89,18 @@ export async function runVault(argv: readonly string[]): Promise<void> {
   const sessionList = windowSessions(VAULT_ROOT, VAULT_FROM, VAULT_TO, now);
   const t0 = Date.now();
   const regime = needsRegime ? rootDispersionRegime(VAULT_ROOT, now) : undefined;
-  const simulate = (controlRegime?: typeof regime) =>
-    e3BaseTrades({
-      root: VAULT_ROOT,
-      sessionList,
-      profiles: layers.profiles,
-      events: macroCalendar(),
-      now,
-      controlRegime,
-      progress: (n, of) => {
-        if (n % 200 === 0) console.log(`[vault] ${n}/${of} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-      },
-    });
-  // A regime population is simulated again with in-regime controls (the trades are the base's)
-  const plain = pops.some(([, p]) => !p.regime) ? simulate() : undefined;
-  const inRegime = needsRegime ? simulate(regime) : undefined;
-  const { research } = (plain ?? inRegime)!;
+  const { trades, research } = e3BaseTrades({
+    root: VAULT_ROOT,
+    sessionList,
+    profiles: layers.profiles,
+    events: macroCalendar(),
+    now,
+    progress: (n, of) => {
+      if (n % 200 === 0) console.log(`[vault] ${n}/${of} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+    },
+  });
   const mid = sessionList[Math.floor(sessionList.length / 2)] ?? "";
-  const results: Array<{ candidate: VaultCandidate; verdict: VaultVerdict }> = pops.map(([c, p]) => ({ candidate: c, verdict: vaultVerdict(populationTrades(p, (p.regime ? inRegime! : plain!).trades, regime), mid) }));
+  const results: Array<{ candidate: VaultCandidate; verdict: VaultVerdict }> = pops.map(([c, p]) => ({ candidate: c, verdict: vaultVerdict(populationTrades(p, trades, regime), mid) }));
 
   // 6. the report and the rows' results
   mkdirSync(DEFAULT_OUTPUT_ROOT, { recursive: true });

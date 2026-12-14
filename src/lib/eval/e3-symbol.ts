@@ -50,8 +50,6 @@ export interface E3SymbolArgs {
   htf: ReturnType<typeof newHtfTagger> | null;
   /** 23y E14: run the same base under another population name and initial stop. Unset: the E3 run. */
   run?: { population: Population; stopRule?: StopRule };
-  /** 23ac: bars the matched controls may not use (by index). Unset: the E3 run. */
-  controlExclude?: (k: number) => boolean;
 }
 
 /** 23k: the F1 base (BUTN long, earnings ≤ 5 excluded) at size 1.0, tagged with E3's extras and the 23j columns. */
@@ -79,7 +77,7 @@ export function e3SymbolRun(a: E3SymbolArgs): ReturnType<typeof simulateFunnelSy
     };
     return { e3: extras } as Partial<FunnelTrade>;
   };
-  const r = simulateFunnelSymbol(input, c3, a.run?.population ?? "e3_base", "stop", ctx, { member: e3Base, size: () => 1, tag, ...(a.run?.stopRule ? { stopRule: a.run.stopRule } : {}), ...(a.controlExclude ? { controlExclude: a.controlExclude } : {}) });
+  const r = simulateFunnelSymbol(input, c3, a.run?.population ?? "e3_base", "stop", ctx, { member: e3Base, size: () => 1, tag, ...(a.run?.stopRule ? { stopRule: a.run.stopRule } : {}) });
   a.htf?.tag(r.trades, bars, a.sessions, a.sectorEtf, a.industryEtf);
   return r;
 }

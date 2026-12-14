@@ -117,7 +117,7 @@ export function rootDispersionRegime(root: string, now = new Date()): Regime {
  * and `profiles` (the research-run layer profiles) for the sector and industry ETFs. Triggers only on
  * `sessionList`; bars after the last session are read only to exit trades.
  */
-export function e3BaseTrades(opts: { root: string; sessionList: readonly string[]; profiles: UniverseProfiles; events: readonly MacroEvent[]; now?: Date; progress?: (n: number, of: number) => void; controlRegime?: Regime }): { trades: FunnelTrade[]; used: number; research: ResearchUniverse } {
+export function e3BaseTrades(opts: { root: string; sessionList: readonly string[]; profiles: UniverseProfiles; events: readonly MacroEvent[]; now?: Date; progress?: (n: number, of: number) => void }): { trades: FunnelTrade[]; used: number; research: ResearchUniverse } {
   const now = opts.now ?? new Date();
   const d = dirsOf(opts.root);
   const load = loader(now);
@@ -158,9 +158,7 @@ export function e3BaseTrades(opts: { root: string; sessionList: readonly string[
     const input = symbolInputFor(symbol, bars, sessions, efJson);
     const layers = layersFor(align, sectorEtf, industryEtf);
     const secBars = sectorEtf ? load(d.etfs, sectorEtf) : null;
-    const regime = opts.controlRegime;
-    const controlExclude = regime ? (k: number) => regime.get(barDateOf(bars[k]) ?? "") !== true : undefined;
-    trades.push(...e3SymbolTrades({ input, layers, ctx, sessions, spyCloseOn, secBars, sectorEtf, industryEtf, htf, controlExclude }));
+    trades.push(...e3SymbolTrades({ input, layers, ctx, sessions, spyCloseOn, secBars, sectorEtf, industryEtf, htf }));
     opts.progress?.(n + 1, symbols.length);
   }
   htf.finish();

@@ -49,8 +49,8 @@ describe("23ac F3 population", () => {
       expect(t.scanId >= F3_FROM).toBe(true);
       expect(regime.get(t.scanId)).toBe(true);
     }
-    // the trades themselves are F1's (same fill, stop and result); only the control differs
-    const key = (t: FunnelTrade) => [t.scanId, t.fill, t.stop, t.netR];
+    // the trades and their controls are F1's
+    const key = (t: FunnelTrade) => [t.scanId, t.fill, t.stop, t.netR, t.controlNetR];
     expect(r.trades.map(key)).toEqual(f1.filter((t) => regime.get(t.scanId) === true).map(key));
   });
 
@@ -63,13 +63,17 @@ describe("23ac F3 population", () => {
     expect(none.nullRegime).toBe(f1.length);
   });
 
-  it("draws controls only from in-regime days: no control when the regime holds only trigger days", () => {
+  it("keeps each trade's F1 control, even when the control's date is out of the regime", () => {
+    let kept = 0;
     for (const s of stocks) {
-      // this symbol's regime holds only its own trigger days, so it has no eligible control day
+      // this symbol's regime holds only its own trigger days, so every control day is out of it
       const triggerOnly: Regime = new Map(dates.map((d, i) => [d, s.input.scanned.info[i]?.trigger !== 0]));
-      for (const t of f3SymbolTrades(s.input, s.cands, ctx, triggerOnly).trades) expect(t.controlNetR).toBeNull();
+      const own = simulateFunnelSymbol(s.input, s.cands, "fwd_butn_long", "stop", ctx, fwdSimOptions("fwd_butn_long")).trades.filter((t) => t.scanId >= F3_FROM);
+      const got = f3SymbolTrades(s.input, s.cands, ctx, triggerOnly).trades;
+      expect(got.map((t) => t.controlNetR)).toEqual(own.map((t) => t.controlNetR));
+      kept += got.filter((t) => t.controlNetR !== null).length;
     }
-    expect(r.trades.some((t) => t.controlNetR !== null)).toBe(true);
+    expect(kept).toBeGreaterThan(0);
   });
 
   it("evaluates like F1, with the months counted from 2026-12-15", () => {
@@ -118,24 +122,22 @@ describe("23ac e15:E15b in the vault", () => {
     expect(() => populationTrades(resolvePopulation("e15:E15b"), [])).toThrow(/needs the E15b regime/);
   });
 
-  it("uses the exploration's regime, keeps the base's trades in it and draws controls inside it", () => {
+  it("uses the exploration's regime, keeps the base's trades in it with their own controls", () => {
     const sessionList = windowSessions(root, VAULT_FROM, VAULT_TO, NOW);
     const opts = { root, sessionList, profiles: FIXTURE_PROFILES, events: [], now: NOW };
     const reg = rootDispersionRegime(root, NOW);
     expect([...reg.values()].filter((v) => v === true).length).toBeGreaterThan(0);
     const base = e3BaseTrades(opts).trades;
-    const inside = e3BaseTrades({ ...opts, controlRegime: reg }).trades;
-    const key = (t: FunnelTrade) => [t.symbol, t.scanId, t.netR];
-    expect(inside.map(key)).toEqual(base.map(key));
-    const kept = populationTrades(resolvePopulation("e15:E15b"), inside, reg);
+    const p = resolvePopulation("e15:E15b");
+    const all = populationTrades(resolvePopulation("e3:base"), base);
+    const kept = populationTrades(p, base, reg);
     expect(kept.length).toBeGreaterThan(0);
-    expect(kept.every((t) => reg.get(t.scanId) === true)).toBe(true);
-    expect(kept.length).toBeLessThan(populationTrades(resolvePopulation("e3:base"), inside).length);
-    // controls change when out-of-regime days are removed
-    expect(JSON.stringify(inside.map((t) => t.controlNetR))).not.toBe(JSON.stringify(base.map((t) => t.controlNetR)));
-    // with no day in the regime there's no control at all
-    const none = new Map([...reg.keys()].map((d) => [d, false]));
-    expect(e3BaseTrades({ ...opts, controlRegime: none }).trades.every((t) => t.controlNetR === null)).toBe(true);
+    expect(kept.length).toBeLessThan(all.length);
+    expect(kept).toEqual(all.filter((t) => reg.get(t.scanId) === true));
+    // a regime holding one trigger date only: that trade's control day is out of it, and the control stays
+    const one = all.find((t) => t.controlNetR !== null)!;
+    const only = new Map([[one.scanId, true]]);
+    expect(populationTrades(p, base, only)).toContain(one);
   });
 
   it("an SPY file in the ETF cache feeds the regime but leaves the base trades as they were", () => {

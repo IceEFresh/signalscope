@@ -65,7 +65,7 @@ export interface VaultPopulation {
   label: string;
   /** Kept trades: the base's headline trades (stop arm, ATR14 at D ≥ $1.50) passing the test. */
   keep: (t: FunnelTrade) => boolean;
-  /** 23ac: a date regime on top of `keep`; the matched controls are drawn from in-regime days too. */
+  /** 23ac: a date regime on top of `keep`, tested on the trigger date only; each kept trade keeps its E3 control, as in E15. */
   regime?: "E15b";
 }
 
