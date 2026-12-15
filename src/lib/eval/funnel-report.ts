@@ -193,11 +193,13 @@ export function funnelTradesCsv(trades: readonly FunnelTrade[]): string {
   const withE9 = trades.some((t) => t.htf != null && "e9_1" in t.htf);
   // 23o: the group context columns, on runs that computed them
   const withGrp = trades.some((t) => t.groups);
+  // 23ad: the forward E9 tags, on forward runs that computed them (descriptive)
+  const withFwdE9 = trades.some((t) => t.fwdE9 != null);
   const cols = ["population", "arm", "symbol", "trigger_date", "fill_date", "exit_date", "direction", "type", "rank", "rr", "rr_level", "open_air", "countertrend", "event_half", "event_tiers", "earnings_session", "earnings_soon", "earnings_unknown",
-    "entry", "fill", "stop", "exit", "risk", "r_net", "exit_reason", "holding", "adds", "add_cap_reached", "size_combined", "base_risk", "shares", "shares_at_exit", "dollar_net", "layer_market", "layer_sector", "control_r_net", ...PATH_CSV_COLS, ...UNIVERSE_CSV_COLS, ...(withHtf ? HTF_COLS : []), ...(withSq ? [...SQUEEZE_COLS, "e8_triggers"] : []), ...(withE9 ? E9_COLS : []), ...(withGrp ? GROUP_COLS : [])];
+    "entry", "fill", "stop", "exit", "risk", "r_net", "exit_reason", "holding", "adds", "add_cap_reached", "size_combined", "base_risk", "shares", "shares_at_exit", "dollar_net", "layer_market", "layer_sector", "control_r_net", ...PATH_CSV_COLS, ...UNIVERSE_CSV_COLS, ...(withHtf ? HTF_COLS : []), ...(withSq ? [...SQUEEZE_COLS, "e8_triggers"] : []), ...(withE9 ? E9_COLS : []), ...(withGrp ? GROUP_COLS : []), ...(withFwdE9 ? ["e9_2", "e9_7"] : [])];
   const rows = trades.map((t) =>
     [t.population, t.arm, t.symbol, t.scanId, t.fillDate, t.exitDate, t.dir === 1 ? "long" : "short", t.type, t.rank, t.rr, t.rrLevel, t.openAir, t.countertrend, t.eventHalf, t.eventTiers.join(" "), t.earningsSession, t.earningsSoon, t.earningsUnknown,
-      t.entry, t.fill, t.stop, t.exit, t.risk, t.netR, t.reason, t.holding, t.adds, t.addCapReached, t.sizeCombined, t.baseRisk, t.shares, t.sharesAtExit, t.dollarNet, t.layerMarket, t.layerSector, t.controlNetR, ...pathCsvCells(t.path), ...universeCsvCells(t), ...(withHtf ? HTF_COLS.map((c) => t.htf?.[c] ?? null) : []), ...(withSq ? [...SQUEEZE_COLS.map((c) => t.squeeze?.[c] ?? null), t.e8Triggers ?? null] : []), ...(withE9 ? E9_COLS.map((c) => t.htf?.[c] ?? null) : []), ...(withGrp ? GROUP_COLS.map((c) => t.groups?.[c] ?? null) : [])]
+      t.entry, t.fill, t.stop, t.exit, t.risk, t.netR, t.reason, t.holding, t.adds, t.addCapReached, t.sizeCombined, t.baseRisk, t.shares, t.sharesAtExit, t.dollarNet, t.layerMarket, t.layerSector, t.controlNetR, ...pathCsvCells(t.path), ...universeCsvCells(t), ...(withHtf ? HTF_COLS.map((c) => t.htf?.[c] ?? null) : []), ...(withSq ? [...SQUEEZE_COLS.map((c) => t.squeeze?.[c] ?? null), t.e8Triggers ?? null] : []), ...(withE9 ? E9_COLS.map((c) => t.htf?.[c] ?? null) : []), ...(withGrp ? GROUP_COLS.map((c) => t.groups?.[c] ?? null) : []), ...(withFwdE9 ? [t.fwdE9?.e9_2 ?? null, t.fwdE9?.e9_7 ?? null] : [])]
       .map(csvCell)
       .join(","),
   );

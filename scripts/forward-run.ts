@@ -35,7 +35,7 @@ import { alignedTradesCsv } from "@/lib/eval/aligned-report";
 import { BREADTH_ETF } from "@/lib/eval/breadth";
 import { dispersionRegime, type Regime } from "@/lib/eval/explore-e15";
 import { SECTOR_ETFS } from "@/lib/harvester/universe/sector-rotation";
-import { earningsCoverageNote, earningsFileCoverageEnd, f3SymbolTrades, FORWARD_FROM, forwardLines, fwdSimOptions, maturedThrough, stop05Candidates, type FwdPopulation } from "@/lib/eval/forward-sim";
+import { earningsCoverageNote, earningsFileCoverageEnd, f3SymbolTrades, FORWARD_FROM, forwardLines, fwdE9Tag, fwdSimOptions, maturedThrough, stop05Candidates, type FwdPopulation } from "@/lib/eval/forward-sim";
 
 const BARS_DIR = "scripts/output/backfill-bars";
 const EARNINGS_DIR = "scripts/output/backfill-earnings";
@@ -117,7 +117,9 @@ export async function runForward(argv: readonly string[]): Promise<void> {
     const wide = stop05Candidates(cands, atrSeries(bars));
     const runs: Array<[FwdPopulation, readonly (typeof cands)[number][]]> =
       mode === "forward" ? [["fwd_butn_long", cands], ["fwd_all", cands], ["fwd_stop05", wide]] : [["fwd_all", cands], ["fwd_stop05", wide]];
-    for (const [p, cs] of runs) trades.push(...simulateFunnelSymbol(input, cs, p, "stop", ctx, fwdSimOptions(p)).trades);
+    // 23ad: the descriptive E9 tags, on forward looks only (the frozen backfill run is unchanged)
+    const e9tag = mode === "forward" ? fwdE9Tag(input) : undefined;
+    for (const [p, cs] of runs) trades.push(...simulateFunnelSymbol(input, cs, p, "stop", ctx, { ...fwdSimOptions(p), tag: e9tag }).trades);
     if (regime) {
       const r = f3SymbolTrades(input, cands, ctx, regime);
       trades.push(...r.trades);

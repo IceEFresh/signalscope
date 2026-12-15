@@ -432,6 +432,13 @@ Every decision Chris makes is recorded in `docs/DECISIONS.md` (date, his words, 
    - **Every writer and name:** the report path and the row's "Report:" text in `vault.ts` and `vault-run.ts`, the `Send:` lines of `run-vault.sh` and `run-base-vault.sh`, and the WORKFLOW and PHASE3-PREP text. Row 33 of `backtesting-experiments.md` stays as committed.
    - No rule change, no migration.
 
+23ad. **Forward E9 tags: E9-2 and E9-7 on forward trades** (Chris approved 2026-12-14; Opus reviewer spec; wiring of existing functions, Haiku tier). Branch `plan/23ad-forward-e9-tags`.
+   - In the `--forward` run (`src/lib/eval/forward-sim.ts`, `scripts/forward-run.ts`), compute `e9_2` and `e9_7` for every F1 and F3 trade at its trigger date D, using `changeOfCharacterAt` and `perfPass` from `explore-e9.ts` on bars ≤ D from the live bar store. No new detection code.
+   - The forward trades CSV gets `e9_2` and `e9_7` columns. The forward report gets a descriptive table for F1 and for F3 (trades, net R, control R, win rate, with `e9_2` and `e9_7` each true / false / null), labelled "descriptive, not a test; no verdict".
+   - F1, F2 and F3 verdicts and the existing tables stay byte-identical (checked on the existing forward fixture).
+   - Tests on fixtures, no network: the tags match `explore-e9.ts`; null when bars are too short; bars after D don't change the tag; verdicts unchanged.
+   - Log only: no new forward test, no verdict, no rule, score, stage, label or Pine change, no migration.
+
 ### Models and sessions (Chris, 2026-12-01; tiers and graph rule 2026-12-06)
 
 Chris: "Try to use the cheapest model possible for a given task but check that the results are suitable. if not use a better model until the results meet our requirements."
