@@ -75,6 +75,7 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "watch_insider_exitD" | "watch_congress_exitD" | "watch_volspike_exitD"
   | "fwd_butn_long" | "fwd_all" | "fwd_stop05" | "fwd_butn_e15b"
   | "e16_base" | "e16_E16c" | "e16_E16d"
+  | "e17_base" | "e17_mech"
   | "e1_exitB" | "e1_BE1" | "e1_BE2" | "e1_BE3" | "e1_BE1R" | "e1_BE2R" | "e1_BE3R"
   | `e2_${"primary" | "E2a" | "E2b" | "E2c"}_${"p3k4" | "move"}`
   | "e4_p3k3_all"
@@ -231,6 +232,8 @@ export interface FunnelTrade extends Trade {
   e8Triggers?: string;
   /** 23ae E16: the flags at D of a base trade (E16 runs only). */
   e16?: { E16a: boolean | null; E16b: boolean | null; E16e: boolean | null };
+  /** 23ai E17: the flags at D, the lower-low run, E16a's flag and the day 1 / 3 / 5 / 10 marks (E17 runs only; see explore-e17.ts). */
+  e17?: { E17a: boolean | null; E17b: boolean | null; E17c: boolean | null; E17d: boolean | null; E17e: boolean | null; run: number | null; e16a: boolean | null; marks: Array<number | null> };
   /** 23j HTF assessment features (log only): column → value, see htf-features.ts HTF_COLS. */
   htf?: Record<string, number | string | boolean | null>;
   /** 23ad forward trades only (log only): E9-2 and E9-7 at D, from explore-e9.ts with bars ≤ D. */
