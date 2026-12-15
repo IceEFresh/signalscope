@@ -74,6 +74,7 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "watch_insider" | "watch_congress" | "watch_volspike" | "watch_pooled"
   | "watch_insider_exitD" | "watch_congress_exitD" | "watch_volspike_exitD"
   | "fwd_butn_long" | "fwd_all" | "fwd_stop05" | "fwd_butn_e15b"
+  | "e16_base" | "e16_E16c" | "e16_E16d"
   | "e1_exitB" | "e1_BE1" | "e1_BE2" | "e1_BE3" | "e1_BE1R" | "e1_BE2R" | "e1_BE3R"
   | `e2_${"primary" | "E2a" | "E2b" | "E2c"}_${"p3k4" | "move"}`
   | "e4_p3k3_all"
@@ -228,6 +229,8 @@ export interface FunnelTrade extends Trade {
   /** 23m E8: the short-squeeze columns at D (squeeze.ts), and every E8 trigger type that fired on D. */
   squeeze?: SqueezeCols;
   e8Triggers?: string;
+  /** 23ae E16: the flags at D of a base trade (E16 runs only). */
+  e16?: { E16a: boolean | null; E16b: boolean | null; E16e: boolean | null };
   /** 23j HTF assessment features (log only): column → value, see htf-features.ts HTF_COLS. */
   htf?: Record<string, number | string | boolean | null>;
   /** 23o group context (log only): column → value, see group-context.ts GROUP_COLS. */

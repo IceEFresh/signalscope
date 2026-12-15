@@ -397,6 +397,20 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Vault:** `e15:E15b` in `VAULT_POPULATIONS` (E3 base + E15b, each trade's E3 matched control), `scripts/vault/candidates-2027-01-02.json` (E15-B), `run-vault.sh [candidates file]`, a preflight on SPY and sector ETF bars from 2015-11.
    - **Not in this item:** running the vault or changing E15. Chris runs the vault on or after 2027-01-02.
 
+23ae. **Exploration E16: higher-timeframe inside bars and volatility contraction** (Chris approved 2026-12-14; Opus reviewer spec; exploration on the 5-year backfill, PHASE3-PREREG "Research protocol"; as built in PHASE3-PREP "23ae"). Branch `plan/23ae-explore-e16`. Tier: Sonnet. Log only: no default rule, score, stage, label or Pine change. Longs only. 5 tries, each logged as a row in `scripts/backtesting-experiments.md` before the run.
+   - **Reuse:** weekly and monthly bars and features from `htf-features.ts` (`buildTf`, `completedAt`, `inside_since`, `inside_brk`, `ma_stack`), completed bars only; `insideAt`; the E3 base via `e3SymbolRun` / `e3SymbolTrades`; exit B via the existing sim, with E13's stop-rule hook for custom stops. No new bar-building code.
+   - **Trend context** (every HTF try): the bar before the inside bar (the mother bar) made a 20-session daily high close within the 10 sessions before the inside bar began, and the HTF `ma_stack` at that timeframe is bullish. Data ≤ D only.
+   - **Tries:**
+     - **E16a:** the BUTN-long base (E3 base, headline ATR14 ≥ $1.50), kept when the last completed weekly bar at D is an inside week with the trend context. Exit B default.
+     - **E16b:** the same, monthly.
+     - **E16c:** the first daily close above the high of the last completed inside week with the trend context, within 10 sessions of that week completing. Stop entry next session at the trigger day's high plus the fudge (P3-0k3 fill rules). Initial stop: the inside week's low minus the fudge; risk, shares and R from it. 23e screen, earnings ≤ 5 excluded, headline ATR14 ≥ $1.50, size 1.0, exit B otherwise. Matched control after-trigger, as in E3, with the same stop rule on its own bar.
+     - **E16d:** E16c on the monthly chart.
+     - **E16e (Raschke):** the BUTN-long base kept when 6-session historical volatility (stdev of daily log returns) at D is below 50% of 100-session. Exit B default.
+   - **Report** `scripts/output/explore-e16-<date>.md`: per try trades, net, control, vs control, win rate, ≥ 3R share, total R, half 1, half 2, newest 30%, R by year, median initial stop in ATR14 (noted above 2 ATR); the share of each try's trades in E15b's high-dispersion regime (`dispersionRegime`, descriptive); the 7-check promotion-bar table; null and skip counts; count of tries (5). E3's halves and newest-30% rule.
+   - **NAS:** a `run-after.sh` step (`--years 5 --explore e16`), `explore-e16-*.md` on the Send line, the single command at the top of the module.
+   - **Tests** (fixtures): inside week and month on completed bars only; the trend context; E16c/d timing, entry, stop and R; the E16e ratio; look-ahead; E13 and E14 unchanged; the bar table.
+   - **Not in this item:** shorts, the vault, or any default change.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:

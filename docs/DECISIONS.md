@@ -4,6 +4,9 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 
 ## 2026-12-14
 
+### Higher-timeframe inside bars and volatility contraction (23ae)
+- **E16 approved** by Chris (run message; no quote available). E16 tests weekly and monthly inside-bar entries in trending stocks and Raschke's volatility-contraction filter. Sources: Kirkpatrick & Dahlquist ch. 17 (context matters; an inside week suits longer-term trading), Williams ch. 4 (volatility breakout), the Order Flow Masterclass (close-confirmed breakout). Spec: WORKFLOW 23ae.
+
 ### F3 and the E15b vault candidate (23ac)
 - **E15b (BUTN long when sector dispersion is above its own median) passed the promotion bar** (3 tries; proposed after seeing the vault halves, so weak). Pre-registered as forward test F3 from 2026-12-15; vault run with a Q1 2027 slot on or after 2027-01-02, Chris approved. Spec: WORKFLOW 23ac.
 
@@ -141,3 +144,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-14 | PR #187 (23ab) fix round 1: median over available sessions (min 126), 2022 null count, breadth membership note | opus (claude-opus-5-5) | Answering REQUEST_CHANGES (2 points). Main (#186) merged in first. |
 | 2026-12-14 | 23ac F3 pre-registration and E15b vault candidate (plan/23ac-f3-e15b), new item, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (forward and vault plumbing). No exit-logic change in `stp-sim.ts` or `funnel-sim.ts` (one population name added). |
 | 2026-12-14 | PR #188 (23ac) fix round 1: F3 and E15b use E15's matched controls (no regime test on the control) | sonnet (claude-sonnet-5-5) | Answering REQUEST_CHANGES (1 point, a spec error). |
+| 2026-12-15 | 23ae E16 higher-timeframe inside bars and volatility contraction (plan/23ae-explore-e16), new exploration, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration). Reuses the `stopRule` hook; no exit-logic change. Spec problem raised: `ma_stack` needs 200 weekly or monthly bars, so E16b / E16d can't trade on the 5-year cache. |
