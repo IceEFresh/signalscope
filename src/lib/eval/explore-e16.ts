@@ -25,7 +25,7 @@ import { e3SymbolRun, type E3SymbolArgs } from "./e3-symbol";
 import { promotionBar, slice, type E1Cuts, type Scored } from "./explore-e1";
 import { median } from "./explore-e13";
 import type { Regime } from "./explore-e15";
-import { simulateFunnelSymbol, type Candidate, type FunnelCounts, type FunnelTrade, type Population } from "./funnel-sim";
+import { simulateFunnelSymbol, type Candidate, type FunnelCounts, type FunnelTrade, type Population, type StopRule } from "./funnel-sim";
 import { buildTf, completedAt, type TfSeries } from "./htf-features";
 import { isHeadline, type Scanned, type Setup } from "./stp-sim";
 
