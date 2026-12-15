@@ -2077,7 +2077,7 @@ Spec: docs/WORKFLOW.md 23y. Code: `src/lib/eval/explore-e14.ts`; `--explore e14`
 
 ## 23aj: E18 as built (2026-12-15)
 
-`src/lib/eval/explore-e18.ts`, `--explore e18`. `stp-sim.ts` and `funnel-sim.ts` are unchanged: `p3k3_all` runs as in E11 to E13, the 23j tagger adds `sec_rank_*` and `d_sr_*`, and the tries only keep or drop trades afterwards. Readings where the spec is silent (before any run):
+`src/lib/eval/explore-e18.ts`, `--explore e18`. `stp-sim.ts` and `funnel-sim.ts` are unchanged: `p3k3_all` runs as in E11 to E13, the 23j tagger adds `sec_rank_*` and `d_sr_*`, and the tries only size or drop trades afterwards (see the amendment below). Readings where the spec is silent (before any run):
 
 - **Close exactly at the SMA50:** no state (null), counted. The four states don't cover it. Fewer than 50 bars: null.
 - **Cross:** SMA20 above SMA50 now and not above it on the bar before (shorts mirrored, with ≥ / ≤ on the previous bar). "Within the prior 40 sessions" is the 40 sessions ending at D, D included. Null when no bar of the window has 51 closes.
@@ -2089,3 +2089,15 @@ Spec: docs/WORKFLOW.md 23y. Code: `src/lib/eval/explore-e14.ts`; `--explore e14`
 - **Cuts:** the halves and newest-30% cuts use the headline base trades, as E15.
 - **2022 flag:** more than half of a positive short-side total R in 2022.
 - **Spot check:** HUM inside long 2022-02-28 is printed in the report with its SPY and XLV states, or "not in this run's trades".
+
+### 23aj amendment (Chris, 2026-12-15, applied on PR #195)
+
+Chris's words are quoted in DECISIONS "Top-down bias". The on/off gate is now a size ladder. Readings where the amendment is silent (before any run):
+
+- **Ladder size 0:** a trade with no SPY state (history, or the close exactly at the SMA50) has size 0 in every ladder try and is counted ("trades a try can't place"). The base row keeps it.
+- **E18b:** E18a plus the sector in SPY's family, so a trade whose sector disagrees with SPY, or whose sector has no profile or no state, is dropped. Its size is the ladder size. The old direction-family gate on both states is gone with the E18a gate.
+- **E18b-halve:** size = ladder × 1.0 (sector in SPY's family) or × 0.5 (not). No sector profile, no sector state or no SPY state: × 1.0, in its own row ("no-sector", "sector n/a", "SPY n/a") of Table 4.
+- **E18c-i, E18c-ii, E18d:** the ladder + sector-halve size, kept only when the cross / rank / room condition holds. A stock with no sector profile has no cross, so E18c-i drops it; E18c-ii and E18d don't need the sector state and keep it at × 1.0.
+- **STP variants:** `stp_ma_state` and `stp_htf_opens` at D from bars ≤ D, for SPY and the sector SPDR (`maState`, `htfOpensAt`). +1 uses the UP weights, -1 the DOWN weights. State 0 (and `stp_htf_opens` ±0.5 and 0) is 0.5 / 0.5 for both directions, each its own row. Sector multiplier by sign family (up, down, flat): × 1.0 when the sector's sign family equals SPY's, × 0.5 otherwise, × 1.0 with no sector. A state that isn't computable (fewer than 50 bars, or a week or month open before the window) gives size 0 for the STP try.
+- **Sized R:** the report gives unsized mean net R, risk deployed (sum of size), sized total R (sum of size × R), R per unit of risk deployed (sum of size × R / sum of size; R is already per unit of one full-size trade's risk) and sized R per trade (sum of size × R / trades). The control gets the same weights. The promotion bar runs on size × R for every try, the base row unsized.
+- **No other change:** no default rule, size, score, stage, label or Pine change. `stp-sim.ts`, `funnel-sim.ts` and `simulate-aligned.ts` logic are unchanged except the tries logged (8 rows).

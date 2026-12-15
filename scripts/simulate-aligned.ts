@@ -326,7 +326,7 @@ async function main() {
     console.log(`[explore e15] logged experiment rows ${n0}-${n0 + E15_VARIANTS.length - 1} in ${LOG_PATH}`);
   }
 
-  // 23aj: the five E18 tries are logged before the run
+  // 23aj: the eight E18 tries are logged before the run
   const e18 = explore === "e18" ? { rows: [] as E18Row[], date: now.toISOString().slice(0, 10), commit: commitId() } : null;
   if (e18) {
     const md = readFileSync(LOG_PATH, "utf8");

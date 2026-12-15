@@ -6,6 +6,11 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 
 ### Top-down bias, market then sector (23aj, E18)
 - **Chris: "Use the broader market and sector to set our bias. Start looking short, small size, if SPY closes below the 50; more so with the 20 below the 50. The 200 is often too late. Then look at sectors following through in a similar manner, sectors with an emerging trend. If no clear direction, go very small or not at all."** Built as exploration E18 (WORKFLOW 23aj, PHASE3-PREP "23aj"): five tries on `p3k3_all`, log only. No default rule, size, score, stage, label or Pine change until a try passes the promotion bar and Chris decides.
+- **Amendment (Chris, 2026-12-15, 10:05 and 11:13 PT), applied on PR #195:**
+  - **Chris: "50 day test... this is where my bias begins to get short, in small size. It's not where I'm 100% short. I'd probably be looking 75% long, 25% short. And we want to be looking in sectors that are lining up the same way."**
+  - **Chris: "At DOWN, our MAs are in bearish alignment so I would be 75% bearish in bias. For EARLY_UP, I'd be 25% long."**
+  - E18a's on/off gate became a size ladder (both directions always allowed): UP 1.0 long / 0.25 short, EARLY_DOWN 0.75 / 0.25, DOWN 0.25 / 0.75, EARLY_UP 0.25 / 0.75. EARLY_UP short = 0.75 is the reviewer's mirror assumption, not Chris's number.
+  - A sector layer multiplies by 1.0 when the sector SPDR is in SPY's family and 0.5 when not (E18b-halve, beside E18b, which drops disagreeing trades). Variants driven by Chris's STP script states (`stp_ma_state`, `stp_htf_opens`) on SPY and the sector use the same ladder. E18c and E18d sit on top of the ladder + sector-halve version. Eight tries now. Still log only.
 
 ## 2026-12-14
 
@@ -166,3 +171,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-15 | PR #190 (23ae) follow-up: stack recorded as Chris's decision (manual fire) | sonnet (claude-sonnet-5-5) | Answering comment 7720131658. Docs only. |
 | 2026-12-15 | PR #190 (23ae) fix round 2: null-stack table by year, first full-stack session, 2025-26 header sentence, test (REQUEST_CHANGES 01:46) | claude-haiku-5-5 | Fixed: by-year null table per try, header sentence, sum test. All five checks pass. Graph 5684 / 15711 (main 5620 / 15481; no import cycle). |
 | 2026-12-15 | 23aj E18 top-down bias, market then sector (plan/23aj-explore-e18), new exploration, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration). Filters on `p3k3_all` trades after the simulation; no change to `stp-sim.ts` or `funnel-sim.ts`. Readings where the spec is silent are in PHASE3-PREP "23aj". The spot check could not be computed here (no backfill, price API out of credits); the report prints it on the NAS run. |
+| 2026-12-15 | PR #195 (23aj) amendment round: size ladder, sector halve, STP-state variants, E18c / E18d on the halved ladder (manual fire, comment 7745093633) | sonnet (claude-sonnet-5-5) | Answering the spec amendment (5 points). Main unchanged (already up to date). Readings where the amendment is silent are in PHASE3-PREP "23aj". |

@@ -239,7 +239,7 @@ docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
 rc=$?
 if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E16"; else echo "[after] $(date -Is) FAIL  E16 (exit $rc)"; fi
 
-# 23aj: E18 logs its five rows first; it reads the 5-year bars, the SPY and sector ETF cache, earnings, the research universe and the 23o profiles
+# 23aj: E18 logs its eight rows first; it reads the 5-year bars, the SPY and sector ETF cache, earnings, the research universe and the 23o profiles
 echo "[after] $(date -Is) START 23aj E18 top-down bias, market then sector (5-year)"
 docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
   -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
