@@ -21,7 +21,7 @@
  * - wyckoff (P3-0k4): a stock row whose wyk_range is "acc" (an accumulation range) → bullish. It's
  *   added after the day's snapshot rows are built, so it shows in the watch keys from the next run.
  */
-import { SOCIAL_SOURCES, type SocialSource, type SourceStatusRun } from "./source-status";
+import { SIGNAL_STATUS_SOURCES, SOCIAL_SOURCES, type SourceState, type SourceStatusRun, type StatusSource } from "./source-status";
 import type { RawSignal, Source } from "./types";
 
 export const WATCH_SESSIONS = 10;
@@ -214,7 +214,10 @@ export function watchSourceHealth(
     }
     return { scanId: s.scanId, c };
   });
-  const social = (w: WatchSource) => (SOCIAL_SOURCES as readonly string[]).includes(w) ? (w as SocialSource) : null;
+  // 23w social sources and (23af) congress carry a per-run status
+  const social = (w: WatchSource) => ([...SOCIAL_SOURCES, ...SIGNAL_STATUS_SOURCES] as readonly string[]).includes(w) ? (w as StatusSource) : null;
+  // congress also warns on "error" (House and Capitol Trades both failed)
+  const unreadable = (w: WatchSource): readonly SourceState[] => (w === "congress" ? ["blocked", "parse_error", "error"] : ["blocked", "parse_error"]);
   const lines = per.map((p) => {
     const run = runs.find((r) => r.scanId === p.scanId);
     const parts = WATCH_SOURCES.map((w) => {
@@ -233,7 +236,7 @@ export function watchSourceHealth(
       const detail = latest.detail ? `: ${latest.detail}` : "";
       const recent = history.slice(0, ZERO_HIT_RUNS);
       if (latest.status === "disabled") lines.push(`INFO [watch] ${w}: disabled${detail}`);
-      else if (recent.length === ZERO_HIT_RUNS && recent.every((r) => ["blocked", "parse_error"].includes(r.sources[s]!.status)))
+      else if (recent.length === ZERO_HIT_RUNS && recent.every((r) => unreadable(w).includes(r.sources[s]!.status)))
         warnings.push(`WARNING [watch] ${w}: ${latest.status} or unreadable in each of the last ${ZERO_HIT_RUNS} runs${detail}`);
       else if (latest.status !== "ok") lines.push(`INFO [watch] ${w}: ${latest.status}${detail}`);
       continue;

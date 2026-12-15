@@ -8,7 +8,8 @@ import { fetchSecInsiderSignals } from "./sources/sec-insider";
 import { fetchOptionsFlowSignals, optionsFlowSymbols } from "./sources/options-flow";
 import { fetchVolumeSpikeSignals } from "./sources/volume-spike";
 import { fetchTwitterSignals } from "./sources/twitter";
-import { fetchCongressSignals } from "./sources/congress";
+import { congressTxKey, fetchCongressSignals } from "./sources/congress";
+import type { HouseFeed } from "./house-ptr";
 import { fetchPolymarketSignals } from "./sources/polymarket";
 import { SCAN_SYMBOLS } from "./sources/ticker-utils";
 import { scoreSymbolBatch, scoreSymbolBatchShadow, defaultScore, type ShadowScore } from "./scoring";
@@ -401,7 +402,7 @@ async function mirrorToDevDb(
  * No DB access, no AI calls.
  */
 export async function fetchSignals(
-  { scanSymbols = SCAN_SYMBOLS }: { scanSymbols?: readonly string[] } = {},
+  { scanSymbols = SCAN_SYMBOLS, house }: { scanSymbols?: readonly string[]; /** 23af: the harvest's shared House Clerk feed */ house?: HouseFeed } = {},
 ): Promise<RawSignal[]> {
   console.log(`Fetching signals from all sources (volume/options universe: ${scanSymbols.length} symbols)...`);
   const sourceNames = ["reddit", "stocktwits", "secInsider", "optionsFlow", "volumeSpike", "twitter", "congress", "polymarket"] as const;
@@ -413,7 +414,7 @@ export async function fetchSignals(
     fetchOptionsFlowSignals(optionsFlowSymbols(scanSymbols)),
     fetchVolumeSpikeSignals(scanSymbols),
     fetchTwitterSignals(),
-    fetchCongressSignals(),
+    fetchCongressSignals({ house }),
     fetchPolymarketSignals(),
   ]);
 
@@ -486,12 +487,12 @@ export function summarizeSourceHealth(
   return { line: `[sources] ${parts.join(" ")}${flags ? ` (${flags})` : ""}`, empty, failed };
 }
 
-/** Extract txId values from CONGRESS signal URLs. */
+/** Transaction keys of CONGRESS signal URLs: Capitol `txId` values, and (23af) House `house:<doc>:<row>`. */
 export function extractTxIdsFromUrls(urls: string[]): Set<string> {
   const txIds = new Set<string>();
   for (const url of urls) {
-    const match = url.match(/txId=(\d+)/);
-    if (match) txIds.add(match[1]);
+    const key = congressTxKey(url);
+    if (key) txIds.add(key);
   }
   return txIds;
 }
@@ -503,8 +504,8 @@ export function deduplicateCongressSignals(signals: RawSignal[], seenTxIds: Set<
   const beforeCount = signals.length;
   const filtered = signals.filter((s) => {
     if (s.source !== "CONGRESS" || !s.url) return true;
-    const match = s.url.match(/txId=(\d+)/);
-    return !match || !seenTxIds.has(match[1]);
+    const key = congressTxKey(s.url);
+    return !key || !seenTxIds.has(key);
   });
 
   const deduped = beforeCount - filtered.length;
@@ -586,7 +587,7 @@ export async function processSignals(allSignals: RawSignal[], ctx: ProcessContex
   });
 
   try {
-    // Deduplicate CONGRESS signals against recent scans (same trade appears on Capitol Trades for days).
+    // Deduplicate CONGRESS signals against recent scans (the same trade stays in the 7-day window for days).
     const congressSignals = allSignals.filter((s) => s.source === "CONGRESS");
     if (congressSignals.length > 0) {
       const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);

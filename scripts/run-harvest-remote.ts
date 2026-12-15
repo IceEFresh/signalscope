@@ -16,7 +16,7 @@ import {
   congressCoverageLine,
   congressFeaturesAt,
   houseGetter,
-  houseLive,
+  houseLiveFeed,
   houseVsCapitolLine,
   newCongressBuys,
   type CongressEvent,
@@ -148,7 +148,10 @@ async function main() {
   console.log(`[trace] Endpoint: ${ENDPOINT_URL}`);
   console.log(`[trace] Starting local signal fetch...`);
   const fetchStart = Date.now();
-  const signals = await fetchSignals({ scanSymbols: prep.scanSymbols });
+  // 23af: one House Clerk read per harvest, shared by the CONGRESS signals and the watch / cong_* keys
+  const houseGet = houseGetter();
+  const houseFeed = houseLiveFeed(etParts(new Date()).date, houseGet, fsHouseCache());
+  const signals = await fetchSignals({ scanSymbols: prep.scanSymbols, house: houseFeed });
   // 23w: saved now, so a run that fails later still records its source statuses
   const statusRun: SourceStatusRun = { at: new Date(fetchStart).toISOString(), sources: sourceStatuses() };
   const saveStatus = () => {
@@ -233,12 +236,12 @@ async function main() {
     const spyBars = swingHistory(storeHistories.get(BENCHMARK_SYMBOL), spyRes?.ok ? parseChartBars(spyRes.json) : []);
     return [...new Set(spyBars.map(barDateOf).filter((d): d is string => d != null))].sort();
   })();
-  // P3-0p: congress trades from the House Clerk's PTRs (log only). Its new purchases are the P3-0l
-  // congress hits; Capitol Trades' are the fallback when this fails.
+  // P3-0p: congress trades from the House Clerk's PTRs. Its new purchases are the P3-0l congress
+  // hits; Capitol Trades' are the fallback when this fails. 23af: the same feed (same filings and
+  // parses, no new requests) as this run's CONGRESS signals.
   let houseEvents: CongressEvent[] | null = null;
   try {
-    const houseGet = houseGetter();
-    const house = await houseLive(today, histSessions, houseGet, fsHouseCache());
+    const house = await houseFeed.events(histSessions);
     houseEvents = house.events;
     console.log(`${congressCoverageLine(house.coverage)}; ${houseGet.requests()} House Clerk requests`);
   } catch (err) {
@@ -281,7 +284,7 @@ async function main() {
     }
     if (houseEvents) {
       const sale = /\b(sell|sells|sold|sale)\b/i;
-      const capitol = new Set(signals.filter((x) => x.source === "CONGRESS" && !sale.test(x.title ?? "")).map((x) => x.symbol.toUpperCase()));
+      const capitol = new Set(signals.filter((x) => x.source === "CONGRESS" && x.url?.includes("capitoltrades") && !sale.test(x.title ?? "")).map((x) => x.symbol.toUpperCase()));
       const house = newCongressBuys(houseEvents, histSessions.at(-1) ?? today);
       console.log(houseVsCapitolLine(house, capitol));
       hits = [...hits.filter((h) => h.source !== "congress"), ...[...house].map((symbol) => ({ symbol, source: "congress" as const, direction: "bullish" as const }))];

@@ -11,7 +11,10 @@ export type SocialSource = (typeof SOCIAL_SOURCES)[number];
 /** 23z: the free mention feeds read after the signal fetch (log only, no signals). */
 export const FEED_SOURCES = ["apewisdom", "tradestie"] as const;
 export type FeedSource = (typeof FEED_SOURCES)[number];
-export type StatusSource = SocialSource | FeedSource;
+/** 23af: signal sources with a status (congress: House Clerk PTRs, Capitol Trades as the fallback). */
+export const SIGNAL_STATUS_SOURCES = ["congress"] as const;
+export type SignalStatusSource = (typeof SIGNAL_STATUS_SOURCES)[number];
+export type StatusSource = SocialSource | FeedSource | SignalStatusSource;
 export type SourceState = "ok" | "disabled" | "blocked" | "parse_error" | "error";
 export interface SourceStatus {
   status: SourceState;

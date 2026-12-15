@@ -385,6 +385,51 @@ export function withNextWeekdays(sessions: readonly string[], n = 5): string[] {
 /** PTRs filed from this many days back are read each harvest (the 30-day window plus slack). */
 export const LIVE_PTR_DAYS = 45;
 
+/** The PTRs in the live index filed from `LIVE_PTR_DAYS` back (current year refetched, last year's from the cache in Jan–Feb). */
+export async function liveFilings(today: string, get: HouseGet, cache: HouseCache): Promise<PtrFiling[]> {
+  const year = Number(today.slice(0, 4));
+  const years = Number(today.slice(5, 7)) <= 2 ? [year - 1, year] : [year];
+  const from = minusDays(today, LIVE_PTR_DAYS);
+  const filings: PtrFiling[] = [];
+  for (const y of years) filings.push(...(await fetchPtrIndex(y, get, cache, y === year)).filter((f) => f.filingDate >= from));
+  return filings;
+}
+
+/**
+ * 23af: one House Clerk read per harvest, shared by the live CONGRESS signals and the watch hits
+ * and cong_* keys. The index and each PTR's parse are fetched once and memoised, so both read the
+ * same filings (one source, not two lists).
+ */
+export interface HouseFeed {
+  today: string;
+  /** PTRs filed in the last LIVE_PTR_DAYS; rejects when the index can't be read. */
+  filings: () => Promise<PtrFiling[]>;
+  /** One PTR parsed (memoised by DocID). */
+  parse: (f: PtrFiling) => Promise<PtrParse | null>;
+  /** Events for the watch hits and cong_* keys. */
+  events: (sessions: readonly string[]) => Promise<{ events: CongressEvent[]; coverage: CongressCoverage }>;
+}
+
+export function houseLiveFeed(
+  today: string,
+  get: HouseGet,
+  cache: HouseCache,
+  parse: (f: PtrFiling) => Promise<PtrParse | null> = (f) => fetchPtrParsed(f, get, cache),
+): HouseFeed {
+  let filingsP: Promise<PtrFiling[]> | null = null;
+  const parsed = new Map<string, Promise<PtrParse | null>>();
+  const filings = () => (filingsP ??= liveFilings(today, get, cache));
+  const parseOnce = (f: PtrFiling) => {
+    let p = parsed.get(f.docId);
+    if (!p) {
+      p = parse(f);
+      parsed.set(f.docId, p);
+    }
+    return p;
+  };
+  return { today, filings, parse: parseOnce, events: async (sessions) => buildCongress(await filings(), withNextWeekdays(sessions), parseOnce) };
+}
+
 /**
  * This harvest's congress events: the current year's index refetched (and last year's from the
  * cache in January and February), PTRs filed in the last 45 days parsed (new PDFs fetched).
@@ -396,12 +441,7 @@ export async function houseLive(
   cache: HouseCache,
   parse: (f: PtrFiling) => Promise<PtrParse | null> = (f) => fetchPtrParsed(f, get, cache),
 ): Promise<{ events: CongressEvent[]; coverage: CongressCoverage }> {
-  const year = Number(today.slice(0, 4));
-  const years = Number(today.slice(5, 7)) <= 2 ? [year - 1, year] : [year];
-  const from = minusDays(today, LIVE_PTR_DAYS);
-  const filings: PtrFiling[] = [];
-  for (const y of years) filings.push(...(await fetchPtrIndex(y, get, cache, y === year)).filter((f) => f.filingDate >= from));
-  return buildCongress(filings, withNextWeekdays(sessions), parse);
+  return houseLiveFeed(today, get, cache, parse).events(sessions);
 }
 
 /** Tickers with a purchase filed on or after `since` (the P3-0l congress hits). */
