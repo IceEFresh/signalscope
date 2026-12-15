@@ -8,7 +8,7 @@ import { layersFor, symbolInputFor } from "@/lib/eval/e3-symbol";
 import { dispersionRegime } from "@/lib/eval/explore-e15";
 import type { FunnelContext, FunnelTrade } from "@/lib/eval/funnel-sim";
 import {
-  E16_BASE, E16_TRIES, E16_VARIANTS, e16ExperimentRow, e16Lines, e16Sets, e16Signals, e16SymbolTrades, hvRatioAt, insideContext, lastInsideAt, motherHighClose, newE16Counts,
+  E16_BASE, E16_TRIES, E16_VARIANTS, e16ExperimentRow, e16Lines, e16Sets, e16Signals, e16SymbolTrades, hvRatioAt, insideContext, lastInsideAt, motherHighClose, newE16Counts, stubInsideAt,
 } from "@/lib/eval/explore-e16";
 
 /** Weekdays from 2015-01-05: a steady uptrend; `edit` overrides single bars. */
@@ -29,7 +29,7 @@ function trend(n: number, edit: (i: number, b: DailyBar) => Partial<DailyBar> = 
 
 const plain = trend(1500);
 const weekly = buildTf(plain, "w");
-// A full (5-session) week deep enough for a 200-week stack, then made an inside week: narrow range, low volume, flat closes
+// A full (5-session) week deep enough for the weekly stack, then made an inside week: narrow range, low volume, flat closes
 const K = weekly.bars.findIndex((_, k) => k > 230 && weekly.last[k] - weekly.first[k] === 4 && weekly.last[k - 1] - weekly.first[k - 1] === 4);
 const first = weekly.first[K];
 const last = weekly.last[K];
@@ -58,16 +58,47 @@ describe("23ae inside week and month", () => {
     expect(lastInsideAt(series, at, last + 1)).toBe(true);
   });
 
-  it("is null without 200 periods of history: weekly early on, monthly always here", () => {
+  it("is null without 50 periods of history, weekly and monthly", () => {
     const month = buildTf(bars, "m");
-    expect(insideContext(bars, series)(100)).toBeNull();
-    expect(lastInsideAt(month, insideContext(bars, month), bars.length - 1)).toBeNull();
+    expect(insideContext(bars, series)(48)).toBeNull();
+    expect(insideContext(bars, series)(49)).not.toBeNull();
+    expect(insideContext(bars, month)(48)).toBeNull();
+    expect(insideContext(bars, month)(49)).not.toBeNull();
   });
 
   it("trend context: the mother bar needs a 20-session closing high before the inside week", () => {
     expect(motherHighClose(bars, series, K)).toBe(true);
     const weak = trend(1500, (i) => (i >= series.first[K - 1] && i < first ? { close: 100 } : i >= first && i <= last ? { open: hold, high: insideHigh, low: insideLow, close: hold, volume: 100_000 } : {}));
     expect(motherHighClose(weak, buildTf(weak, "w"), K)).toBe(false);
+  });
+});
+
+describe("23ae stub periods", () => {
+  // A month starting on a Tuesday to Friday cuts its week: find a 2-session stub after a longer week
+  const k = weekly.bars.findIndex((_, i) => i > 230 && weekly.last[i] - weekly.first[i] === 1 && weekly.last[i - 1] - weekly.first[i - 1] >= 2);
+  const a = weekly.first[k];
+  const z = weekly.last[k];
+  const hold = plain[a - 1].close;
+  const made = trend(1500, (i) => {
+    if (i >= a && i <= z) return { open: hold, high: hold + 0.5, low: hold - 0.5, close: hold, volume: 100_000 };
+    if (i === z + 1) return { open: hold, high: hold + 3, low: hold - 0.2, close: hold + 2 };
+    return {};
+  });
+  const s = buildTf(made, "w");
+  const all = new Set(made.map((b) => barDateOf(b)!));
+
+  it("a 2-session stub week inside its mother is not a setup, and is counted", () => {
+    expect(insideAt(s.bars, k)).toBe(true);
+    expect(motherHighClose(made, s, k)).toBe(true);
+    expect(stubInsideAt(s, k)).toBe(true);
+    expect(insideContext(made, s)(k)).toBe(false);
+    const sig = e16Signals("E16c", "AAA", made, scanSymbol("AAA", made, all).info, all);
+    expect(sig.setups.filter((x) => x.i > z && x.i <= z + 10)).toEqual([]);
+    expect(sig.stubPeriods).toBeGreaterThan(0);
+  });
+
+  it("a full inside week is not a stub", () => {
+    expect(stubInsideAt(series, K)).toBe(false);
   });
 });
 

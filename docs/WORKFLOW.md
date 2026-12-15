@@ -398,8 +398,10 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Not in this item:** running the vault or changing E15. Chris runs the vault on or after 2027-01-02.
 
 23ae. **Exploration E16: higher-timeframe inside bars and volatility contraction** (Chris approved 2026-12-14; Opus reviewer spec; exploration on the 5-year backfill, PHASE3-PREREG "Research protocol"; as built in PHASE3-PREP "23ae"). Branch `plan/23ae-explore-e16`. Tier: Sonnet. Log only: no default rule, score, stage, label or Pine change. Longs only. 5 tries, each logged as a row in `scripts/backtesting-experiments.md` before the run.
-   - **Reuse:** weekly and monthly bars and features from `htf-features.ts` (`buildTf`, `completedAt`, `inside_since`, `inside_brk`, `ma_stack`), completed bars only; `insideAt`; the E3 base via `e3SymbolRun` / `e3SymbolTrades`; exit B via the existing sim, with E13's stop-rule hook for custom stops. No new bar-building code.
-   - **Trend context** (every HTF try): the bar before the inside bar (the mother bar) made a 20-session daily high close within the 10 sessions before the inside bar began, and the HTF `ma_stack` at that timeframe is bullish. Data ≤ D only.
+   - **Reuse:** weekly and monthly bars and features from `htf-features.ts` (`buildTf`, `completedAt`, `inside_since`, `inside_brk`), completed bars only; `insideAt`; the E3 base via `e3SymbolRun` / `e3SymbolTrades`; exit B via the existing sim, with E13's stop-rule hook for custom stops. No new bar-building code.
+   - **Trend context** (every HTF try): the bar before the inside bar (the mother bar) made a 20-session daily high close within the 10 sessions before the inside bar began, and that timeframe's SMAs are stacked 10 > 20 > 50 (decided before any run). Data ≤ D only.
+   - **Stubs:** an inside week counts only when it and its mother week each have at least 3 sessions, an inside month at least 15. Skips are counted in the report.
+   - **Management** (Chris 2026-12-14): the HTF trigger candle sets the initial stop and size (existing STP rules); adds and exits are managed on the daily chart.
    - **Tries:**
      - **E16a:** the BUTN-long base (E3 base, headline ATR14 ≥ $1.50), kept when the last completed weekly bar at D is an inside week with the trend context. Exit B default.
      - **E16b:** the same, monthly.

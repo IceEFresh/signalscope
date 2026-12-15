@@ -2065,13 +2065,12 @@ Spec: docs/WORKFLOW.md 23y. Code: `src/lib/eval/explore-e14.ts`; `--explore e14`
 
 ## 23ae: E16 as built (2026-12-15)
 
-`src/lib/eval/explore-e16.ts`, `--explore e16`. `stp-sim.ts` and the `funnel-sim.ts` simulation are unchanged (three population names and a trade field added). Readings where the spec is silent:
+`src/lib/eval/explore-e16.ts`, `--explore e16`. `stp-sim.ts` and the `funnel-sim.ts` simulation are unchanged (three population names and a trade field added). Readings where the spec is silent, as revised after the #190 review (before any run):
 
-- **`ma_stack` history:** `tfFeatures` needs 200 periods for a stack. The 5-year cache (5 years plus 300 warm-up days) holds about 70 months and about 360 of the 23j weeks, so monthly context is always null (E16b and E16d take no trades) and weekly context has a value only for about the last half of the window. Built as written; the report counts the nulls.
-- **Null vs false:** null when the stack can't be computed, inside bar or not.
-- **Stack timing:** evaluated through the inside period itself.
+- **Stack:** 10 > 20 > 50 SMAs of the timeframe through the inside period, not the 23j `ma_stack` (its 200 periods leave monthly context always null on the 5-year cache). Null below 50 periods.
 - **Mother-bar high:** a session of the mother period, among the last 10 before the inside period, whose close is strictly above the previous 19 closes.
-- **Inside bar:** `insideAt`, which also requires volume below the prior-20-period average. 23j weeks are cut at month starts, so a stub week can qualify.
+- **Inside bar:** `insideAt`, which also requires volume below the prior-20-period average. 23j weeks are cut at month starts, so stubs are skipped: the inside period and its mother each need 3 sessions (week) or 15 (month).
+- **Management:** the HTF trigger candle sets the initial stop and size; adds and exits are exit B's daily ones.
 - **E16c / d:** "last completed inside period" is the latest one with the context; a newer one replaces it. The first close above its high uses it up, even outside the test window or with an unusable stop. Controls skip trigger days, and take the low of the latest qualifying period completed before their own bar.
 - **E16e:** sample standard deviation; strictly below 0.5.
 - **Cuts:** E3's, from the base trades, for all five tries.

@@ -8,11 +8,16 @@
  *
  * Weekly and monthly bars, inside bars and the MA stack are the 23j ones (htf-features.ts), completed
  * periods only. The trend context of an inside period k: the period before it (the mother bar) has a
- * 20-session daily closing high within the 10 sessions before k began, and the HTF `ma_stack` through k is
- * "bull". The stack needs 200 periods of the timeframe (tfFeatures); with fewer the flag is null.
+ * 20-session daily closing high within the 10 sessions before k began, and the HTF SMAs through k are
+ * stacked 10 > 20 > 50 (not the 23j `ma_stack`, which also needs 200). With fewer than 50 periods the flag
+ * is null. A stub is not an inside period: k and its mother each need 3 sessions (week) or 15 (month).
+ *
+ * The HTF trigger candle sets the initial stop and size (existing STP rules); adds and exits are managed on
+ * the daily chart (Chris 2026-12-14).
  */
 import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { barDateOf } from "@/lib/harvester/universe/backfill";
+import { sma } from "@/lib/harvester/universe/bar-features";
 import { insideAt } from "@/lib/harvester/universe/stp";
 import { p3k3Candidates } from "./aligned-v2-sim";
 import { p3kCandidates } from "./aligned-sim";
@@ -20,8 +25,8 @@ import { e3SymbolRun, type E3SymbolArgs } from "./e3-symbol";
 import { promotionBar, slice, type E1Cuts, type Scored } from "./explore-e1";
 import { median } from "./explore-e13";
 import type { Regime } from "./explore-e15";
-import { simulateFunnelSymbol, type Candidate, type FunnelCounts, type FunnelTrade, type Population, type StopRule } from "./funnel-sim";
-import { buildTf, completedAt, tfFeatures, type TfSeries } from "./htf-features";
+import { simulateFunnelSymbol, type Candidate, type FunnelCounts, type FunnelTrade, type Population } from "./funnel-sim";
+import { buildTf, completedAt, type TfSeries } from "./htf-features";
 import { isHeadline, type Scanned, type Setup } from "./stp-sim";
 
 export const E16_VARIANTS = ["E16a", "E16b", "E16c", "E16d", "E16e"] as const;
@@ -39,6 +44,9 @@ export const E16_HV_SHORT = 6;
 export const E16_HV_LONG = 100;
 export const E16_HV_RATIO = 0.5;
 export const E16_WIDE_STOP_ATR = 2;
+/** The fewest sessions an inside period and its mother period each need (a stub is really an inside day). */
+export const E16_MIN_SESSIONS = { w: 3, m: 15 } as const;
+export const E16_STACK = [10, 20, 50] as const;
 
 /** The flags of a base trade at D (null: the input can't be computed). */
 export interface E16Flags {
@@ -58,17 +66,25 @@ export function motherHighClose(daily: readonly DailyBar[], s: TfSeries, k: numb
   return false;
 }
 
+/** An inside bar at k where k or its mother period is too short to count. */
+export function stubInsideAt(s: TfSeries, k: number): boolean {
+  if (s.tf === "d" || !insideAt(s.bars, k)) return false;
+  const min = E16_MIN_SESSIONS[s.tf];
+  return s.last[k] - s.first[k] + 1 < min || s.last[k - 1] - s.first[k - 1] + 1 < min;
+}
+
 /**
  * "Inside period k with the trend context", cached by k. It reads only daily bars up to k's last session.
- * Null when the HTF stack can't be computed (fewer than 200 periods), whether or not k is an inside bar.
+ * Null when the HTF stack can't be computed (fewer than 50 periods), whether or not k is an inside bar.
  */
 export function insideContext(daily: readonly DailyBar[], s: TfSeries): (k: number) => boolean | null {
   const cache = new Map<number, boolean | null>();
+  const closes = s.bars.map((b) => b.close);
   return (k) => {
     let v = cache.get(k);
     if (v === undefined) {
-      const stack = k < 1 ? null : tfFeatures(s.bars, k + 1, s.tf, { daily, d: s.last[k] }).ma_stack;
-      v = stack == null ? null : stack === "bull" && insideAt(s.bars, k) && motherHighClose(daily, s, k);
+      const [a, b, c] = E16_STACK.map((p) => (k < 0 ? null : sma(closes, p, k)));
+      v = a == null || b == null || c == null ? null : a > b && b > c && insideAt(s.bars, k) && !stubInsideAt(s, k) && motherHighClose(daily, s, k);
       cache.set(k, v);
     }
     return v;
@@ -104,7 +120,9 @@ export interface E16Signals {
   stopRule: StopRule;
   /** Every bar whose close triggered, so controls never use one. */
   fired: Set<number>;
-  /** Completed inside periods whose trend context is null (no HTF stack), among those ending in the window. */
+  /** Completed inside periods skipped as stubs, among those ending in the window. */
+  stubPeriods: number;
+  /** Completed non-stub inside periods whose trend context is null (no HTF stack), among those ending in the window. */
   nullPeriods: number;
 }
 
@@ -121,6 +139,7 @@ export function e16Signals(v: E16Entry, symbol: string, daily: readonly DailyBar
   const fired = new Set<number>();
   /** The latest qualifying period completed before each daily bar. */
   const active: Array<number | null> = [];
+  let stubPeriods = 0;
   let nullPeriods = 0;
   let next = 0;
   let cur: number | null = null;
@@ -128,7 +147,10 @@ export function e16Signals(v: E16Entry, symbol: string, daily: readonly DailyBar
   for (let d = 0; d < daily.length; d++) {
     for (; next < completedAt(s, d); next++) {
       const q = ctxAt(next);
-      if (q === null && insideAt(s.bars, next) && sessions.has(barDateOf(daily[s.last[next]]) ?? "")) nullPeriods++;
+      if (sessions.has(barDateOf(daily[s.last[next]]) ?? "")) {
+        if (stubInsideAt(s, next)) stubPeriods++;
+        else if (q === null && insideAt(s.bars, next)) nullPeriods++;
+      }
       if (q === true) {
         cur = next;
         done = false;
@@ -148,16 +170,17 @@ export function e16Signals(v: E16Entry, symbol: string, daily: readonly DailyBar
     trade: (c) => usable(c.setup.stop, c.setup.entry),
     control: (k, dir, entry, fudge) => (dir === 1 && active[k] != null ? usable(s.bars[active[k]!].low - fudge, entry) : null),
   };
-  return { setups, stopRule, fired, nullPeriods };
+  return { setups, stopRule, fired, stubPeriods, nullPeriods };
 }
 
 export interface E16Counts extends FunnelCounts {
   triggers: number;
   earningsExcluded: number;
+  stubPeriods: number;
   nullPeriods: number;
 }
 export type E16CountMap = Record<E16Entry, E16Counts>;
-const zero = (): E16Counts => ({ candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0, baseSkip: 0, stopSkip: 0, triggers: 0, earningsExcluded: 0, nullPeriods: 0 });
+const zero = (): E16Counts => ({ candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0, baseSkip: 0, stopSkip: 0, triggers: 0, earningsExcluded: 0, stubPeriods: 0, nullPeriods: 0 });
 export const newE16Counts = (): E16CountMap => ({ E16c: zero(), E16d: zero() });
 
 /** One symbol: the E3 base tagged with the E16a / b / e flags, then the E16c and E16d runs. Adds to `counts`. */
@@ -182,6 +205,7 @@ export function e16SymbolTrades(a: Omit<E3SymbolArgs, "run" | "htf" | "secBars">
     const sig = e16Signals(v, input.symbol, bars, input.scanned.info, sessions);
     const c = counts[v];
     c.triggers += sig.setups.length;
+    c.stubPeriods += sig.stubPeriods;
     c.nullPeriods += sig.nullPeriods;
     if (!sig.setups.length) continue;
     const inputX = { ...input, scanned: { ...input.scanned, setups: sig.setups, rollingSetups: [] } };
@@ -244,7 +268,11 @@ export function e16Lines(
     "",
     ...E16_VARIANTS.map((v) => `- **${v}:** ${DESC[v]}.`),
     "",
-    "Trend context: the period before the inside bar has a 20-session daily closing high within the 10 sessions before the inside bar began, and that timeframe's ma_stack (10 > 20 > 50 > 200) through the inside bar is bullish. The 200-period SMA needs 200 completed weeks or months; with fewer the flag is null and the trade or period is not taken (see the null counts). Weeks are the 23j ones, cut at month starts, so a short stub week can be an inside week.",
+    "Trend context: the period before the inside bar has a 20-session daily closing high within the 10 sessions before the inside bar began, and that timeframe's SMAs through the inside bar are stacked 10 > 20 > 50 (decided before any run; the 23j ma_stack also needs 200 periods, which the 5-year cache does not have). With fewer than 50 completed weeks or months the flag is null and the trade or period is not taken (see the null counts).",
+    "",
+    "Weeks are the 23j ones, cut at month starts. An inside week counts only when it and the week before it each have at least 3 sessions, an inside month only when both have at least 15 (see the stub counts).",
+    "",
+    "E16c / d: the HTF trigger candle sets the initial stop and size (existing STP rules); adds and exits are managed on the daily chart.",
     "",
     "Half and newest-30% cells are net exp R (vs control R).",
     "",
@@ -267,10 +295,10 @@ export function e16Lines(
   for (const [v, bar] of bars) out.push(`| ${v} | ${bar.checks.map((c) => (c.ok ? "yes" : "no")).join(" | ")} | ${bar.pass ? "PASS" : "fail"} |`);
   out.push("", "**Null flags among the base trades:**", "", ...head(["try", "null", "of"]));
   for (const k of ["E16a", "E16b", "E16e"] as const) out.push(`| ${k} | ${base.filter((t) => (t.e16?.[k] ?? null) === null).length} | ${base.length} |`);
-  out.push("", "**E16c / E16d triggers and skips (before the headline ATR cut):**", "", ...head(["try", "inside periods with a null stack", "triggers", "earnings ≤ 5", "base screen", "overlap", "not filled", "size", "unusable stop", "filled", "no control"]));
+  out.push("", "**E16c / E16d triggers and skips (before the headline ATR cut):**", "", ...head(["try", "stub inside periods skipped", "inside periods with a null stack", "triggers", "earnings ≤ 5", "base screen", "overlap", "not filled", "size", "unusable stop", "filled", "no control"]));
   for (const v of ENTRIES) {
     const c = meta.counts[v];
-    out.push(`| ${v} | ${c.nullPeriods} | ${c.triggers} | ${c.earningsExcluded} | ${c.baseSkip ?? 0} | ${c.skippedOverlap} | ${c.notFilled} | ${c.sizeSkip} | ${c.stopSkip ?? 0} | ${c.filled} | ${c.noControl} |`);
+    out.push(`| ${v} | ${c.stubPeriods} | ${c.nullPeriods} | ${c.triggers} | ${c.earningsExcluded} | ${c.baseSkip ?? 0} | ${c.skippedOverlap} | ${c.notFilled} | ${c.sizeSkip} | ${c.stopSkip ?? 0} | ${c.filled} | ${c.noControl} |`);
   }
   out.push("", `A PASS is a candidate for one vault run (23b), not a result. Count of tries: ${E16_TRIES}.`, "");
   return out;

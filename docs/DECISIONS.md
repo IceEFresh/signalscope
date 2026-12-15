@@ -9,6 +9,9 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 
 ### Higher-timeframe inside bars and volatility contraction (23ae)
 - **E16 approved** by Chris (run message; no quote available). E16 tests weekly and monthly inside-bar entries in trending stocks and Raschke's volatility-contraction filter. Sources: Kirkpatrick & Dahlquist ch. 17 (context matters; an inside week suits longer-term trading), Williams ch. 4 (volatility breakout), the Order Flow Masterclass (close-confirmed breakout). Spec: WORKFLOW 23ae.
+- **HTF triggers: the HTF trigger candle sets the initial stop and size (existing STP rules); adds and exits are managed on the daily chart (Chris 2026-12-14).** Chris (18:38, the #190 correction, superseding 18:27): "For the HTF triggers we would still use that candle for sizing and stop loss as per existing STP rules. Adds and exits managed on the daily." E16c / d keep the inside week's or month's low − fudge.
+- **Stub periods are not inside periods** (#190 review): an inside week and its mother need 3 sessions each, an inside month 15.
+- **Reviewer readings, Chris can overrule** (#190): the E16 stack is 10 > 20 > 50 on weekly and monthly, decided before any run; the 20-session high close must be inside the mother period's last 10 sessions.
 
 ### F3 and the E15b vault candidate (23ac)
 - **E15b (BUTN long when sector dispersion is above its own median) passed the promotion bar** (3 tries; proposed after seeing the vault halves, so weak). Pre-registered as forward test F3 from 2026-12-15; vault run with a Q1 2027 slot on or after 2027-01-02, Chris approved. Spec: WORKFLOW 23ac.
@@ -149,3 +152,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-14 | PR #188 (23ac) fix round 1: F3 and E15b use E15's matched controls (no regime test on the control) |
 | 2026-12-15 | 23ad forward E9 tags, E9-2 and E9-7 on F1 and F3 trades (plan/23ad-forward-e9-tags), new item, wiring (Haiku row) | claude-haiku-5-5 | New. Existing `explore-e9.ts` functions only, no new detection code. Byte-identical F1 / F2 / F3 output checked on the existing fixture. Graph was checked after the edits, not before (see PR body). Reviewer to confirm the tier. | sonnet (claude-sonnet-5-5) | Answering REQUEST_CHANGES (1 point, a spec error). |
 | 2026-12-15 | 23ae E16 higher-timeframe inside bars and volatility contraction (plan/23ae-explore-e16), new exploration, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration). Reuses the `stopRule` hook; no exit-logic change. Spec problem raised: `ma_stack` needs 200 weekly or monthly bars, so E16b / E16d can't trade on the 5-year cache. |
+| 2026-12-15 | PR #190 (23ae) fix round 1: stub periods skipped, 10 > 20 > 50 stack, stop wording (the daily-stop request was corrected before push) | sonnet (claude-sonnet-5-5) | Answering REQUEST_CHANGES (3 points). Main (#189) merged in first. |
