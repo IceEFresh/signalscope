@@ -2062,3 +2062,16 @@ Spec: docs/WORKFLOW.md 23y. Code: `src/lib/eval/explore-e14.ts`; `--explore e14`
 - **Known limit:** the store keeps 600 sessions (and a split re-fetch keeps about 500). Once a trigger is within 273 sessions of the oldest stored bar, its median runs over fewer sessions than at D. That is about 16 months after the trigger (about 11 after a split re-fetch); revisit before then.
 - **Vault:** the vault ETF step now fetches SPY too and uses 400 warm-up days. The regime reads SPY from the ETF cache; the market layer and the trigger sessions still use the chart cache's SPY. A regime population filters the E3 base trades by trigger date; each keeps its E3 control.
 - **Preflight:** SPY and each sector ETF must start by 2015-11-06 and cover the sessions since (XLC from its listing). Counts only; checked only when a candidate needs a regime.
+
+## 23ae: E16 as built (2026-12-15)
+
+`src/lib/eval/explore-e16.ts`, `--explore e16`. `stp-sim.ts` and the `funnel-sim.ts` simulation are unchanged (three population names and a trade field added). Readings where the spec is silent, as revised after the #190 review (before any run):
+
+- **Stack:** 10 > 20 > 50 SMAs of the timeframe through the inside period, not the 23j `ma_stack` (its 200 periods leave monthly context always null on the 5-year cache). Null below 50 periods.
+- **Mother-bar high:** a session of the mother period, among the last 10 before the inside period, whose close is strictly above the previous 19 closes.
+- **Inside bar:** `insideAt`, which also requires volume below the prior-20-period average. 23j weeks are cut at month starts, so stubs are skipped: the inside period and its mother each need 3 sessions (week) or 15 (month).
+- **Management:** the HTF trigger candle sets the initial stop and size; adds and exits are exit B's daily ones.
+- **E16c / d:** "last completed inside period" is the latest one with the context; a newer one replaces it. The first close above its high uses it up, even outside the test window or with an unusable stop. Controls skip trigger days, and take the low of the latest qualifying period completed before their own bar.
+- **E16e:** sample standard deviation; strictly below 0.5.
+- **Cuts:** E3's, from the base trades, for all five tries.
+
