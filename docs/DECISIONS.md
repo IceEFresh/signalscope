@@ -10,6 +10,9 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 ### Forward E9 tags (23ad)
 - **E9-2 (change of character) and E9-7 (Perf 1W / 1M screen) are tagged on forward trades, descriptive only, not tests** (Chris approved 23ad, 2026-12-14). Spec: WORKFLOW 23ad. No verdict, rule, score, stage or label change.
 
+### Forward options-flow tags (23ah)
+- **Options-flow hits are tagged on forward F1/F3 trades, descriptive only; no free historical options data exists for a backtest** (2026-12-14, as recorded in the 2026-12-15 re-run request; Chris's own words not quoted). Spec: WORKFLOW 23ah. No verdict, rule, score, stage, label or Pine change.
+
 ### Higher-timeframe inside bars and volatility contraction (23ae)
 - **E16 approved** by Chris (run message; no quote available). E16 tests weekly and monthly inside-bar entries in trending stocks and Raschke's volatility-contraction filter. Sources: Kirkpatrick & Dahlquist ch. 17 (context matters; an inside week suits longer-term trading), Williams ch. 4 (volatility breakout), the Order Flow Masterclass (close-confirmed breakout). Spec: WORKFLOW 23ae.
 - **HTF triggers: the HTF trigger candle sets the initial stop and size (existing STP rules); adds and exits are managed on the daily chart (Chris 2026-12-14).** Chris (18:38, the #190 correction, superseding 18:27): "For the HTF triggers we would still use that candle for sizing and stop loss as per existing STP rules. Adds and exits managed on the daily." E16c / d keep the inside week's or month's low − fudge.
@@ -160,3 +163,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-15 | PR #190 (23ae) fix round 1: stub periods skipped, 10 > 20 > 50 stack, stop wording (the daily-stop request was corrected before push) | sonnet (claude-sonnet-5-5) | Answering REQUEST_CHANGES (3 points). Main (#189) merged in first. |
 | 2026-12-15 | PR #190 (23ae) follow-up: stack recorded as Chris's decision (manual fire) | sonnet (claude-sonnet-5-5) | Answering comment 7720131658. Docs only. |
 | 2026-12-15 | PR #190 (23ae) fix round 2: null-stack table by year, first full-stack session, 2025-26 header sentence, test (REQUEST_CHANGES 01:46) | claude-haiku-5-5 | Fixed: by-year null table per try, header sentence, sum test. All five checks pass. Graph 5684 / 15711 (main 5620 / 15481; no import cycle). |
+| 2026-12-15 | 23ah forward options-flow tags (plan/23ah-forward-options-tags), Haiku unit, re-run | claude-haiku-5-5 | ESCALATE: the look-ahead cutoff for D's scan is unclear from the stored fields (Scan.startedAt vs completedAt vs the 21:00 UTC scan time in funnel-sim.ts). Spec and decision only; no code. |

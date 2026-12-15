@@ -450,6 +450,17 @@ Every decision Chris makes is recorded in `docs/DECISIONS.md` (date, his words, 
    4. **Tests (fixtures, no network):** a PTR index plus a parsed filing gives the expected RawSignals with the shape unchanged (compared with a Capitol-era fixture signal's keys); sales excluded; the 7-day window; the fallback is called only when House fails; 429 gives `blocked`; the same default score for a House-sourced buy as a Capitol-sourced one; watch hits and score signals from the same events.
    - **Not in this item:** the Senate (needs a session and the eFD terms click-through; a separate item if Chris wants it), and any scoring change.
 
+23ah. **Forward options-flow tags: F1 and F3 trades** (Chris re-run request, 2026-12-15; descriptive, like 23ad; Haiku tier). Branch `plan/23ah-forward-options-tags`.
+   - **Why:** no free historical options data exists for a backtest, so options-flow hits can only be tagged going forward.
+   - **Tags:** for every F1 and F3 trade in `--forward` (`forward-sim.ts`, `scripts/forward-run.ts`), read the stored OPTIONS_FLOW Signal rows through prisma, the way `harvest-health` / `watchSourceHealth` read signals.
+     - `opt_flow_5d`: count of OPTIONS_FLOW signals for the symbol in the 5 sessions up to and including D, using only signals stored at or before D's scan time.
+     - `opt_flow_bull_5d`: the bullish subset if there's a direction field, else null.
+     - A day with no harvest scan makes the tag null, not 0.
+   - **Report:** CSV columns, plus a descriptive F1 and F3 table (trades, net R, control R, win rate for `opt_flow_5d` = 0 / ≥ 1 / null), labelled "descriptive, not a test; no verdict". The F1, F2 and F3 verdicts, the existing tables and the 23ad tags stay byte-identical (tested on the forward fixture).
+   - **Tests (fixtures, injected signal reader, no DB or network):** the 5-session window; look-ahead (a signal stored after D's scan is excluded); a missing scan gives null; the bull subset; verdicts unchanged.
+   - **Log only:** no new forward test, no verdict, no rule, score, stage, label or Pine change, no migration.
+   - **Open before build (escalated 2026-12-15):** "D's scan time" has three candidates in the stored data: `Scan.startedAt` (the harvest start; D's own signals are written after it, so with `Signal.createdAt ≤ startedAt` every D signal is excluded), `Scan.completedAt` (includes D's signals), and the 21:00 UTC scan time that `funnel-sim.ts` uses for D (`scanStart`). The tag must name one.
+
 ### Models and sessions (Chris, 2026-12-01; tiers and graph rule 2026-12-06)
 
 Chris: "Try to use the cheapest model possible for a given task but check that the results are suitable. if not use a better model until the results meet our requirements."
