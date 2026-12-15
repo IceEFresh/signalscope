@@ -2075,3 +2075,19 @@ Spec: docs/WORKFLOW.md 23y. Code: `src/lib/eval/explore-e14.ts`; `--explore e14`
 - **E16e:** sample standard deviation; strictly below 0.5.
 - **Cuts:** E3's, from the base trades, for all five tries.
 
+
+## 23ai: E17 as built (2026-12-15)
+
+`src/lib/eval/explore-e17.ts`, `--explore e17`. `stp-sim.ts` and the `funnel-sim.ts` simulation are unchanged (two population names and a trade field added). `buildTf` gains `{ calendarWeeks }`, and `weeklyTriggerAt` a `weeks` argument (default 2); both defaults are tested as unchanged. Readings where the spec is silent (the reviewer should confirm):
+
+- **Sets:** E17a, b, c and e are flags on the E3 base run (BUTN long), as E3's tests are. E17d is a flag on a separate run of the Mechanical I / II longs (earnings ≤ 5 excluded, size 1.0), because one position per ticker means a filtered Mechanical run would differ from a flagged one. The bare Mechanical run is shown beside it as "mech base" and is not a try.
+- **E17a:** the run of successive lower lows ending at D−1 (low[D−1] < low[D−2], and so on); D's own lower low is not counted. At least 4.
+- **E17b:** low[D] ≤ low[D−1] − 0.5 × ATR14 (the Wilder ATR ending at D−1).
+- **E17c:** the week is the true calendar week and the month the calendar month. The period's open is its first session's open and the range runs from that session to D. "Top third" is close ≥ low + ⅔ × (high − low). Null when the period's first session is the first bar. False beats null across the two periods.
+- **E17d:** the 5-session change of the daily SMA20 and SMA50 at D, and the last completed calendar week's close above its SMA20 with that SMA20 above the previous week's. Null below 21 completed weeks.
+- **E17d size:** the spec says "the existing STP rules" for the stop and size of the Mechanical candle. The stop is the trigger candle's own; the size is 1.0 as for every E17 population, so R is in units of the initial risk and only the share-count skip could differ.
+- **E17e:** E3-9's function with `weeks = 4`, on the 23j weeks, with E3-9's null rule (fewer than 3 completed weeks).
+- **Table 1:** day N is the close of the Nth session after the fill session (fill session = day 0). Open trades are marked (close − fill) ÷ initial risk, without adds; a trade that exited on or before that session is marked at its final R (with adds), so the day-10 column converges on the final R. Trades with fewer than N sessions left are left out of that column's mean.
+- **Table 2:** `p3k3_all` with its own sizes, headline subset, by type and direction (inside, butn, brutn, mech1, mech2).
+- **Table 3:** E16a's flag is recomputed per base trade (`lastInsideAt` on the 23j weeks).
+- **Cuts:** E3's, from the base trades, for all five tries.
