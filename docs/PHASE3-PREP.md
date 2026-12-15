@@ -2076,6 +2076,15 @@ Spec: docs/WORKFLOW.md 23y. Code: `src/lib/eval/explore-e14.ts`; `--explore e14`
 - **Cuts:** E3's, from the base trades, for all five tries.
 
 
+## 23ag: portfolio simulation as built (2026-12-15)
+
+Spec: WORKFLOW 23ag. `src/lib/eval/portfolio-sim.ts` (`runPortfolio`, `pfTrades`, `pfControls`, `portfolioLines`) and `simulate-aligned.ts --years 5 --portfolio`, which writes `scripts/output/portfolio-<date>.md` and nothing else. Descriptive: no experiment-log row.
+
+- **Trades:** the same `e3SymbolTrades` base as E15 (headline ATR14 ≥ $1.50, `arm` stop), split by `dispersionRegime` (E15b) with `e15Split`. "Out" is the complement and holds the null-regime trades, as in E15 (the report prints their count).
+- **Control dates:** `funnelControl` now also returns the control's exit index, and with the opt-in `controlDates` option (on only for `--portfolio`) `FunnelTrade` carries `controlFillDate` / `controlExitDate` (the "after" control); with it off every trade object is unchanged. Neither is in any CSV or report; the control's R and selection are unchanged. The controls set is the "in" trades' controls on their own dates, each at the same 1% risk.
+- **Rules:** start 100,000; 1% of realized equity at entry; at most 10 positions and 6% open risk (so the risk cap binds at 6 positions, and at 2% risk at 3); entry-date order, ties by symbol; position cap checked before the risk cap; P&L booked at the exit date.
+- **Same-day order (builder reading):** entries before exits. An exiting position holds its slot and risk on its exit date, and an entry is sized from equity before that date's exits.
+- **Drawdown** is on realized equity at exit dates, not marked to market. CAGR runs from the first entry to the last exit.
 ## 23ai: E17 as built (2026-12-15)
 
 `src/lib/eval/explore-e17.ts`, `--explore e17`. `stp-sim.ts` and the `funnel-sim.ts` simulation are unchanged (two population names and a trade field added). `buildTf` gains `{ calendarWeeks }`, and `weeklyTriggerAt` a `weeks` argument (default 2); both defaults are tested as unchanged. Readings where the spec is silent (the reviewer should confirm):

@@ -230,6 +230,9 @@ export interface FunnelTrade extends Trade {
   /** 23m E8: the short-squeeze columns at D (squeeze.ts), and every E8 trigger type that fired on D. */
   squeeze?: SqueezeCols;
   e8Triggers?: string;
+  /** 23ag: the matched control's fill and exit dates (the "after" control), for the portfolio simulation only; null without a control. */
+  controlFillDate?: string | null;
+  controlExitDate?: string | null;
   /** 23ae E16: the flags at D of a base trade (E16 runs only). */
   e16?: { E16a: boolean | null; E16b: boolean | null; E16e: boolean | null };
   /** 23ai E17: the flags at D, the lower-low run, E16a's flag and the day 1 / 3 / 5 / 10 marks (E17 runs only; see explore-e17.ts). */
@@ -330,7 +333,7 @@ export function funnelControl(
   controlExtra?: Pick<ExitExtras, "be" | E5Keys>,
   /** 23t E13: the initial stop of the control on bar k (null skips that bar); unset keeps the bar's own low (high) ∓ fudge. */
   controlStop?: StopRule["control"],
-): { i: number; netR: number } | null {
+): { i: number; netR: number; exitIndex: number } | null {
   const pool: number[] = [];
   const range = controlPoolRange(c.setup.i, c.setup.type, bars.length, mode);
   for (let k = range.lo; k <= range.hi; k++) {
@@ -347,7 +350,8 @@ export function funnelControl(
     const e = entryFor(arm, bars, k, c.dir, entry, stop, fudge);
     if (e.status !== "filled" || initialShares(baseRisk, e.risk) < 1) continue;
     const { extra } = extrasFor(k + 1, dates, eventBefore, earnings);
-    return { i: k, netR: simulateExit(bars, closes, atr, k + 1, c.dir, e.fill, e.risk, stop, fudge, c.setup.type, "B", baseRisk, controlExtra ? { ...extra, ...controlExtra } : extra).netR };
+    const x = simulateExit(bars, closes, atr, k + 1, c.dir, e.fill, e.risk, stop, fudge, c.setup.type, "B", baseRisk, controlExtra ? { ...extra, ...controlExtra } : extra);
+    return { i: k, netR: x.netR, exitIndex: x.exitIndex };
   }
   return null;
 }
@@ -402,6 +406,8 @@ export function simulateFunnelSymbol(
     gate?: (c: Candidate, prior: readonly FunnelTrade[]) => boolean;
     /** P3-0l: bars the matched controls may not use (inside any watch window). */
     controlExclude?: (k: number) => boolean;
+    /** 23ag: also record the "after" control's fill and exit dates on each trade (the portfolio simulation); unset: the trade object is unchanged. */
+    controlDates?: boolean;
     /** 23t E13: the initial stop of the trade and of its matched controls. */
     stopRule?: StopRule;
   } = {},
@@ -492,6 +498,7 @@ export function simulateFunnelSymbol(
       regime: ctx.regime?.get(s.date) ?? null, quarter: quarterOf(s.date),
       path: tradePath(bars, f, x.exitIndex, s.dir, e.fill, e.risk, atr[s.i], x.reason),
       ...(opts.tag ? opts.tag(c) : {}),
+      ...(opts.controlDates ? { controlFillDate: control ? dates[control.i + 1] ?? null : null, controlExitDate: control ? dates[control.exitIndex] ?? null : null } : {}),
       ...(reentryOf ? { reentryOf } : {}),
       ...(x.reversal ? { e11: x.reversal } : {}),
     });
