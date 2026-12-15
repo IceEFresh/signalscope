@@ -37,13 +37,13 @@ export function weeklyTrendAt(weekly: TfSeries, d: number): boolean | null {
   return s10 > s20 && s10 > p10 && s20 > p20;
 }
 
-/** A weekly BUTN, an inside-week breakout or a weekly mech1 / mech2 (long) in the last 2 completed weeks. */
-export function weeklyTriggerAt(weekly: TfSeries, d: number): boolean | null {
+/** A weekly BUTN, an inside-week breakout or a weekly mech1 / mech2 (long) in the last `weeks` (default 2; 23ai E17e: 4) completed weeks. */
+export function weeklyTriggerAt(weekly: TfSeries, d: number, weeks = 2): boolean | null {
   const n = completedAt(weekly, d);
   if (n < 3) return null;
   const bars = weekly.bars.slice(0, n);
   const closes = bars.map((b) => b.close);
-  for (const k of [n - 1, n - 2]) {
+  for (let k = n - 1; k >= n - weeks; k--) {
     if (k < 2) continue;
     if (uturnAt(bars, k, ROLLING.w) === 1) return true;
     if (insideAt(bars, k - 1) && bars[k].close > bars[k - 1].high) return true;
