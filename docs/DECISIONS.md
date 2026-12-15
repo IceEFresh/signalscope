@@ -2,6 +2,11 @@
 
 Chris's decisions, newest first: the date, his words where given, and what changed. Every session reads this file (see WORKFLOW "Decisions live in the repo"). Earlier decisions (Phases 1 to 3, up to 2026-11-30) live in PLAN.md, PHASE3-PREREG.md and PHASE3-PREP.md.
 
+## 2026-12-15
+
+### Top-down bias, market then sector (23aj, E18)
+- **Chris: "Use the broader market and sector to set our bias. Start looking short, small size, if SPY closes below the 50; more so with the 20 below the 50. The 200 is often too late. Then look at sectors following through in a similar manner, sectors with an emerging trend. If no clear direction, go very small or not at all."** Built as exploration E18 (WORKFLOW 23aj, PHASE3-PREP "23aj"): five tries on `p3k3_all`, log only. No default rule, size, score, stage, label or Pine change until a try passes the promotion bar and Chris decides.
+
 ## 2026-12-14
 
 ### Live congress source (23af)
@@ -160,3 +165,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-15 | PR #190 (23ae) fix round 1: stub periods skipped, 10 > 20 > 50 stack, stop wording (the daily-stop request was corrected before push) | sonnet (claude-sonnet-5-5) | Answering REQUEST_CHANGES (3 points). Main (#189) merged in first. |
 | 2026-12-15 | PR #190 (23ae) follow-up: stack recorded as Chris's decision (manual fire) | sonnet (claude-sonnet-5-5) | Answering comment 7720131658. Docs only. |
 | 2026-12-15 | PR #190 (23ae) fix round 2: null-stack table by year, first full-stack session, 2025-26 header sentence, test (REQUEST_CHANGES 01:46) | claude-haiku-5-5 | Fixed: by-year null table per try, header sentence, sum test. All five checks pass. Graph 5684 / 15711 (main 5620 / 15481; no import cycle). |
+| 2026-12-15 | 23aj E18 top-down bias, market then sector (plan/23aj-explore-e18), new exploration, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration). Filters on `p3k3_all` trades after the simulation; no change to `stp-sim.ts` or `funnel-sim.ts`. Readings where the spec is silent are in PHASE3-PREP "23aj". The spot check could not be computed here (no backfill, price API out of credits); the report prints it on the NAS run. |

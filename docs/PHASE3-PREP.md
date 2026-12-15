@@ -2075,3 +2075,17 @@ Spec: docs/WORKFLOW.md 23y. Code: `src/lib/eval/explore-e14.ts`; `--explore e14`
 - **E16e:** sample standard deviation; strictly below 0.5.
 - **Cuts:** E3's, from the base trades, for all five tries.
 
+## 23aj: E18 as built (2026-12-15)
+
+`src/lib/eval/explore-e18.ts`, `--explore e18`. `stp-sim.ts` and `funnel-sim.ts` are unchanged: `p3k3_all` runs as in E11 to E13, the 23j tagger adds `sec_rank_*` and `d_sr_*`, and the tries only keep or drop trades afterwards. Readings where the spec is silent (before any run):
+
+- **Close exactly at the SMA50:** no state (null), counted. The four states don't cover it. Fewer than 50 bars: null.
+- **Cross:** SMA20 above SMA50 now and not above it on the bar before (shorts mirrored, with ≥ / ≤ on the previous bar). "Within the prior 40 sessions" is the 40 sessions ending at D, D included. Null when no bar of the window has 51 closes.
+- **E18c-ii shorts:** mirrored: the 1-month rank worse than the 1-quarter rank by ≥ 2 (rank 1 is best). A missing rank drops the trade.
+- **E18d:** a level of exactly 1.0 ATR is kept; no level (open air) counts as room; a trade with no 23j row is dropped and counted.
+- **Sizing:** early SPY states weigh 0.5 in the "sized" columns, for every try (the spec asks for E18a). Control R is scaled by the same weight. The promotion bar runs on unsized R for every try, plus a sized E18a row.
+- **Sector:** the profile sector's SPDR (live profile, then the 23o cache). No profile sector, or no cached ETF bars, is the "no-sector" row; E18b to E18d drop those trades. They stay in E18a.
+- **Early states in family:** E18a keeps a long in EARLY_UP and a short in EARLY_DOWN only (not a long in EARLY_DOWN).
+- **Cuts:** the halves and newest-30% cuts use the headline base trades, as E15.
+- **2022 flag:** more than half of a positive short-side total R in 2022.
+- **Spot check:** HUM inside long 2022-02-28 is printed in the report with its SPY and XLV states, or "not in this run's trades".

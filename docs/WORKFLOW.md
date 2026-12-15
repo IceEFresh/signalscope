@@ -413,6 +413,15 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests** (fixtures): inside week and month on completed bars only; the trend context; E16c/d timing, entry, stop and R; the E16e ratio; look-ahead; E13 and E14 unchanged; the bar table.
    - **Not in this item:** shorts, the vault, or any default change.
 
+23aj. **Exploration E18: top-down bias, market then sector** (Chris, 2026-12-15; exploration on the 5-year backfill, PHASE3-PREREG "Research protocol"; as built in PHASE3-PREP "23aj"). Branch `plan/23aj-explore-e18`. Tier: Sonnet. Log only: no default rule, score, stage, label or Pine change. 5 tries, logged before the run.
+   - **Chris:** "Use the broader market and sector to set our bias. Start looking short, small size, if SPY closes below the 50; more so with the 20 below the 50. The 200 is often too late. Then look at sectors following through in a similar manner, sectors with an emerging trend. If no clear direction, go very small or not at all."
+   - **Population:** `p3k3_all` (every STP trigger type, both directions), headline ATR14 at D ≥ $1.50, each trade's own matched control. The tries only keep or drop trades.
+   - **State** at the trigger day's close, for SPY and for the stock's sector SPDR: UP (close > SMA50, SMA20 > SMA50), EARLY_UP (close > SMA50, SMA20 ≤ SMA50), EARLY_DOWN (close < SMA50, SMA20 ≥ SMA50), DOWN (close < SMA50, SMA20 < SMA50).
+   - **Tries:** E18a SPY in the direction's family (early states also at 0.5× size); E18b E18a plus the sector in the same family; E18c-i E18b plus a sector SMA20 / SMA50 cross in the trade direction within 40 sessions; E18c-ii E18b plus `sec_rank_1m` better than `sec_rank_1q` by ≥ 2; E18d E18b plus room (skip longs with `d_sr_res_atr` < 1.0, shorts with `d_sr_sup_atr` < 1.0).
+   - **Report** `scripts/output/explore-e18-<date>.md`: per try, overall and by type and direction; state tables for SPY and the sector (with a no-sector row); SPY sessions per state and state changes by year; by year, halves, newest 30% and the 7-check bar; a flag when the short side's R is mostly from 2022; a spot check for HUM inside long 2022-02-28.
+   - **NAS:** a `run-after.sh` step (`--years 5 --explore e18`).
+   - **Not in this item:** the vault, any default change, sizing rules in live code.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:
