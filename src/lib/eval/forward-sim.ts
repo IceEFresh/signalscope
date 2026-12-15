@@ -17,9 +17,11 @@
  * pairs (F2) and ≥ 3 calendar months since FORWARD_FROM; before that the look is INTERIM and can't
  * KEEP. KEEP also needs the metric positive in each half of the forward trades split by trigger date.
  */
-import { EXIT_B_CAP, groupMetrics, type Dir } from "./stp-sim";
+import { atrSeries, EXIT_B_CAP, groupMetrics, type Dir } from "./stp-sim";
 import { pairKey, simulateFunnelSymbol, type Candidate, type FunnelContext, type FunnelTrade, type Population, type SymbolInput } from "./funnel-sim";
 import type { Regime } from "./explore-e15";
+import { changeOfCharacterAt, E9_PERF_1M, E9_PERF_1W, perfAt, perfPass } from "./explore-e9";
+import { zigzag } from "@/lib/harvester/universe/swings";
 
 export const FORWARD_FROM = "2026-12-01";
 /** 23ac: F3 triggers count from here (pre-registered 2026-12-14, before any F3 data existed). */
@@ -61,13 +63,28 @@ export function fwdSimOptions(p: FwdPopulation) {
 }
 
 /**
+ * 23ad: the descriptive E9 tags of a forward trade at its trigger date D (log only, no test, no verdict):
+ * E9-2 (change of character) and E9-7 (Perf 1W / 1M) from explore-e9.ts, on the same k = 2 zigzag with
+ * ATR14 that the E9 exploration uses. Each reads bars ≤ D only; null where the history is too short.
+ */
+export function fwdE9Tag(input: SymbolInput): (c: Candidate) => Partial<FunnelTrade> {
+  const pivots = zigzag(input.bars, 2, atrSeries(input.bars));
+  return (c) => {
+    const d = c.setup.i;
+    const p1w = perfAt(input.bars, d, E9_PERF_1W.sessions);
+    const p1m = perfAt(input.bars, d, E9_PERF_1M.sessions);
+    return { fwdE9: { e9_2: changeOfCharacterAt(input.bars, pivots, d), e9_7: perfPass(p1w, p1m) } };
+  };
+}
+
+/**
  * 23ac F3 for one symbol: F1's simulation (same candidates, fill, fudge, size 1.0, v1 event rule, one position
  * per ticker), then the trades dated ≥ F3_FROM kept when the regime is true on D. The trades and their matched
  * controls are F1's: as in E15, the control's own date has no regime test. Null-regime and out-of-regime
  * triggers are counted and excluded.
  */
 export function f3SymbolTrades(input: SymbolInput, cands: readonly Candidate[], ctx: FunnelContext, regime: Regime): { trades: FunnelTrade[]; nullRegime: number; outRegime: number } {
-  const all = simulateFunnelSymbol(input, cands, "fwd_butn_e15b", "stop", ctx, fwdSimOptions("fwd_butn_e15b")).trades;
+  const all = simulateFunnelSymbol(input, cands, "fwd_butn_e15b", "stop", ctx, { ...fwdSimOptions("fwd_butn_e15b"), tag: fwdE9Tag(input) }).trades;
   const window = all.filter((t) => t.scanId >= F3_FROM);
   return {
     trades: window.filter((t) => regime.get(t.scanId) === true),
@@ -249,6 +266,19 @@ export function evaluateF2(trades: readonly FunnelTrade[], asOf: string): Forwar
 const r3 = (v: number | null | undefined) => (v == null ? "n/a" : v.toFixed(3));
 const pct = (v: number | null) => (v == null ? "n/a" : `${(v * 100).toFixed(1)}%`);
 
+/** 23ad: one population's E9 tags, each as true / false / null (descriptive, not a test). */
+function e9TagTable(title: string, population: FwdPopulation, trades: readonly FunnelTrade[]): string[] {
+  const ts = trades.filter((t) => t.population === population && t.arm === "stop");
+  const out = [`${title}, descriptive, not a test; no verdict:`, "", "| tag | value | trades | net exp R | control exp R | win rate |", "|---|---|---|---|---|---|"];
+  for (const tag of ["e9_2", "e9_7"] as const)
+    for (const v of [true, false, null]) {
+      const g = groupMetrics(ts.filter((t) => (t.fwdE9?.[tag] ?? null) === v));
+      out.push(`| ${tag} | ${v === null ? "null" : String(v)} | ${g.trades} | ${r3(g.expectancy)} | ${r3(g.controlExpectancy)} | ${pct(g.winRate)} |`);
+    }
+  out.push("");
+  return out;
+}
+
 /** The forward report (mode "forward") or the one descriptive F2 run on the frozen backfill (mode "backfill"). */
 export function forwardLines(
   allTrades: readonly FunnelTrade[],
@@ -331,6 +361,15 @@ export function forwardLines(
       "|---|---|---|---|---|---|---|---|---|",
       `| ${r.label} | ${r.verdict} | ${r.n} | ${r.months.toFixed(1)} | ${r3(r.whole.value)} | ${r3(r.whole.control)} | ${r3(r.half1.value)} (n ${r.half1.n}) | ${r3(r.half2.value)} (n ${r.half2.n}) | ${r.reason} |`,
       "",
+    );
+  }
+  // 23ad: the descriptive E9 tags on F1 and F3 trades, appended last so no line above moves
+  if (fwd && trades.some((t) => t.fwdE9 != null)) {
+    out.push(
+      "**Descriptive E9 tags on forward trades (23ad): descriptive, not a test; no verdict.** E9-2 (change of character) and E9-7 (Perf 1W ≥ +0.25% and Perf 1M ≥ +1%) at the trigger date D, from bars ≤ D. Matured trades only. Nothing here feeds a verdict, a population or a rule.",
+      "",
+      ...e9TagTable("F1 population (fwd_butn_long)", "fwd_butn_long", trades),
+      ...e9TagTable("F3 population (fwd_butn_e15b)", "fwd_butn_e15b", trades),
     );
   }
   return out;
