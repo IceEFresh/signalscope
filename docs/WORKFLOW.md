@@ -430,6 +430,24 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests (fixtures, no network):** caps and skip counting; compounding at exit dates; drawdown and under-water on a hand-made path; order ties; same-day exit and entry ordering; E15 output unchanged.
    - **Not in this item:** any rule change or the vault.
 
+23ai. **Exploration E17: U-turn quality and the course Mechanical** (Chris approved 2026-12-14; Opus reviewer spec; exploration on the 5-year backfill, PHASE3-PREREG "Research protocol"; as built in PHASE3-PREP "23ai"). Branch `plan/23ai-explore-e17`. Tier: Sonnet. Log only: no default rule, score, stage, label or Pine change. Longs only. 5 tries, each logged as a row in `scripts/backtesting-experiments.md` before the run. Sources: the Order Flow Masterclass (MOD3 pp. 20-21, 32-34, 70-71; MOD2 p. 35; MOD4 p. 64). No result numbers on GitHub.
+   - **Common:** headline ATR14 at D ≥ $1.50, 23e screen, earnings ≤ 5 excluded, size 1.0, exit B, and E3's matched control, halves and newest-30% rule. Reuse `e3SymbolRun` / `e3SymbolTrades`, `stp.ts` (`uturnShapeAt`, the mech functions) and `htf-features.ts`. Every input uses bars ≤ D only.
+   - **Weeks for the new weekly inputs in E17c and E17d:** true calendar weeks (Monday to Friday sessions). Not the 23j weeks, which are cut at month starts: E16 skipped 24,704 stub inside weeks because of that cut. Add a calendar-week option to the bar builder and keep the 23j default unchanged (tested). E17e keeps E3-9's 23j weeks, so it stays comparable to E3-9.
+   - **Tries:**
+     - **E17a:** the BUTN-long base where the BUTN was preceded by 4 or more successive lower lows (the run of lower lows ending at D−1), against the base.
+     - **E17b:** the BUTN-long base where D's low undercut D−1's low by at least 0.5 × ATR14(D−1).
+     - **E17c:** the BUTN-long base where the current calendar week (sessions so far to D) and the current month are both well-bid: close at D above the period's open, and in the top third of the period's range so far.
+     - **E17d (the course's Mechanical):** Mechanical I or II long (the existing triggers), kept when the daily SMA20 and SMA50 are both rising (the 5-session change > 0 at D) and the last completed calendar week's close is above a rising weekly SMA20 (the 1-week change > 0). Exit B with the mX rule as the Mechanicals use now; the stop and size are the existing STP rules for the Mechanical trigger candle.
+     - **E17e:** E3-9's HTF trigger (a weekly BUTN, an inside-week breakout or a weekly mech1 / mech2 in the last completed weeks, on the BUTN base), widened from the last 2 completed weeks to the last 4. The report notes the widening was chosen after seeing E3-9 (weak).
+   - **Descriptive tables** (no tries):
+     1. Mean R marked to market at the close of day 1, 3, 5 and 10 after the fill, against exit B's final R, for the base and each try.
+     2. `p3k3_all` split by trigger type (inside, butn/brutn, mech1, mech2) and direction: trades, net R, control R, vs control, win rate, ≥ 3R share.
+     3. Overlap of E17e with E16a.
+   - **Report:** `scripts/output/explore-e17-<date>.md`, in E15/E16's layout: per try, trades, net, control, vs control, win rate, ≥ 3R, total R, halves, newest 30%, R by year and median stop in ATR; then the 7-check promotion bar, null counts by year and the count of tries (5).
+   - **NAS:** a step in `scripts/nas/run-after.sh` (`--years 5 --explore e17`, the usual heap and experiments-log mounts), `explore-e17-*.md` on the Send line, the single command at the top of the module.
+   - **Tests (fixtures, no network):** the lower-low run count; the undercut; well-bid week and month on calendar weeks, including a partial week; the calendar-week option leaves 23j output unchanged; the SMA slopes; E17e's 4-week window; marked R at day N; look-ahead (bars after D change nothing); E13, E14, E15 and E16 outputs unchanged.
+   - **Not in this item:** shorts, the vault, or any default change.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:
