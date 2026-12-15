@@ -83,8 +83,9 @@ export function fwdE9Tag(input: SymbolInput): (c: Candidate) => Partial<FunnelTr
  * controls are F1's: as in E15, the control's own date has no regime test. Null-regime and out-of-regime
  * triggers are counted and excluded.
  */
-export function f3SymbolTrades(input: SymbolInput, cands: readonly Candidate[], ctx: FunnelContext, regime: Regime): { trades: FunnelTrade[]; nullRegime: number; outRegime: number } {
-  const all = simulateFunnelSymbol(input, cands, "fwd_butn_e15b", "stop", ctx, { ...fwdSimOptions("fwd_butn_e15b"), tag: fwdE9Tag(input) }).trades;
+export function f3SymbolTrades(input: SymbolInput, cands: readonly Candidate[], ctx: FunnelContext, regime: Regime, extraTag?: (c: Candidate) => Partial<FunnelTrade>): { trades: FunnelTrade[]; nullRegime: number; outRegime: number } {
+  const e9 = fwdE9Tag(input);
+  const all = simulateFunnelSymbol(input, cands, "fwd_butn_e15b", "stop", ctx, { ...fwdSimOptions("fwd_butn_e15b"), tag: extraTag ? (c) => ({ ...e9(c), ...extraTag(c) }) : e9 }).trades; // 23ah: extraTag adds the options-flow tags
   const window = all.filter((t) => t.scanId >= F3_FROM);
   return {
     trades: window.filter((t) => regime.get(t.scanId) === true),
@@ -279,10 +280,23 @@ function e9TagTable(title: string, population: FwdPopulation, trades: readonly F
   return out;
 }
 
+/** 23ah: one population's opt_flow_5d split (0 / >= 1 / null), descriptive, not a test. */
+function optFlowTable(title: string, population: FwdPopulation, trades: readonly FunnelTrade[]): string[] {
+  const ts = trades.filter((t) => t.population === population && t.arm === "stop");
+  const out = [`${title}, descriptive, not a test; no verdict:`, "", "| opt_flow_5d | trades | net exp R | control exp R | win rate |", "|---|---|---|---|---|"];
+  const groups: Array<[string, (v: number | null) => boolean]> = [["0", (v) => v === 0], [">= 1", (v) => v != null && v >= 1], ["null", (v) => v == null]];
+  for (const [label, test] of groups) {
+    const g = groupMetrics(ts.filter((t) => test(t.fwdOpt?.opt_flow_5d ?? null)));
+    out.push(`| ${label} | ${g.trades} | ${r3(g.expectancy)} | ${r3(g.controlExpectancy)} | ${pct(g.winRate)} |`);
+  }
+  out.push("");
+  return out;
+}
+
 /** The forward report (mode "forward") or the one descriptive F2 run on the frozen backfill (mode "backfill"). */
 export function forwardLines(
   allTrades: readonly FunnelTrade[],
-  meta: { mode: "forward" | "backfill"; date: string; commit: string; asOf: string; from: string; symbols: number; sessions: number; maturedThrough?: string | null; earningsLine?: string; f3?: { nullRegime: number; outRegime: number } },
+  meta: { mode: "forward" | "backfill"; date: string; commit: string; asOf: string; from: string; symbols: number; sessions: number; maturedThrough?: string | null; earningsLine?: string; f3?: { nullRegime: number; outRegime: number }; optFlowNote?: string },
 ): string[] {
   // Forward looks count matured trades only; the backfill run (descriptive) counts all
   const fwdMode = meta.mode === "forward";
@@ -370,6 +384,15 @@ export function forwardLines(
       "",
       ...e9TagTable("F1 population (fwd_butn_long)", "fwd_butn_long", trades),
       ...e9TagTable("F3 population (fwd_butn_e15b)", "fwd_butn_e15b", trades),
+    );
+  }
+  // 23ah: the descriptive options-flow tags on F1 and F3 trades, appended after the 23ad tables so no line above moves
+  if (fwd && (meta.optFlowNote || trades.some((t) => t.fwdOpt != null))) {
+    out.push(
+      "**Descriptive options-flow tags on forward trades (23ah): descriptive, not a test; no verdict.** `opt_flow_5d` is the count of OPTIONS_FLOW signals for the symbol in the 5 sessions up to and including D (D and the 4 before it), using only signals stored at or before 21:00 UTC on D (the funnel's scan time). It is null, not 0, when any of those sessions has no completed harvest scan. `opt_flow_bull_5d` is null on every trade: the signal store has no direction field and every OPTIONS_FLOW row is a call. Matured trades only. Nothing here feeds a verdict, a population or a rule.",
+      "",
+      ...(meta.optFlowNote ? [meta.optFlowNote, ""] : []),
+      ...(trades.some((t) => t.fwdOpt != null) ? [...optFlowTable("F1 population (fwd_butn_long)", "fwd_butn_long", trades), ...optFlowTable("F3 population (fwd_butn_e15b)", "fwd_butn_e15b", trades)] : []),
     );
   }
   return out;
