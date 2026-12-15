@@ -23,7 +23,7 @@
 #
 #   git pull && nohup bash scripts/nas/run-after.sh > scripts/output/run-after.log 2>&1 &
 #
-# Send: this log, scripts/output/illiquid-vs-universe-*-layers.md, the 23o2 re-runs explore-e4|e5|e6|e10-*-layers.md, explore-e3-*.md (and -splits.csv), explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e11-*.md, explore-e12-*.md, explore-e13-*.md, explore-e14-*.md, explore-e15-*.md, explore-e16-*.md, explore-e17-*.md, portfolio-*.md, htf-features-*-layers-trades.csv, groups-*.md, groups-*-trades.csv and probe-social-*.txt.
+# Send: this log, scripts/output/illiquid-vs-universe-*-layers.md, the 23o2 re-runs explore-e4|e5|e6|e10-*-layers.md, explore-e3-*.md (and -splits.csv), explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e11-*.md, explore-e12-*.md, explore-e13-*.md, explore-e14-*.md, explore-e15-*.md, explore-e16-*.md, explore-e17-*.md, explore-e18-*.md, portfolio-*.md, htf-features-*-layers-trades.csv, groups-*.md, groups-*-trades.csv and probe-social-*.txt.
 set -u
 cd "$(dirname "$0")/../.."
 OUT="$PWD/scripts/output"
@@ -50,6 +50,7 @@ mkdir -p "$OUT/ai-queue" && { chown 1001:1001 "$OUT/ai-queue" 2>/dev/null || tru
 [ -e src/lib/eval/explore-e15.ts ] || { echo "[after] 23ab isn't on this checkout (git pull). Stopping."; exit 1; }
 [ -e src/lib/eval/explore-e16.ts ] || { echo "[after] 23ae isn't on this checkout (git pull). Stopping."; exit 1; }
 [ -e src/lib/eval/explore-e17.ts ] || { echo "[after] 23ai isn't on this checkout (git pull). Stopping."; exit 1; }
+[ -e src/lib/eval/explore-e18.ts ] || { echo "[after] 23aj isn't on this checkout (git pull). Stopping."; exit 1; }
 [ -e src/lib/eval/portfolio-sim.ts ] || { echo "[after] 23ag isn't on this checkout (git pull). Stopping."; exit 1; }
 grep -q researchLayers src/lib/harvester/universe/profile-cache.ts || { echo "[after] 23o2 isn't on this checkout (git pull). Stopping."; exit 1; }
 while pgrep -f "run-next.sh" > /dev/null; do
@@ -61,7 +62,7 @@ COMMIT=$(git rev-parse --short HEAD)
 echo "[after] $(date -Is) commit $COMMIT, docker compose --profile harvest build"
 docker ps -aq --filter "name=_signalscope-migrate-1" | xargs -r docker rm -f > /dev/null
 docker compose --profile harvest build || { echo "[after] build failed. Stopping."; exit 1; }
-docker compose --profile harvest run --rm --no-deps harvester sh -c 'test -e scripts/illiquid-report.ts && test -e src/lib/eval/explore-e4.ts && test -e src/lib/eval/explore-e5.ts && test -e src/lib/eval/explore-e6.ts && test -e src/lib/eval/explore-e10.ts && test -e src/lib/eval/htf-features.ts && test -e src/lib/eval/explore-e3.ts && test -e src/lib/eval/explore-e7.ts && test -e src/lib/eval/explore-e8.ts && test -e src/lib/eval/explore-e9.ts && test -e scripts/backfill-shares.ts && test -e scripts/backfill-splits.ts && test -e src/lib/harvester/universe/groups.json && test -e src/lib/eval/group-context.ts && test -e scripts/backfill-research-profiles.ts && test -e src/lib/eval/explore-e11.ts && test -e src/lib/eval/explore-e12.ts && test -e src/lib/eval/explore-e13.ts && test -e src/lib/eval/explore-e14.ts && test -e src/lib/eval/explore-e15.ts && test -e src/lib/eval/explore-e16.ts && test -e src/lib/eval/explore-e17.ts && test -e src/lib/eval/portfolio-sim.ts && test -e scripts/probe-social.ts && grep -q researchLayers src/lib/harvester/universe/profile-cache.ts' \
+docker compose --profile harvest run --rm --no-deps harvester sh -c 'test -e scripts/illiquid-report.ts && test -e src/lib/eval/explore-e4.ts && test -e src/lib/eval/explore-e5.ts && test -e src/lib/eval/explore-e6.ts && test -e src/lib/eval/explore-e10.ts && test -e src/lib/eval/htf-features.ts && test -e src/lib/eval/explore-e3.ts && test -e src/lib/eval/explore-e7.ts && test -e src/lib/eval/explore-e8.ts && test -e src/lib/eval/explore-e9.ts && test -e scripts/backfill-shares.ts && test -e scripts/backfill-splits.ts && test -e src/lib/harvester/universe/groups.json && test -e src/lib/eval/group-context.ts && test -e scripts/backfill-research-profiles.ts && test -e src/lib/eval/explore-e11.ts && test -e src/lib/eval/explore-e12.ts && test -e src/lib/eval/explore-e13.ts && test -e src/lib/eval/explore-e14.ts && test -e src/lib/eval/explore-e15.ts && test -e src/lib/eval/explore-e16.ts && test -e src/lib/eval/explore-e17.ts && test -e src/lib/eval/explore-e18.ts && test -e src/lib/eval/portfolio-sim.ts && test -e scripts/probe-social.ts && grep -q researchLayers src/lib/harvester/universe/profile-cache.ts' \
   || { echo "[after] the harvester image doesn't have this checkout's code. Stopping."; exit 1; }
 
 # 23o / 23o2: Yahoo sector / industry for the research symbols the live universe lacks (data step, additive). Every
@@ -249,6 +250,15 @@ docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
 rc=$?
 if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E17"; else echo "[after] $(date -Is) FAIL  E17 (exit $rc)"; fi
 
+# 23aj: E18 logs its eight rows first; it reads the 5-year bars, the SPY and sector ETF cache, earnings, the research universe and the 23o profiles
+echo "[after] $(date -Is) START 23aj E18 top-down bias, market then sector (5-year)"
+docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
+  -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" \
+  -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT="$COMMIT" \
+  harvester npx tsx scripts/simulate-aligned.ts --years 5 --explore e18
+rc=$?
+if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    E18"; else echo "[after] $(date -Is) FAIL  E18 (exit $rc)"; fi
+
 # 23ag: the portfolio simulation of E15b and the BUTN base; descriptive, so no experiment-log row and no log mount
 echo "[after] $(date -Is) START 23ag portfolio simulation of E15b and the BUTN base (5-year)"
 docker compose --profile harvest run --rm -v "$OUT:/app/scripts/output" \
@@ -258,4 +268,4 @@ rc=$?
 if [ "$rc" -eq 0 ]; then echo "[after] $(date -Is) OK    23ag"; else echo "[after] $(date -Is) FAIL  23ag (exit $rc)"; fi
 
 
-echo "[after] $(date -Is) DONE. Send this log, scripts/output/illiquid-vs-universe-*-layers.md, the 23o2 re-runs explore-e4|e5|e6|e10-*-layers.md, explore-e3-*.md (and -splits.csv), explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e11-*.md, explore-e12-*.md, explore-e13-*.md, explore-e14-*.md, explore-e15-*.md, explore-e16-*.md, explore-e17-*.md, portfolio-*.md, htf-features-*-layers-trades.csv, groups-*.md, groups-*-trades.csv and probe-social-*.txt."
+echo "[after] $(date -Is) DONE. Send this log, scripts/output/illiquid-vs-universe-*-layers.md, the 23o2 re-runs explore-e4|e5|e6|e10-*-layers.md, explore-e3-*.md (and -splits.csv), explore-e7-*.md, explore-e8-*.md, explore-e9-*.md, explore-e11-*.md, explore-e12-*.md, explore-e13-*.md, explore-e14-*.md, explore-e15-*.md, explore-e16-*.md, explore-e17-*.md, explore-e18-*.md, portfolio-*.md, htf-features-*-layers-trades.csv, groups-*.md, groups-*-trades.csv and probe-social-*.txt."
