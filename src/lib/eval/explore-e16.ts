@@ -124,6 +124,8 @@ export interface E16Signals {
   stubPeriods: number;
   /** Completed non-stub inside periods whose trend context is null (no HTF stack), among those ending in the window. */
   nullPeriods: number;
+  /** nullPeriods by the year of the period's last session. */
+  nullByYear: Record<string, number>;
 }
 
 /**
@@ -141,15 +143,20 @@ export function e16Signals(v: E16Entry, symbol: string, daily: readonly DailyBar
   const active: Array<number | null> = [];
   let stubPeriods = 0;
   let nullPeriods = 0;
+  const nullByYear: Record<string, number> = {};
   let next = 0;
   let cur: number | null = null;
   let done = false;
   for (let d = 0; d < daily.length; d++) {
     for (; next < completedAt(s, d); next++) {
       const q = ctxAt(next);
-      if (sessions.has(barDateOf(daily[s.last[next]]) ?? "")) {
+      const endDate = barDateOf(daily[s.last[next]]) ?? "";
+      if (sessions.has(endDate)) {
         if (stubInsideAt(s, next)) stubPeriods++;
-        else if (q === null && insideAt(s.bars, next)) nullPeriods++;
+        else if (q === null && insideAt(s.bars, next)) {
+          nullPeriods++;
+          nullByYear[endDate.slice(0, 4)] = (nullByYear[endDate.slice(0, 4)] ?? 0) + 1;
+        }
       }
       if (q === true) {
         cur = next;
@@ -170,7 +177,7 @@ export function e16Signals(v: E16Entry, symbol: string, daily: readonly DailyBar
     trade: (c) => usable(c.setup.stop, c.setup.entry),
     control: (k, dir, entry, fudge) => (dir === 1 && active[k] != null ? usable(s.bars[active[k]!].low - fudge, entry) : null),
   };
-  return { setups, stopRule, fired, stubPeriods, nullPeriods };
+  return { setups, stopRule, fired, stubPeriods, nullPeriods, nullByYear };
 }
 
 export interface E16Counts extends FunnelCounts {
@@ -178,10 +185,28 @@ export interface E16Counts extends FunnelCounts {
   earningsExcluded: number;
   stubPeriods: number;
   nullPeriods: number;
+  nullByYear: Record<string, number>;
+  /** The earliest session (over all symbols) with both the weekly and the monthly stack computable. */
+  firstStack: string | null;
 }
 export type E16CountMap = Record<E16Entry, E16Counts>;
-const zero = (): E16Counts => ({ candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0, baseSkip: 0, stopSkip: 0, triggers: 0, earningsExcluded: 0, stubPeriods: 0, nullPeriods: 0 });
+const zero = (): E16Counts => ({ candidates: 0, filled: 0, notFilled: 0, skippedOverlap: 0, sizeSkip: 0, noControl: 0, baseSkip: 0, stopSkip: 0, triggers: 0, earningsExcluded: 0, stubPeriods: 0, nullPeriods: 0, nullByYear: {}, firstStack: null });
 export const newE16Counts = (): E16CountMap => ({ E16c: zero(), E16d: zero() });
+
+/** The first session in the window at which the weekly and the monthly 10 > 20 > 50 stacks can both be computed, or null. */
+export function firstStackSession(daily: readonly DailyBar[], weekly: TfSeries, monthly: TfSeries, sessions: ReadonlySet<string>): string | null {
+  const ready = (s: TfSeries, closes: number[], d: number) => {
+    const k = completedAt(s, d) - 1;
+    return k >= 0 && E16_STACK.every((p) => sma(closes, p, k) != null);
+  };
+  const wc = weekly.bars.map((b) => b.close);
+  const mc = monthly.bars.map((b) => b.close);
+  for (let d = 0; d < daily.length; d++) {
+    const date = barDateOf(daily[d]) ?? "";
+    if (sessions.has(date) && ready(weekly, wc, d) && ready(monthly, mc, d)) return date;
+  }
+  return null;
+}
 
 /** One symbol: the E3 base tagged with the E16a / b / e flags, then the E16c and E16d runs. Adds to `counts`. */
 export function e16SymbolTrades(a: Omit<E3SymbolArgs, "run" | "htf" | "secBars">, counts: E16CountMap): FunnelTrade[] {
@@ -200,6 +225,11 @@ export function e16SymbolTrades(a: Omit<E3SymbolArgs, "run" | "htf" | "secBars">
     t.e16 = { E16a: lastInsideAt(weekly, w, d), E16b: lastInsideAt(monthly, m, d), E16e: hv == null ? null : hv < E16_HV_RATIO };
   }
   out.push(...base);
+  const first = firstStackSession(bars, weekly, monthly, sessions);
+  for (const v of ENTRIES) {
+    const cf = counts[v];
+    if (first != null && (cf.firstStack == null || first < cf.firstStack)) cf.firstStack = first;
+  }
   for (const v of ENTRIES) {
     const { type, population } = E16_ENTRY[v];
     const sig = e16Signals(v, input.symbol, bars, input.scanned.info, sessions);
@@ -207,6 +237,7 @@ export function e16SymbolTrades(a: Omit<E3SymbolArgs, "run" | "htf" | "secBars">
     c.triggers += sig.setups.length;
     c.stubPeriods += sig.stubPeriods;
     c.nullPeriods += sig.nullPeriods;
+    for (const [y, n] of Object.entries(sig.nullByYear)) c.nullByYear[y] = (c.nullByYear[y] ?? 0) + n;
     if (!sig.setups.length) continue;
     const inputX = { ...input, scanned: { ...input.scanned, setups: sig.setups, rollingSetups: [] } };
     const cands = p3k3Candidates(inputX, layers, ctx, p3kCandidates(inputX, layers, ctx, new Set([type])));
@@ -270,6 +301,8 @@ export function e16Lines(
     "",
     "Trend context: the period before the inside bar has a 20-session daily closing high within the 10 sessions before the inside bar began, and that timeframe's SMAs through the inside bar are stacked 10 > 20 > 50 (decided before any run; the 23j ma_stack also needs 200 periods, which the 5-year cache does not have). With fewer than 50 completed weeks or months the flag is null and the trade or period is not taken (see the null counts).",
     "",
+    "E16b / E16d can only take trades once 50 completed months exist; read them as a 2025-26 sample.",
+    "",
     "Weeks are the 23j ones, cut at month starts. An inside week counts only when it and the week before it each have at least 3 sessions, an inside month only when both have at least 15 (see the stub counts).",
     "",
     "E16c / d: the HTF trigger candle sets the initial stop and size (existing STP rules); adds and exits are managed on the daily chart.",
@@ -295,6 +328,26 @@ export function e16Lines(
   for (const [v, bar] of bars) out.push(`| ${v} | ${bar.checks.map((c) => (c.ok ? "yes" : "no")).join(" | ")} | ${bar.pass ? "PASS" : "fail"} |`);
   out.push("", "**Null flags among the base trades:**", "", ...head(["try", "null", "of"]));
   for (const k of ["E16a", "E16b", "E16e"] as const) out.push(`| ${k} | ${base.filter((t) => (t.e16?.[k] ?? null) === null).length} | ${base.length} |`);
+  const nullYears = [...new Set([...years, ...Object.keys(meta.counts.E16c.nullByYear), ...Object.keys(meta.counts.E16d.nullByYear)])].sort();
+  const baseNulls = (k: keyof E16Flags) => {
+    const byYear: Record<string, number> = {};
+    for (const t of base) if ((t.e16?.[k] ?? null) === null) byYear[t.scanId.slice(0, 4)] = (byYear[t.scanId.slice(0, 4)] ?? 0) + 1;
+    return byYear;
+  };
+  const nullRow = (name: string, byYear: Record<string, number>) => `| ${name} | ${nullYears.map((y) => byYear[y] ?? 0).join(" | ")} | ${nullYears.reduce((a, y) => a + (byYear[y] ?? 0), 0)} |`;
+  out.push(
+    "",
+    "**Null stacks by year (a null trade or period is not taken):**",
+    "",
+    ...head(["try", ...nullYears, "total"]),
+    nullRow("E16a (weekly stack null)", baseNulls("E16a")),
+    nullRow("E16b (monthly stack null)", baseNulls("E16b")),
+    nullRow("E16c (inside weeks, stack null)", meta.counts.E16c.nullByYear),
+    nullRow("E16d (inside months, stack null)", meta.counts.E16d.nullByYear),
+    nullRow("E16e (no stack: volatility null)", baseNulls("E16e")),
+    "",
+    `First session with both the weekly and the monthly stack non-null: ${meta.counts.E16c.firstStack ?? "–"}.`,
+  );
   out.push("", "**E16c / E16d triggers and skips (before the headline ATR cut):**", "", ...head(["try", "stub inside periods skipped", "inside periods with a null stack", "triggers", "earnings ≤ 5", "base screen", "overlap", "not filled", "size", "unusable stop", "filled", "no control"]));
   for (const v of ENTRIES) {
     const c = meta.counts[v];

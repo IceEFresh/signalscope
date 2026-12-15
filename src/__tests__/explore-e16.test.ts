@@ -8,7 +8,7 @@ import { layersFor, symbolInputFor } from "@/lib/eval/e3-symbol";
 import { dispersionRegime } from "@/lib/eval/explore-e15";
 import type { FunnelContext, FunnelTrade } from "@/lib/eval/funnel-sim";
 import {
-  E16_BASE, E16_TRIES, E16_VARIANTS, e16ExperimentRow, e16Lines, e16Sets, e16Signals, e16SymbolTrades, hvRatioAt, insideContext, lastInsideAt, motherHighClose, newE16Counts, stubInsideAt,
+  E16_BASE, E16_TRIES, E16_VARIANTS, e16ExperimentRow, e16Lines, e16Sets, e16Signals, e16SymbolTrades, firstStackSession, hvRatioAt, insideContext, lastInsideAt, motherHighClose, newE16Counts, stubInsideAt,
 } from "@/lib/eval/explore-e16";
 
 /** Weekdays from 2015-01-05: a steady uptrend; `edit` overrides single bars. */
@@ -184,6 +184,29 @@ describe("23ae report", () => {
     expect(md).toContain("| E16b | 400 | 400 |");
     expect(md).toContain("2.50 (above 2 ATR)");
     expect(md).toContain(`Count of tries: ${E16_TRIES}`);
+  });
+
+  it("prints the null stacks by year, and each row's years sum to its total", () => {
+    const counts = newE16Counts();
+    counts.E16c.nullByYear = { "2022": 3, "2023": 2 };
+    counts.E16c.nullPeriods = 5;
+    counts.E16c.firstStack = "2019-03-01";
+    const md = e16Lines(all, dispersionRegime([], new Map()), { date: "d", commit: "c", from: "2021", to: "2025", symbols: 1, cuts: { mid: "2023-01-01", heldFrom: "2024-01-01" }, counts }).join("\n");
+    expect(md).toContain("E16b / E16d can only take trades once 50 completed months exist; read them as a 2025-26 sample.");
+    expect(md).toContain("| try | 2021 | 2022 | 2023 | 2024 | total |");
+    // the 400 base trades: E16a is null on all but the first 10; by year 97 + 97 + 98 + 98 = 390
+    expect(md).toContain("| E16a (weekly stack null) | 97 | 97 | 98 | 98 | 390 |");
+    expect(md).toContain("| E16b (monthly stack null) | 100 | 100 | 100 | 100 | 400 |");
+    expect(md).toContain("| E16c (inside weeks, stack null) | 0 | 3 | 2 | 0 | 5 |");
+    expect(md).toContain("First session with both the weekly and the monthly stack non-null: 2019-03-01.");
+  });
+
+  it("the first session with both stacks needs 50 months of history", () => {
+    const daily = trend(1500);
+    const sess = new Set(daily.map((b) => barDateOf(b)!));
+    const d = firstStackSession(daily, buildTf(daily, "w"), buildTf(daily, "m"), sess);
+    expect(d).not.toBeNull();
+    expect(d! >= "2019-03-01").toBe(true);
   });
 
   it("writes one log row per try", () => {
