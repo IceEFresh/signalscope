@@ -4,6 +4,10 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 
 ## 2026-12-14
 
+### Portfolio view of E15b and the BUTN base (23ag)
+- **Chris asked whether E15b is tradable as a portfolio** (the per-trade R tests all use size 1.0). 23ag runs the BUTN-long base and E15b's in, out and matched-control sets through one equity curve: 1% risk per trade, at most 10 positions and 6% open risk, P&L booked at exit dates. Descriptive only: no verdict, no count of tries, no experiment-log row, no rule change. Results stay off GitHub. Spec: WORKFLOW 23ag.
+- **Builder reading, Chris can overrule:** on one date, entries are processed before exits (an exiting position still holds its slot and risk that day, and entries are sized from equity before that day's exits). It is the conservative order and is printed in the report.
+
 ### Live congress source (23af)
 - **Capitol Trades returns HTTP 429 to the harvester (NAS test 2026-12-14), so congress signals have been empty in live scores; Chris approved restoring them from the House clerk PTR feed. Scoring rules unchanged.** Chris: "proceed", including that congress buys reach live opportunity scores again. Capitol Trades stays as the fallback only. The Senate is not included. Spec: WORKFLOW 23af; logged as row 34 of `scripts/backtesting-experiments.md` ("input restored, no rule change").
 
@@ -160,3 +164,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-15 | PR #190 (23ae) fix round 1: stub periods skipped, 10 > 20 > 50 stack, stop wording (the daily-stop request was corrected before push) | sonnet (claude-sonnet-5-5) | Answering REQUEST_CHANGES (3 points). Main (#189) merged in first. |
 | 2026-12-15 | PR #190 (23ae) follow-up: stack recorded as Chris's decision (manual fire) | sonnet (claude-sonnet-5-5) | Answering comment 7720131658. Docs only. |
 | 2026-12-15 | PR #190 (23ae) fix round 2: null-stack table by year, first full-stack session, 2025-26 header sentence, test (REQUEST_CHANGES 01:46) | claude-haiku-5-5 | Fixed: by-year null table per try, header sentence, sum test. All five checks pass. Graph 5684 / 15711 (main 5620 / 15481; no import cycle). |
+| 2026-12-15 | 23ag portfolio simulation of E15b and the BUTN base (plan/23ag-portfolio-sim), new item, manual fire (re-run of the 04:28Z run, which ended with no branch) | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration module, report). No rule, score, stage, label or Pine change; adds an opt-in `controlDates` option that keeps the control fill / exit dates on `FunnelTrade` (off by default: other output byte-identical). |

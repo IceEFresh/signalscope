@@ -413,6 +413,23 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests** (fixtures): inside week and month on completed bars only; the trend context; E16c/d timing, entry, stop and R; the E16e ratio; look-ahead; E13 and E14 unchanged; the bar table.
    - **Not in this item:** shorts, the vault, or any default change.
 
+23ag. **Is E15b tradable as a portfolio?** (Chris approved 2026-12-14; Sonnet tier; as built in PHASE3-PREP "23ag"). Branch `plan/23ag-portfolio-sim`. Every test so far is per-trade R at size 1.0. This adds a portfolio view on the 5-year backfill. Descriptive, not a try: no verdict, no count of tries, no experiment-log row, no rule change. No result numbers on GitHub.
+   - **Trades:** rebuilt with the existing code (`e3SymbolRun` / `e3SymbolTrades` plus `dispersionRegime` from `explore-e15.ts`, headline ATR14 ≥ $1.50, exit B), with each trade's entry date, exit date and R. Also the E15b "out" set and the "in" set's matched controls, for comparison. No new trade logic.
+   - **Portfolio rules** (constants in `src/lib/eval/portfolio-sim.ts`, all printed in the report):
+     - starting equity 100,000, risk 1% of current equity per trade (R × risk = P&L);
+     - at most 10 open positions and at most 6% open risk;
+     - trades taken in entry-date order, ties broken by symbol; a trade that would break a cap is skipped and counted;
+     - P&L booked at the exit date, and no costs beyond those already in R.
+     - Same rules on each set.
+   - **Report:** `scripts/output/portfolio-<date>.md`. Per set:
+     - trades taken and skipped, final equity, CAGR, max drawdown (with its dates), the longest time under water in sessions, max and median concurrent positions, and the share of time at the cap;
+     - P&L by year, a monthly return table, and the worst 5 months;
+     - a sensitivity line: risk 0.5% and 2%, and the position cap at 5 and 20, as final equity and max drawdown only.
+     - Labelled "descriptive, not a test".
+   - **NAS:** a step in `scripts/nas/run-after.sh` (`--years 5 --portfolio`, usual heap, no experiments-log row), `portfolio-*.md` on the Send line, the single command at the top of the module.
+   - **Tests (fixtures, no network):** caps and skip counting; compounding at exit dates; drawdown and under-water on a hand-made path; order ties; same-day exit and entry ordering; E15 output unchanged.
+   - **Not in this item:** any rule change or the vault.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:
