@@ -174,6 +174,16 @@ describe("source health", () => {
     expect(later.warnings.some((w) => w.includes("stocktwits"))).toBe(false);
     expect(watchSourceHealth([scan("a", {}), scan("b", {})]).warnings).toEqual([]); // fewer than 3 runs: no warning yet
   });
+
+  it("23af: congress shows its source status, and warns when blocked or failing 3 runs in a row", () => {
+    const run = (scanId: string, status: "ok" | "blocked" | "error") => ({ at: scanId, scanId, sources: { congress: { status, hits: 0, detail: "capitoltrades HTTP 429" } } });
+    const scans = [scan("s3", { CONGRESS: 0 }), scan("s2", {}), scan("s1", {})];
+    const h = watchSourceHealth(scans, [run("s3", "blocked"), run("s2", "error"), run("s1", "blocked")]);
+    expect(h.lines[0]).toContain("congress 0 (blocked)");
+    expect(h.warnings).toContain("WARNING [watch] congress: blocked or unreadable in each of the last 3 runs: capitoltrades HTTP 429");
+    const ok = watchSourceHealth(scans, [run("s3", "ok"), run("s2", "ok"), run("s1", "ok")]);
+    expect(ok.warnings.some((w) => w.includes("congress"))).toBe(false);
+  });
 });
 
 describe("volume-spike backfill (descriptive)", () => {

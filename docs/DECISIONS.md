@@ -4,6 +4,9 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 
 ## 2026-12-14
 
+### Live congress source (23af)
+- **Capitol Trades returns HTTP 429 to the harvester (NAS test 2026-12-14), so congress signals have been empty in live scores; Chris approved restoring them from the House clerk PTR feed. Scoring rules unchanged.** Chris: "proceed", including that congress buys reach live opportunity scores again. Capitol Trades stays as the fallback only. The Senate is not included. Spec: WORKFLOW 23af; logged as row 34 of `scripts/backtesting-experiments.md` ("input restored, no rule change").
+
 ### Forward E9 tags (23ad)
 - **E9-2 (change of character) and E9-7 (Perf 1W / 1M screen) are tagged on forward trades, descriptive only, not tests** (Chris approved 23ad, 2026-12-14). Spec: WORKFLOW 23ad. No verdict, rule, score, stage or label change.
 
@@ -145,3 +148,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-14 | 23ac F3 pre-registration and E15b vault candidate (plan/23ac-f3-e15b), new item, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (forward and vault plumbing). No exit-logic change in `stp-sim.ts` or `funnel-sim.ts` (one population name added). |
 | 2026-12-14 | PR #188 (23ac) fix round 1: F3 and E15b use E15's matched controls (no regime test on the control) |
 | 2026-12-15 | 23ad forward E9 tags, E9-2 and E9-7 on F1 and F3 trades (plan/23ad-forward-e9-tags), new item, wiring (Haiku row) | claude-haiku-5-5 | New. Existing `explore-e9.ts` functions only, no new detection code. Byte-identical F1 / F2 / F3 output checked on the existing fixture. Graph was checked after the edits, not before (see PR body). Reviewer to confirm the tier. | sonnet (claude-sonnet-5-5) | Answering REQUEST_CHANGES (1 point, a spec error). |
+| 2026-12-15 | 23af live congress source from House Clerk PTRs (plan/23af-congress-house-ptr), new item, manual fire | opus (claude-opus-5-5) | New. Opus row (live harvester, score input). No scoring, threshold, rule-path, Pine or schema change. |

@@ -11,7 +11,7 @@ import {
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
-const { fetchCongressSignals } = await import("@/lib/harvester/sources/congress");
+const { fetchCapitolSignals } = await import("@/lib/harvester/sources/congress");
 const { fetchStockTwitsSignals } = await import("@/lib/harvester/sources/stocktwits");
 
 const resp = (status: number, body = "", headers: Record<string, string> = {}) => ({
@@ -101,24 +101,25 @@ describe("StockTwits (TrendSpider): retry only, no fallback", () => {
   });
 });
 
+// 23af: Capitol Trades is the fallback behind the House Clerk feed, with one retry
 describe("Capitol Trades: retry", () => {
   it("retries a 429 and reads the page that follows", async () => {
     mockFetch.mockResolvedValueOnce(resp(429, "", { "retry-after": "0" })).mockResolvedValueOnce(resp(200, "<html></html>"));
-    await fetchCongressSignals();
+    await fetchCapitolSignals();
     expect(mockFetch).toHaveBeenCalledTimes(2);
     expect(yahooHealth().capitoltrades).toEqual({ calls: 1, retried: 1, failed: 0 });
   });
 
-  it("retries a 502 and gives up after three attempts", async () => {
+  it("retries a 502 once and gives up after two attempts", async () => {
     mockFetch.mockResolvedValue(resp(502));
-    expect(await fetchCongressSignals()).toEqual([]);
-    expect(mockFetch).toHaveBeenCalledTimes(3);
-    expect(yahooHealth().capitoltrades).toEqual({ calls: 1, retried: 2, failed: 1 });
+    expect(await fetchCapitolSignals()).toMatchObject({ signals: [], status: { status: "error", hits: 0 } });
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(yahooHealth().capitoltrades).toEqual({ calls: 1, retried: 1, failed: 1 });
   });
 
   it("retries a network error", async () => {
     mockFetch.mockRejectedValueOnce(new TypeError("fetch failed")).mockResolvedValueOnce(resp(200, "<html></html>"));
-    await fetchCongressSignals();
+    await fetchCapitolSignals();
     expect(mockFetch).toHaveBeenCalledTimes(2);
   });
 });
