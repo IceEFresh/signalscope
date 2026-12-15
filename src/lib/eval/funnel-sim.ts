@@ -241,6 +241,8 @@ export interface FunnelTrade extends Trade {
   htf?: Record<string, number | string | boolean | null>;
   /** 23ad forward trades only (log only): E9-2 and E9-7 at D, from explore-e9.ts with bars ≤ D. */
   fwdE9?: { e9_2: boolean | null; e9_7: boolean | null };
+  /** 23ah forward trades only (log only): OPTIONS_FLOW signals in the 5 sessions to D, stored by 21:00 UTC on D (see forward-options.ts). */
+  fwdOpt?: { opt_flow_5d: number | null; opt_flow_bull_5d: number | null };
   /** 23o group context (log only): column → value, see group-context.ts GROUP_COLS. */
   groups?: Record<string, number | string | boolean | null>;
   /** 23h: Σ shares × fill over every leg (the position's dollar cost at its peak). */
