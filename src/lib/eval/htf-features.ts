@@ -32,9 +32,12 @@ export const FVG_MIN_ATR = 0.25;
 export const FVG_MAX_AGE = 60;
 
 const dateOf = (b: DailyBar) => barDateOf(b) ?? "";
-/** The period key of a date: the day, the calendar week cut at month starts, or the month. */
-export function periodKey(date: string, tf: Tf): string {
-  return tf === "d" ? date : tf === "w" ? `${date.slice(0, 7)}|${weekStart(date)}` : date.slice(0, 7);
+/**
+ * The period key of a date: the day, the calendar week cut at month starts, or the month. 23ai: with
+ * `calendarWeeks` the week is the true Monday-to-Friday calendar week (not cut at month starts). The default is the 23j week.
+ */
+export function periodKey(date: string, tf: Tf, calendarWeeks = false): string {
+  return tf === "d" ? date : tf === "w" ? (calendarWeeks ? weekStart(date) : `${date.slice(0, 7)}|${weekStart(date)}`) : date.slice(0, 7);
 }
 
 export interface TfSeries {
@@ -48,12 +51,15 @@ export interface TfSeries {
   of: number[];
 }
 
-/** Weekly / monthly bars from daily bars (open = first open, high / low = extremes, close = last close, volume = sum). */
-export function buildTf(daily: readonly DailyBar[], tf: Tf): TfSeries {
+/**
+ * Weekly / monthly bars from daily bars (open = first open, high / low = extremes, close = last close, volume = sum).
+ * 23ai: `opts.calendarWeeks` builds true calendar weeks (E17c / E17d); unset keeps the 23j weeks, cut at month starts.
+ */
+export function buildTf(daily: readonly DailyBar[], tf: Tf, opts: { calendarWeeks?: boolean } = {}): TfSeries {
   const s: TfSeries = { tf, bars: [], keys: [], first: [], last: [], of: [] };
   for (let i = 0; i < daily.length; i++) {
     const b = daily[i];
-    const k = periodKey(dateOf(b), tf);
+    const k = periodKey(dateOf(b), tf, opts.calendarWeeks === true);
     const n = s.bars.length;
     if (n === 0 || s.keys[n - 1] !== k) {
       s.bars.push({ ...b });

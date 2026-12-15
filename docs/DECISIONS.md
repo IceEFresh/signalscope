@@ -2,6 +2,12 @@
 
 Chris's decisions, newest first: the date, his words where given, and what changed. Every session reads this file (see WORKFLOW "Decisions live in the repo"). Earlier decisions (Phases 1 to 3, up to 2026-11-30) live in PLAN.md, PHASE3-PREREG.md and PHASE3-PREP.md.
 
+## 2026-12-15
+
+### U-turn quality and the course Mechanical (23ai)
+- **E17 approved** by Chris (2026-12-14, queued behind E16; no quote available). Five tries: a deeper pullback before the BUTN (E17a), an undercut of the prior low (E17b), a well-bid week and month (E17c), the course's Mechanical with rising daily SMAs and a rising weekly SMA20 (E17d), and E3-9's weekly trigger widened to 4 weeks (E17e, weak: chosen after seeing E3-9). Sources: the Order Flow Masterclass, MOD3 pp. 20-21, 32-34, 70-71, MOD2 p. 35 and MOD4 p. 64. Exploration only; exit B and every default are unchanged. Spec: WORKFLOW 23ai.
+- **The new weekly inputs use true calendar weeks** (reviewer spec, from the E16 result): the 23j weeks, cut at month starts, left 24,704 stub inside weeks skipped in E16. The 23j default is unchanged, and E17e keeps those weeks so it stays comparable to E3-9.
+
 ## 2026-12-14
 
 ### Live congress source (23af)
@@ -164,3 +170,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-15 | PR #190 (23ae) follow-up: stack recorded as Chris's decision (manual fire) | sonnet (claude-sonnet-5-5) | Answering comment 7720131658. Docs only. |
 | 2026-12-15 | PR #190 (23ae) fix round 2: null-stack table by year, first full-stack session, 2025-26 header sentence, test (REQUEST_CHANGES 01:46) | claude-haiku-5-5 | Fixed: by-year null table per try, header sentence, sum test. All five checks pass. Graph 5684 / 15711 (main 5620 / 15481; no import cycle). |
 | 2026-12-15 | 23ah forward options-flow tags (plan/23ah-forward-options-tags), Haiku unit, re-run | claude-haiku-5-5 | ESCALATE: the look-ahead cutoff for D's scan is unclear from the stored fields (Scan.startedAt vs completedAt vs the 21:00 UTC scan time in funnel-sim.ts). Spec and decision only; no code. |
+| 2026-12-15 | 23ai E17 U-turn quality and the course Mechanical (plan/23ai-explore-e17), new exploration, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration). No change to `stp-sim.ts` or `funnel-sim.ts` logic; `buildTf` gets a calendar-week option and `weeklyTriggerAt` a weeks argument, both defaults tested unchanged. Several readings written down in PHASE3-PREP 23ai (E17d size, table 1 marks), so the reviewer should confirm them. |
