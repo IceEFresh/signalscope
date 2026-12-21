@@ -18,6 +18,11 @@
  *   holds its slot and its risk on D, and the equity a D entry is sized from does not yet include D's exits.
  *   (The conservative reading; the opposite order would let a freed slot be reused the same session.)
  * - No costs beyond those already in R.
+ * - 23ag2, two risk modes, both reported for every set. "initial risk until exit" (23ag) counts a position's
+ *   initial risk as open until its exit. "risk released at breakeven" counts it as 0 from the session its
+ *   stop in force is at or beyond the position's weighted average cost (exit B's breakeven after an add, an event
+ *   breakeven, the trail, any move at or past cost), taken from the existing simulation (`beDate`, log only). A
+ *   position that never gets there holds its risk to exit. The position cap is the same in both modes.
  */
 import type { FunnelTrade } from "./funnel-sim";
 
@@ -27,9 +32,21 @@ export interface PfRules {
   maxPositions: number;
   /** Total open risk as a share of equity. */
   maxOpenRisk: number;
+  /** 23ag2: count a position's risk as 0 from its release date (breakeven or better). False: initial risk until exit (23ag). */
+  riskRelease: boolean;
 }
 
-export const PORTFOLIO_RULES: PfRules = { startEquity: 100_000, riskPct: 0.01, maxPositions: 10, maxOpenRisk: 0.06 };
+export const PORTFOLIO_RULES: PfRules = { startEquity: 100_000, riskPct: 0.01, maxPositions: 10, maxOpenRisk: 0.06, riskRelease: false };
+/** 23ag2: the two modes every set is reported in. */
+export const PF_MODES: ReadonlyArray<{ key: "initial" | "released"; label: string; rules: Partial<PfRules> }> = [
+  { key: "initial", label: "initial risk until exit", rules: { riskRelease: false } },
+  { key: "released", label: "risk released at breakeven", rules: { riskRelease: true } },
+];
+/** 23ag2: the open-risk cap x risk-per-trade grid. */
+export const PF_CAPS: readonly number[] = [0.06, 0.1, 0.15];
+export const PF_RISKS: readonly number[] = [0.005, 0.01];
+/** 23ag2: a day with this many candidate entries or more counts as a cluster day in the skip diagnostics. */
+export const PF_CLUSTER_MIN = 3;
 export const PF_SENSITIVITY: ReadonlyArray<{ label: string; rules: Partial<PfRules> }> = [
   { label: "risk 0.5%", rules: { riskPct: 0.005 } },
   { label: "risk 2%", rules: { riskPct: 0.02 } },
@@ -46,6 +63,8 @@ export interface PfTrade {
   exit: string;
   /** Net R of the trade's initial risk. */
   r: number;
+  /** 23ag2: the first session from which the stop in force is at or beyond the weighted cost; null or absent: never (risk held to exit). */
+  release?: string | null;
 }
 
 export interface PfResult {
@@ -53,6 +72,9 @@ export interface PfResult {
   taken: number;
   skippedPositions: number;
   skippedRisk: number;
+  /** 23ag2: the trades taken, and the skipped ones with the cap that stopped them. */
+  takenTrades: PfTrade[];
+  skippedTrades: Array<PfTrade & { reason: "position" | "risk" }>;
   finalEquity: number;
   cagr: number | null;
   maxDd: number;
@@ -109,7 +131,8 @@ const nextMonth = (m: string) => {
 export function runPortfolio(input: readonly PfTrade[], sessions: readonly string[], rules: PfRules = PORTFOLIO_RULES): PfResult {
   const trades = input.filter((t) => t.fill && t.exit && t.exit >= t.fill && Number.isFinite(t.r)).sort(byFillThenSymbol);
   let equity = rules.startEquity;
-  const open: Array<{ symbol: string; fill: string; exit: string; risk: number; pnl: number }> = [];
+  const open: Array<{ symbol: string; fill: string; exit: string; risk: number; pnl: number; release: string | null }> = [];
+  const skippedTrades: PfResult["skippedTrades"] = [];
   const takenTrades: PfTrade[] = [];
   const points: Array<{ date: string; equity: number }> = [];
   const pnlByYear = new Map<string, number>();
@@ -133,15 +156,18 @@ export function runPortfolio(input: readonly PfTrade[], sessions: readonly strin
     book(t.fill);
     if (open.length >= rules.maxPositions) {
       skippedPositions++;
+      skippedTrades.push({ ...t, reason: "position" });
       continue;
     }
-    const openRisk = open.reduce((a, p) => a + p.risk, 0);
+    // a released position counts 0 from its release date (entries on that date see it released)
+    const openRisk = open.reduce((a, p) => a + (rules.riskRelease && p.release != null && p.release <= t.fill ? 0 : p.risk), 0);
     const risk = rules.riskPct * equity;
     if (openRisk + risk > rules.maxOpenRisk * equity + 1e-9) {
       skippedRisk++;
+      skippedTrades.push({ ...t, reason: "risk" });
       continue;
     }
-    open.push({ symbol: t.symbol, fill: t.fill, exit: t.exit, risk, pnl: t.r * risk });
+    open.push({ symbol: t.symbol, fill: t.fill, exit: t.exit, risk, pnl: t.r * risk, release: t.release ?? null });
     takenTrades.push(t);
   }
   book(null);
@@ -228,6 +254,8 @@ export function runPortfolio(input: readonly PfTrade[], sessions: readonly strin
     taken: takenTrades.length,
     skippedPositions,
     skippedRisk,
+    takenTrades,
+    skippedTrades,
     finalEquity: equity,
     cagr,
     maxDd,
@@ -247,13 +275,13 @@ export function runPortfolio(input: readonly PfTrade[], sessions: readonly strin
 }
 
 /** The trades of a set as portfolio inputs: fill and exit dates from the simulation, net R. */
-export function pfTrades(ts: readonly Pick<FunnelTrade, "symbol" | "fillDate" | "exitDate" | "netR">[]): PfTrade[] {
-  return ts.filter((t) => t.fillDate && t.exitDate).map((t) => ({ symbol: t.symbol, fill: t.fillDate, exit: t.exitDate, r: t.netR }));
+export function pfTrades(ts: readonly Pick<FunnelTrade, "symbol" | "fillDate" | "exitDate" | "netR" | "beDate">[]): PfTrade[] {
+  return ts.filter((t) => t.fillDate && t.exitDate).map((t) => ({ symbol: t.symbol, fill: t.fillDate, exit: t.exitDate, r: t.netR, ...(t.beDate !== undefined ? { release: t.beDate } : {}) }));
 }
 
 /** The matched controls of a set as portfolio inputs (a trade without a control, or without control dates, is left out). */
-export function pfControls(ts: readonly Pick<FunnelTrade, "symbol" | "controlNetR" | "controlFillDate" | "controlExitDate">[]): PfTrade[] {
-  return ts.flatMap((t) => (t.controlNetR != null && t.controlFillDate && t.controlExitDate ? [{ symbol: t.symbol, fill: t.controlFillDate, exit: t.controlExitDate, r: t.controlNetR }] : []));
+export function pfControls(ts: readonly Pick<FunnelTrade, "symbol" | "controlNetR" | "controlFillDate" | "controlExitDate" | "controlBeDate">[]): PfTrade[] {
+  return ts.flatMap((t) => (t.controlNetR != null && t.controlFillDate && t.controlExitDate ? [{ symbol: t.symbol, fill: t.controlFillDate, exit: t.controlExitDate, r: t.controlNetR, ...(t.controlBeDate !== undefined ? { release: t.controlBeDate } : {}) }] : []));
 }
 
 const money = (x: number) => x.toLocaleString("en-US", { maximumFractionDigits: 0 });
@@ -267,35 +295,111 @@ export interface PfSet {
   note?: string;
 }
 
+/** 23ag2 skip diagnostics for one run: taken vs skipped trades (count, mean R) and where the skips fall. */
+export interface SkipDiag {
+  candidates: number;
+  taken: number;
+  takenMeanR: number | null;
+  skipped: number;
+  skippedMeanR: number | null;
+  /** Skips whose entry date has `PF_CLUSTER_MIN` or more candidate entries (taken or not), as a share of all skips. */
+  skipShareOnClusterDays: number | null;
+  /** Candidates on those days, as a share of all candidates (the base rate to read the skip share against). */
+  candidateShareOnClusterDays: number | null;
+}
+
+const meanOf = (xs: readonly number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+
+export function skipDiagnostics(r: PfResult, input: readonly PfTrade[], clusterMin: number = PF_CLUSTER_MIN): SkipDiag {
+  const valid = input.filter((t) => t.fill && t.exit && t.exit >= t.fill && Number.isFinite(t.r));
+  const perDay = new Map<string, number>();
+  for (const t of valid) perDay.set(t.fill, (perDay.get(t.fill) ?? 0) + 1);
+  const cluster = (t: PfTrade) => (perDay.get(t.fill) ?? 0) >= clusterMin;
+  const skipped = r.skippedTrades;
+  return {
+    candidates: valid.length,
+    taken: r.takenTrades.length,
+    takenMeanR: meanOf(r.takenTrades.map((t) => t.r)),
+    skipped: skipped.length,
+    skippedMeanR: meanOf(skipped.map((t) => t.r)),
+    skipShareOnClusterDays: skipped.length ? skipped.filter(cluster).length / skipped.length : null,
+    candidateShareOnClusterDays: valid.length ? valid.filter(cluster).length / valid.length : null,
+  };
+}
+
+const f2 = (x: number | null) => (x == null ? "–" : x.toFixed(3));
+
 function setLines(s: PfSet, sessions: readonly string[], base: PfRules): string[] {
-  const r = runPortfolio(s.trades, sessions, base);
+  const runs = PF_MODES.map((m) => ({ m, r: runPortfolio(s.trades, sessions, { ...base, ...m.rules }) }));
   const L: string[] = [`## ${s.name}`, ""];
   if (s.note) L.push(s.note, "");
+  const released = s.trades.filter((t) => t.release != null).length;
+  L.push(`Candidate trades ${s.trades.length}; ${released} of them reach breakeven or better before their exit (a release date), the rest hold their risk to exit in both modes.`, "");
+  const row = (label: string, f: (r: PfResult) => string) => `| ${label} | ${runs.map((x) => f(x.r)).join(" | ")} |`;
   L.push(
-    `- Candidate trades ${s.trades.length}: taken ${r.taken}, skipped at the position cap ${r.skippedPositions}, skipped at the open-risk cap ${r.skippedRisk}.`,
-    `- Period ${r.firstDate ?? "–"} to ${r.lastDate ?? "–"}. Final equity ${money(r.finalEquity)} (start ${money(base.startEquity)}), CAGR ${pct(r.cagr)}.`,
-    `- Max drawdown ${pct(r.maxDd)}${r.ddPeakDate ? ` (peak ${r.ddPeakDate}, trough ${r.ddTroughDate})` : ""}, on realized equity at exit dates. Longest time under water ${r.underwaterSessions} sessions.`,
-    `- Concurrent positions: max ${r.maxConcurrent}, median ${r.medianConcurrent}; share of sessions at the ${base.maxPositions}-position cap ${pct(r.shareAtCap)}.`,
+    "### Both modes side by side",
+    "",
+    `| | ${PF_MODES.map((m) => m.label).join(" | ")} |`,
+    "|---|---|---|",
+    row("Taken", (r) => String(r.taken)),
+    row("Skipped at the position cap", (r) => String(r.skippedPositions)),
+    row("Skipped at the open-risk cap", (r) => String(r.skippedRisk)),
+    row("Period", (r) => `${r.firstDate ?? "–"} to ${r.lastDate ?? "–"}`),
+    row(`Final equity (start ${money(base.startEquity)})`, (r) => money(r.finalEquity)),
+    row("CAGR", (r) => pct(r.cagr)),
+    row("Max drawdown (realized, at exit dates)", (r) => `${pct(r.maxDd)}${r.ddPeakDate ? ` (peak ${r.ddPeakDate}, trough ${r.ddTroughDate})` : ""}`),
+    row("Longest time under water (sessions)", (r) => String(r.underwaterSessions)),
+    row("Concurrent positions, max / median", (r) => `${r.maxConcurrent} / ${r.medianConcurrent}`),
+    row(`Share of sessions at the ${base.maxPositions}-position cap`, (r) => pct(r.shareAtCap)),
+    "",
+    "### Skip diagnostics",
+    "",
+    `Taken against skipped trades (mean net R of the trade, size 1.0), and the share of skips on days with ${PF_CLUSTER_MIN} or more same-day candidate entries (taken or not). The last column is the share of all candidates on such days, for scale. A skip share above that base rate means the caps bite on clustered days.`,
+    "",
+    "| Mode | Taken | Mean R taken | Skipped | Mean R skipped | Skips on cluster days | Candidates on cluster days |",
+    "|---|---|---|---|---|---|---|",
+    ...runs.map(({ m, r }) => {
+      const d = skipDiagnostics(r, s.trades);
+      return `| ${m.label} | ${d.taken} | ${f2(d.takenMeanR)} | ${d.skipped} | ${f2(d.skippedMeanR)} | ${pct(d.skipShareOnClusterDays)} | ${pct(d.candidateShareOnClusterDays)} |`;
+    }),
     "",
   );
-  const years = [...new Set([...r.monthEnd.keys()].map((m) => m.slice(0, 4)))].sort();
-  L.push("P&L by exit year", "", "| Year | P&L ($) | Return on the prior year-end equity |", "|---|---|---|");
-  let prev = base.startEquity;
+  const years = [...new Set(runs.flatMap(({ r }) => [...r.monthEnd.keys()].map((m) => m.slice(0, 4))))].sort();
+  L.push("P&L by exit year", "", `| Year | ${PF_MODES.map((m) => `${m.label} P&L ($) | ${m.label} return on the prior year-end equity`).join(" | ")} |`, `|---|${PF_MODES.map(() => "---|---").join("|")}|`);
+  const prev = runs.map(({ r }) => ({ v: base.startEquity, r }));
   for (const y of years) {
-    const pnl = r.pnlByYear.get(y) ?? 0;
-    L.push(`| ${y} | ${money(pnl)} | ${pct(prev > 0 ? pnl / prev : null)} |`);
-    const dec = [...r.monthEnd].filter(([m]) => m.startsWith(y)).at(-1);
-    if (dec) prev = dec[1];
+    const cells = prev.map((p) => {
+      const pnl = p.r.pnlByYear.get(y) ?? 0;
+      const c = `${money(pnl)} | ${pct(p.v > 0 ? pnl / p.v : null)}`;
+      const dec = [...p.r.monthEnd].filter(([m]) => m.startsWith(y)).at(-1);
+      if (dec) p.v = dec[1];
+      return c;
+    });
+    L.push(`| ${y} | ${cells.join(" | ")} |`);
   }
-  L.push("", "Monthly returns (realized equity, month end to month end)", "", `| Year | ${MONTHS.join(" | ")} |`, `|---|${MONTHS.map(() => "---").join("|")}|`);
-  for (const y of years) L.push(`| ${y} | ${MONTHS.map((_, k) => { const v = r.monthlyReturns.get(`${y}-${String(k + 1).padStart(2, "0")}`); return v == null ? "" : pct(v); }).join(" | ")} |`);
-  const worst = [...r.monthlyReturns].sort((a, b) => a[1] - b[1]).slice(0, 5);
-  L.push("", "Worst 5 months", "", ...worst.map(([m, v]) => `- ${m}: ${pct(v)}`), "");
-  L.push("Sensitivity (final equity, max drawdown)", "", "| Variant | Final equity | Max drawdown |", "|---|---|---|");
+  for (const { m, r } of runs) {
+    L.push("", `Monthly returns, ${m.label} (realized equity, month end to month end)`, "", `| Year | ${MONTHS.join(" | ")} |`, `|---|${MONTHS.map(() => "---").join("|")}|`);
+    for (const y of years) L.push(`| ${y} | ${MONTHS.map((_, k) => { const v = r.monthlyReturns.get(`${y}-${String(k + 1).padStart(2, "0")}`); return v == null ? "" : pct(v); }).join(" | ")} |`);
+  }
+  L.push("", "Worst 5 months", "");
+  for (const { m, r } of runs) L.push(`- ${m.label}: ${[...r.monthlyReturns].sort((a, b) => a[1] - b[1]).slice(0, 5).map(([mo, v]) => `${mo} ${pct(v)}`).join(", ") || "–"}`);
+  L.push("", "Sensitivity (final equity, max drawdown)", "", `| Variant | ${PF_MODES.map((m) => `${m.label}: final equity | ${m.label}: max drawdown`).join(" | ")} |`, `|---|${PF_MODES.map(() => "---|---").join("|")}|`);
   for (const v of PF_SENSITIVITY) {
-    const x = runPortfolio(s.trades, sessions, { ...base, ...v.rules });
-    L.push(`| ${v.label} | ${money(x.finalEquity)} | ${pct(x.maxDd)} |`);
+    const cells = PF_MODES.map((m) => {
+      const x = runPortfolio(s.trades, sessions, { ...base, ...v.rules, ...m.rules });
+      return `${money(x.finalEquity)} | ${pct(x.maxDd)}`;
+    });
+    L.push(`| ${v.label} | ${cells.join(" | ")} |`);
   }
+  L.push("", "Open-risk cap x risk per trade (position cap unchanged; taken trades, final equity, max drawdown)", "", `| Open-risk cap | Risk per trade | ${PF_MODES.map((m) => `${m.label}: taken | ${m.label}: final equity | ${m.label}: max drawdown`).join(" | ")} |`, `|---|---|${PF_MODES.map(() => "---|---|---").join("|")}|`);
+  for (const cap of PF_CAPS)
+    for (const risk of PF_RISKS) {
+      const cells = PF_MODES.map((m) => {
+        const x = runPortfolio(s.trades, sessions, { ...base, ...m.rules, maxOpenRisk: cap, riskPct: risk });
+        return `${x.taken} | ${money(x.finalEquity)} | ${pct(x.maxDd)}`;
+      });
+      L.push(`| ${pct(cap, 0)} | ${pct(risk, 1)} | ${cells.join(" | ")} |`);
+    }
   L.push("");
   return L;
 }
@@ -304,9 +408,9 @@ function setLines(s: PfSet, sessions: readonly string[], base: PfRules): string[
 export function portfolioLines(sets: readonly PfSet[], sessions: readonly string[], meta: { date: string; commit: string; from: string; to: string; symbols: number; rules?: PfRules }): string[] {
   const rules = meta.rules ?? PORTFOLIO_RULES;
   return [
-    "# Portfolio simulation of E15b and the BUTN-long base (23ag)",
+    "# Portfolio simulation of E15b and the BUTN-long base (23ag, 23ag2)",
     "",
-    "**Descriptive, not a test.** No verdict, no count of tries, no rule change. Every set is run under the same rules.",
+    "**Descriptive, not a test.** No verdict, no count of tries, no rule change. Every set is run under the same rules, in two risk modes side by side.",
     "",
     `Run ${meta.date} at ${meta.commit}; sessions ${meta.from} to ${meta.to}; ${meta.symbols} symbols.`,
     "",
@@ -315,6 +419,7 @@ export function portfolioLines(sets: readonly PfSet[], sessions: readonly string
     `- Starting equity ${money(rules.startEquity)}; each trade risks ${pct(rules.riskPct, 2)} of current realized equity at entry (P&L = R × that risk).`,
     `- At most ${rules.maxPositions} open positions and ${pct(rules.maxOpenRisk, 1)} of equity at risk in total (at ${pct(rules.riskPct, 2)} per trade the risk cap allows ${Math.floor(rules.maxOpenRisk / rules.riskPct + 1e-9)} positions).`,
     "- Trades are taken in entry-date order, ties by symbol. A trade that would break a cap is skipped and counted (position cap checked first).",
+    "- **Two risk modes (23ag2).** \"Initial risk until exit\": a position's initial risk counts as open until its exit date (the 23ag rule). \"Risk released at breakeven\": a position's open risk counts as 0 from the session its stop in force is at or beyond the position's weighted average cost (after an add, any exit-B stop move at or past cost: the size-weighted breakeven, an event breakeven, the trail). That session comes from the existing trade simulation (the bar after the one that set the stop; a log-only field). A trade whose stop never gets there holds its risk to exit. The position cap is the same in both modes. Entries on the release date see the risk as released.",
     "- P&L is booked on the exit date, so equity compounds at exit dates; no costs beyond those already in R.",
     `- Same-day order: ${PF_SAME_DAY_ORDER}.`,
     "- Trades: the E3 base (BUTN long, earnings ≤ 5 excluded, 23e base screen, size 1.0, stop entry, exit B), headline ATR14 at D ≥ $1.50. \"E15b in\" keeps the trades whose sector-dispersion regime at D is true; \"E15b out\" is the complement (it holds the null-regime trades too). Controls are the in-set's matched controls, on their own dates.",

@@ -52,6 +52,8 @@ export interface E3SymbolArgs {
   run?: { population: Population; stopRule?: StopRule };
   /** 23ag: keep the matched control's fill and exit dates on each trade (portfolio simulation only). */
   controlDates?: boolean;
+  /** 23ag2: keep the breakeven-release dates of each trade and its control (portfolio simulation only). */
+  beDates?: boolean;
 }
 
 /** 23k: the F1 base (BUTN long, earnings ≤ 5 excluded) at size 1.0, tagged with E3's extras and the 23j columns. */
@@ -79,7 +81,7 @@ export function e3SymbolRun(a: E3SymbolArgs): ReturnType<typeof simulateFunnelSy
     };
     return { e3: extras } as Partial<FunnelTrade>;
   };
-  const r = simulateFunnelSymbol(input, c3, a.run?.population ?? "e3_base", "stop", ctx, { member: e3Base, size: () => 1, tag, ...(a.run?.stopRule ? { stopRule: a.run.stopRule } : {}), ...(a.controlDates ? { controlDates: true } : {}) });
+  const r = simulateFunnelSymbol(input, c3, a.run?.population ?? "e3_base", "stop", ctx, { member: e3Base, size: () => 1, tag, ...(a.run?.stopRule ? { stopRule: a.run.stopRule } : {}), ...(a.controlDates ? { controlDates: true } : {}), ...(a.beDates ? { beDates: true } : {}) });
   a.htf?.tag(r.trades, bars, a.sessions, a.sectorEtf, a.industryEtf);
   return r;
 }
