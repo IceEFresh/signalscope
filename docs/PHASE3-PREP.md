@@ -2150,3 +2150,16 @@ Spec: WORKFLOW 23ag. `src/lib/eval/portfolio-sim.ts` (`runPortfolio`, `pfTrades`
 - **Cuts and bar:** halves of the session list; the newest 30% from the headline base trades; the 7-check promotion bar on each try against its matched controls, as E15.
 - **Weak by construction:** E15b was proposed after the vault halves and E17e's 4-week window after E3-9, so a PASS is a weak candidate (the report says so).
 - **Descriptive:** the 2x2 table (trades, net R, control R, vs control, win rate, ≥ 3R, total R, halves, newest 30%, trades and total and mean R by year), the overlap (E15b-in, E17e-yes, both, either, and each share of the other).
+
+## 23an: live market and sector bias log as built (2026-12-21)
+
+Log only. Starts the forward record of the bias that E18 (23aj) tests on history. No score, stage, label, size or `RECOMMENDATION_RULE_PATHS` change.
+
+- **One definition:** `src/lib/harvester/universe/bias.ts` holds `maSignsAt`, `maWeightedAt`, `maScore`, `htfThirdsAt`, `htfScore`, `htfMaOf` / `htfMaAt` / `htfMaScore`, `biasScore`, `biasOf` (threshold 0.5, 1/3 weights) and `liveBiasRow`. `explore-e18.ts` imports and re-exports them. A test checks the re-exports are the same function objects and that `liveBiasRow` equals `pointScore` / `pointBias` on `biasSeries` at the same session.
+- **Table:** `MarketBias` (migration `20261221180000_market_bias`), unique on `date` + `symbol`, scores nullable, `htfFallback` boolean. `date` is the ET session date as text, like `UniverseSnapshot.sessionDate`.
+- **Harvest:** `run-harvest-remote.ts` calls `computeLiveBias` right after the layer ETF histories are built (the bar store is refreshed by then), on `etfHist` (store plus this run's chart), falling back to the store. SPY and `Object.values(SECTOR_ETFS)`. `postBias` sends one POST to `/api/harvest/bias`; the route validates with zod and upserts through `writeBiasRows`. A symbol with no bars or an exception is a `[bias]` warning; a failed post returns 0. Nothing throws into the harvest.
+- **Look-ahead:** the row at session S uses bars <= S only; S is the last bar dated before today (ET).
+- **Summary:** `[bias] SPY UP (0.71) @ 2026-12-18; sectors 7 UP / 3 CHOP / 1 DOWN of 11`, logged and appended to the harvest-ok message.
+- **Short history:** a series with under 200 sessions (a new ETF) stores null scores, never 0.
+- **Not done:** any use in scoring or sizing; a `harvest-health` check for missing bias rows; a Pine comparison.
+

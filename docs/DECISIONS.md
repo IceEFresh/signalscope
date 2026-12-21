@@ -4,6 +4,10 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 
 ## 2026-12-21
 
+### Live market and sector bias log (23an)
+- **23an approved** by Chris (2026-12-21, scheduled run message; no quote available). The E18 bias (3-part blend, threshold 0.5) is logged live for SPY and the 11 sector SPDRs at each harvest, to start a forward record beside the E18 history. Log only: no score, stage, label, size or `RECOMMENDATION_RULE_PATHS` change. Spec: WORKFLOW 23an.
+- **Builder reading, Chris can overrule:** "latest completed session" is the last bar dated before today (ET), so a partial session is never read; `htfFallback` is true only when the HTF MA score exists and used the 10/20 fallback; the summary line goes in the harvest log and the harvest-ok summary, not in `source-status.json` (it isn't a source, and a new status source would touch `harvest-health` warnings).
+
 ### E15b and E17e combined (23al, E20)
 - **E20 approved** by Chris (2026-12-21, scheduled run message; no quote available). Two tries on the BUTN-long base: E20a = E15b-in AND E17e-flagged, E20b = either. Descriptive 2x2, overlap and null counts by year. Both parents were chosen after exploration, so a PASS is weak. Log only; spec: WORKFLOW 23al.
 - **Builder reading, Chris can overrule:** a trade with a null input (no E15b regime value at D, or no weekly history for E17e) is excluded from both tries, not treated as false, and counted by year.
@@ -221,3 +225,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-21 | PR #195 (23aj) merge of main (3eac5e7, #197, E19) | sonnet (claude-sonnet-5-5) | Conflicts in WORKFLOW, `run-after.sh` and `simulate-aligned.ts`, all additions; both kept, the E18 step before E19. No logic changed. |
 | 2026-12-21 | 23am Pine STP Bias indicator (plan/23am-pine-stp-bias), new, docs only | sonnet (claude-sonnet-5-5) | New. Table row: Haiku (docs-only) to Sonnet (new logic in Pine). Not run in TradingView here; Chris checks the table against the E18 report. |
 | 2026-12-21 | 23al Exploration E20, E15b and E17e combined (plan/23al-explore-e20), new item, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (reuse of two explorations' flags, report plumbing). `explore-e17.ts` gains `e17BaseTrades` with `e17SymbolTrades` unchanged in output (tested). Readings for the reviewer are in PHASE3-PREP "23al". |
+| 2026-12-21 | 23an Live market and sector bias log (plan/23an-live-bias-log), new, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (shared pure module, additive table, fail-soft harvest hook). `explore-e18.ts` re-exports the moved functions; its tests are unchanged and pass. Readings for the reviewer are in DECISIONS 2026-12-21 "23an". |

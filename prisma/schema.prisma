@@ -587,3 +587,21 @@ model UniverseSnapshot {
   @@unique([scanId, symbol])
   @@index([symbol, sessionDate])
 }
+
+// 23an: live market and sector bias log (log only). One row per symbol (SPY, the sector SPDRs) per completed session.
+// Scores are null when the history is short, never 0.
+model MarketBias {
+  id          String   @id @default(cuid())
+  date        String   // ET date (YYYY-MM-DD) of the completed session the scores describe
+  symbol      String
+  maScore     Float?   // daily weighted MA score, -1 to +1
+  htfMaScore  Float?   // 2/3 monthly + 1/3 weekly weighted MA stack, -1 to +1
+  opensScore  Float?   // 2/3 month open + 1/3 week open, -1 to +1
+  score       Float?   // (maScore + htfMaScore + opensScore) / 3
+  bias        String?  // UP, CHOP or DOWN at threshold 0.5
+  htfFallback Boolean  // the HTF MA used the 10/20 fallback (20 to 49 completed periods)
+  createdAt   DateTime @default(now())
+
+  @@unique([date, symbol])
+  @@index([symbol, date])
+}

@@ -31,6 +31,7 @@ import { SECTOR_ETFS } from "../src/lib/harvester/universe/sector-rotation.js";
 import { applyFunnelRanks, applySectorLeaders, liveStpKeys } from "../src/lib/harvester/universe/stp-live.js";
 import { calendarExpiry, macroCalendar } from "../src/lib/harvester/macro-calendar.js";
 import { barStoreLine, swingHistory, updateBarStore } from "../src/lib/harvester/universe/bar-store.js";
+import { biasSummaryLine, biasSymbols, computeLiveBias, postBias } from "../src/lib/harvester/universe/bias-live.js";
 import { barDateOf } from "../src/lib/harvester/universe/backfill.js";
 import { etParts } from "../src/lib/harvester/universe/bar-metrics.js";
 import { optionsFeatureHits, parseWatchStore, updateWatchStore, wyckoffHits, watchHits, watchKeys, watchOnlySymbols, watchRunLine, WATCH_ONLY_CAP, type WatchStore } from "../src/lib/harvester/watchlist.js";
@@ -216,6 +217,19 @@ async function main() {
     const hist = swingHistory(storeHistories.get(etf), parseChartBars(res.json));
     etfHist.set(etf, hist);
     liveAlign.set(etf, alignmentSeries(hist, barDateOf));
+  }
+  // 23an: live market and sector bias log (SPY and the sector SPDRs at the latest completed session; log only,
+  // fail-soft: a failing symbol or post warns and never stops the harvest)
+  let biasLine = "";
+  try {
+    const bias = computeLiveBias(biasSymbols(SECTOR_ETFS), (sym) => etfHist.get(sym) ?? storeHistories.get(sym), etParts(new Date()).date);
+    for (const f of bias.failed) console.warn(`[bias] ${f.symbol}: ${f.reason}`);
+    biasLine = biasSummaryLine(bias.rows, SECTOR_ETFS);
+    console.log(biasLine);
+    const stored = await postBias(ENDPOINT_URL!.replace(/\/ingest\/?$/, "/bias"), API_KEY!, bias.rows);
+    console.log(`[bias] stored ${stored}/${bias.rows.length} rows`);
+  } catch (err) {
+    console.warn(`[bias] skipped: ${err instanceof Error ? err.message : err}`);
   }
   // 22x: today's RSP/SPY breadth flag (market-wide, the same on every stock row)
   let breadthNow: BreadthAt = { breadth: null, ratio: null };
@@ -536,7 +550,7 @@ async function main() {
   saveStatus();
 
   console.log(`Finished at: ${new Date().toISOString()}`);
-  await finish(0, true, `harvest ok: scan ${scanId}, ${signals.length} signals, ${snapshot.rows.length} stock and ${cryptoSnapshot.rows.length} crypto snapshot rows`);
+  await finish(0, true, `harvest ok: scan ${scanId}, ${signals.length} signals, ${snapshot.rows.length} stock and ${cryptoSnapshot.rows.length} crypto snapshot rows${biasLine ? `; ${biasLine.replace(/^\[bias\] /, "bias ")}` : ""}`);
 }
 
 main().catch(async (err) => {
