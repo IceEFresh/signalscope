@@ -659,7 +659,7 @@ async function main() {
     }
     if (pf) {
       // 23ag: the same E3 base trades as E15, kept with their control dates
-      pf.trades.push(...e3SymbolTrades({ input, layers, ctx, sessions, spyCloseOn, secBars: null, sectorEtf, industryEtf, htf: null, controlDates: true }));
+      pf.trades.push(...e3SymbolTrades({ input, layers, ctx, sessions, spyCloseOn, secBars: null, sectorEtf, industryEtf, htf: null, controlDates: true, beDates: true }));
       if ((n + 1) % 200 === 0) console.log(`[portfolio] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       continue;
     }
