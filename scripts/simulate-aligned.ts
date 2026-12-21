@@ -12,7 +12,7 @@
 //     -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT=$(git rev-parse --short HEAD) \
 //     harvester npx tsx scripts/simulate-aligned.ts
 // 23c exploration E1 (writes its 6 experiment rows before simulating): the same command with --years 5 --explore e1
-// Options: --years 2, --dry-run (summary only), --htf-csv (23j: only the trades CSV with the HTF assessment columns), --portfolio (23ag: the portfolio simulation of E15b and the BUTN base, descriptive; writes scripts/output/portfolio-<date>.md only), --explore e1 … e19 (23c–23ak explorations only, e19 = 23ak the entry gate from the week open to the month open, e17 = 23ai U-turn quality and the course Mechanical, e16 = 23ae higher-timeframe inside bars and volatility contraction, e15 = 23ab market-regime filters on the BUTN-long base, e14 = 23y wider initial stop on BUTN longs, e11 = 23q market / sector reversal protection, e12 = 23r sympathetic earnings protection, e13 = 23t inside-day stop placement: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts), --vault --candidates <file> (23v: the vault run, window 2016-12-01 to 2021-11-30, only the candidates in the file; see scripts/vault-run.ts), --bar <population> (23x: the promotion bar on the 5-year backfill, alone; e3:base only; logs its row, writes scripts/output/bar-<population, colon as hyphen>-<date>.md), --from / --to (23b vault window: refused unless --vault --candidates is given), --tag <t> (23o2: -<t> on the exploration file names), --live-layers (23o2: the P3-0k layers use the live universe's profiles only, the pre-23o2 basis; by default they use the live universe, then the 23o research profile cache), --groups (23o: only the groups report, tradable-member coverage and descriptive splits, and the trades CSV with the HTF and group columns; no log rows). The plain run also carries the 23o columns and sections.
+// Options: --years 2, --dry-run (summary only), --htf-csv (23j: only the trades CSV with the HTF assessment columns), --portfolio (23ag: the portfolio simulation of E15b and the BUTN base, descriptive; writes scripts/output/portfolio-<date>.md only), --explore e1 … e19 (23c–23ak explorations only, e18 = 23aj top-down bias, SPY then sector SPDR daily MA, HTF MA and opens bias score filter on p3k3_all (reads scripts/output/backfill-etf-bars-long when scripts/backfill-etf-long.ts has run), e19 = 23ak the entry gate from the week open to the month open, e17 = 23ai U-turn quality and the course Mechanical, e16 = 23ae higher-timeframe inside bars and volatility contraction, e15 = 23ab market-regime filters on the BUTN-long base, e14 = 23y wider initial stop on BUTN longs, e11 = 23q market / sector reversal protection, e12 = 23r sympathetic earnings protection, e13 = 23t inside-day stop placement: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts), --vault --candidates <file> (23v: the vault run, window 2016-12-01 to 2021-11-30, only the candidates in the file; see scripts/vault-run.ts), --bar <population> (23x: the promotion bar on the 5-year backfill, alone; e3:base only; logs its row, writes scripts/output/bar-<population, colon as hyphen>-<date>.md), --from / --to (23b vault window: refused unless --vault --candidates is given), --tag <t> (23o2: -<t> on the exploration file names), --live-layers (23o2: the P3-0k layers use the live universe's profiles only, the pre-23o2 basis; by default they use the live universe, then the 23o research profile cache), --groups (23o: only the groups report, tradable-member coverage and descriptive splits, and the trades CSV with the HTF and group columns; no log rows). The plain run also carries the 23o columns and sections.
 
 import "dotenv/config";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -60,6 +60,7 @@ import { BreadthCounter, E15_VARIANTS, dispersionRegime, e15ExperimentRow, e15Li
 import { E19_TRIES, E19_VARIANTS, e19ExperimentRow, e19Lines, e19Sets, e19SymbolTrades } from "@/lib/eval/explore-e19";
 import { E17_TRIES, E17_VARIANTS, e17ExperimentRow, e17Lines, e17Sets, e17SymbolTrades } from "@/lib/eval/explore-e17";
 import { E16_TRIES, E16_VARIANTS, e16ExperimentRow, e16Lines, e16Sets, e16SymbolTrades, newE16Counts } from "@/lib/eval/explore-e16";
+import { E18_VARIANTS, biasSeries, maScoreByDate, opensPosByDate, e18ExperimentRow, e18Lines, e18Spot, type E18Context, type E18Row } from "@/lib/eval/explore-e18";
 import { E12_PEERS, E12_RUNS, E12_VARIANTS, PeerUniverse, e12CoverageLine, e12ExperimentRow, e12Lines, e12SimOptions, rankPeers, type E12Coverage } from "@/lib/eval/explore-e12";
 import { datedKinds, E11_MARKET, E11_RUNS, E11_VARIANTS, e11ExperimentRow, e11Lines, e11SimOptions, type DatedKinds, type E11Context } from "@/lib/eval/explore-e11";
 import { addTrendHazard, E5_RUNS, E5_VARIANTS, e5ExperimentRow, e5Lines, e5SimOptions, newTrendHazard, postExitMfeR } from "@/lib/eval/explore-e5";
@@ -107,6 +108,8 @@ const BARS_DIR = "scripts/output/backfill-bars";
 const FORM4_DIR = "scripts/output/backfill-form4";
 const HOUSE_EVENTS = "scripts/output/backfill-house-ptr/events.json";
 const ETF_DIR = "scripts/output/backfill-etf-bars";
+/** 23aj E18: SPY and the sector SPDRs from 2010-01 (scripts/backfill-etf-long.ts), for the HTF MA score's monthly SMA50. */
+const E18_LONG_DIR = "scripts/output/backfill-etf-bars-long";
 const EARNINGS_DIR = "scripts/output/backfill-earnings";
 const FINRA_DIR = "scripts/output/backfill-finra";
 const SHARES_DIR = "scripts/output/backfill-shares";
@@ -185,7 +188,7 @@ async function main() {
   const runTag = tagArg ? `-${tagArg}` : "";
   // 23o group context (log only): on the plain run and --groups; not on explorations or --htf-csv
   const groupsOn = explore == null && !process.argv.includes("--htf-csv");
-  if (explore != null && !["e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "e11", "e12", "e13", "e14", "e15", "e16", "e17", "e19", "portfolio"].includes(explore)) throw new Error(`--explore ${explore}: only e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15, e16, e17 and e19 exist`);
+  if (explore != null && !["e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9", "e10", "e11", "e12", "e13", "e14", "e15", "e16", "e17", "e18", "e19", "portfolio"].includes(explore)) throw new Error(`--explore ${explore}: only e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12, e13, e14, e15, e16, e17, e18 and e19 exist`);
   if (!existsSync(BARS_DIR)) throw new Error(`${BARS_DIR} not found: run scripts/backfill-snapshot.ts first`);
   const now = new Date();
   const load = (dir: string, f: string): DailyBar[] => parseChartBars(JSON.parse(readFileSync(join(dir, f), "utf8")), now);
@@ -329,6 +332,16 @@ async function main() {
     const reportPath = `scripts/output/explore-e15-${e15.date}${runTag}.md`;
     appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E15_VARIANTS.map((v, k) => e15ExperimentRow(v, { number: n0 + k, date: e15.date, commit: e15.commit, reportPath })).join("\n") + "\n");
     console.log(`[explore e15] logged experiment rows ${n0}-${n0 + E15_VARIANTS.length - 1} in ${LOG_PATH}`);
+  }
+
+  // 23aj: the three E18 tries are logged before the run
+  const e18 = explore === "e18" ? { rows: [] as E18Row[], date: now.toISOString().slice(0, 10), commit: commitId() } : null;
+  if (e18) {
+    const md = readFileSync(LOG_PATH, "utf8");
+    const n0 = lastExperimentNumber(md) + 1;
+    const reportPath = `scripts/output/explore-e18-${e18.date}${runTag}.md`;
+    appendFileSync(LOG_PATH, (md.endsWith("\n") ? "" : "\n") + E18_VARIANTS.map((v, k) => e18ExperimentRow(v, { number: n0 + k, date: e18.date, commit: e18.commit, reportPath })).join("\n") + "\n");
+    console.log(`[explore e18] logged experiment rows ${n0}-${n0 + E18_VARIANTS.length - 1} in ${LOG_PATH}`);
   }
 
   // 23ag: the portfolio simulation of E15b and the BUTN base (no experiment row: descriptive, not a try)
@@ -524,7 +537,7 @@ async function main() {
 
   // 23j HTF assessment features (log only): context series cached by date, the 26-week RS percentile
   // filled after every symbol is read
-  const htf = explore && explore !== "e3" && explore !== "e9" ? null : newHtfTagger((sym) => (sym === BENCHMARK_SYMBOL ? spy : existsSync(join(ETF_DIR, `${sym}.json`)) ? load(ETF_DIR, `${sym}.json`) : null), [...new Set(Object.values(SECTOR_ETFS))]);
+  const htf = explore && explore !== "e3" && explore !== "e9" && explore !== "e18" ? null : newHtfTagger((sym) => (sym === BENCHMARK_SYMBOL ? spy : existsSync(join(ETF_DIR, `${sym}.json`)) ? load(ETF_DIR, `${sym}.json`) : null), [...new Set(Object.values(SECTOR_ETFS))]);
   // 23q E11: each context series' reversal signals by date, computed once (SPY from the bars dir, the rest from the ETF cache)
   const e11Cache = new Map<string, DatedKinds | null>();
   const e11Kinds = (sym: string): DatedKinds | null => {
@@ -572,6 +585,28 @@ async function main() {
       etfs.set(etf, has ? load(ETF_DIR, `${etf}.json`) : []);
     }
     e15Regimes = { E15a: volatilityRegime(spy), E15b: dispersionRegime(spy, etfs), E15c: breadth.regime(allSessions) };
+  }
+  // 23aj E18: SPY and sector SPDR bias series, from bars up to each date
+  let e18Ctx: E18Context | null = null;
+  let e18History = "";
+  if (e18) {
+    // the HTF MA score's monthly SMA50 needs 50 completed months: the long-history files (scripts/backfill-etf-long.ts, from 2010-01) when present, else the 5-year cache
+    const longFile = (sym: string) => join(E18_LONG_DIR, `${sym}.json`);
+    const longSpy = existsSync(longFile(BENCHMARK_SYMBOL));
+    const sectors = new Map<string, ReturnType<typeof biasSeries>>();
+    let longSectors = 0;
+    for (const etf of new Set(Object.values(SECTOR_ETFS))) {
+      const useLong = existsSync(longFile(etf));
+      if (!useLong && !existsSync(join(ETF_DIR, `${etf}.json`))) {
+        console.warn(`[explore e18] no ${etf} bars: stocks in that sector land in the no-sector row (run simulate-stp --etfs-only)`);
+        continue;
+      }
+      if (useLong) longSectors++;
+      sectors.set(etf, biasSeries(useLong ? load(E18_LONG_DIR, `${etf}.json`) : load(ETF_DIR, `${etf}.json`)));
+    }
+    e18Ctx = { spy: biasSeries(longSpy ? load(E18_LONG_DIR, `${BENCHMARK_SYMBOL}.json`) : spy), sectors };
+    e18History = `History for the HTF MA score: SPY from ${longSpy ? `${E18_LONG_DIR} (from 2010-01)` : "the 5-year bar cache (long history not fetched: monthly part on the 10/20 fallback, Table 8)"}; ${longSectors} of ${sectors.size} sector SPDRs from ${E18_LONG_DIR}, the rest from the 5-year ETF cache.`;
+    console.log(`[explore e18] ${e18History}`);
   }
   // 23ag: only the E15b regime is needed
   let pfRegime: ReturnType<typeof dispersionRegime> | null = null;
@@ -666,6 +701,17 @@ async function main() {
       const ts = e3SymbolTrades({ input, layers, ctx, sessions, spyCloseOn, secBars, sectorEtf, industryEtf, htf });
       e3.trades.push(...ts);
       if ((n + 1) % 200 === 0) console.log(`[explore e3] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+      continue;
+    }
+    if (e18) {
+      // 23aj: p3k3_all under exit B with its 23j columns (d_sr_*); the bias filters split it afterwards
+      const c3 = p3k3Candidates(input, layers, ctx);
+      const r = simulateFunnelSymbol(input, c3, "p3k3_all", "stop", ctx, p3k3SimOptions("p3k3_all"));
+      htf?.tag(r.trades, bars, sessions, sectorEtf, industryEtf);
+      const ma18 = maScoreByDate(bars);
+      const pos18 = opensPosByDate(bars);
+      e18.rows.push(...r.trades.map((t) => ({ t, sectorEtf, stockMa: ma18.get(t.scanId) ?? null, stockPos: pos18.get(t.scanId) ?? null })));
+      if ((n + 1) % 200 === 0) console.log(`[explore e18] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       continue;
     }
     if (pf) {
@@ -1011,7 +1057,7 @@ async function main() {
   htf?.finish();
   // 23e: every trade records whether its symbol was in the PR 1-0 universe (null: unknown)
   const old = research?.oldUniverse ?? null;
-  for (const t of [...trades, ...(e1?.trades ?? []), ...(e2?.trades ?? []), ...(e4?.trades ?? []), ...(e5?.trades ?? []), ...(e6?.trades ?? []), ...(e11?.trades ?? []), ...(e12?.trades ?? []), ...(e13?.trades ?? []), ...(e14?.trades ?? []), ...(e15?.trades ?? []), ...(e16?.trades ?? []), ...(e17?.trades ?? []), ...(e19?.trades ?? []), ...(pf?.trades ?? []), ...(e10?.trades ?? []), ...(e3?.trades ?? []), ...(e9?.trades ?? []), ...(e7?.trades ?? []), ...(e8?.trades ?? [])]) t.inOldUniverse = research ? (old ? old.has(t.symbol) : null) : true;
+  for (const t of [...trades, ...(e1?.trades ?? []), ...(e2?.trades ?? []), ...(e4?.trades ?? []), ...(e5?.trades ?? []), ...(e6?.trades ?? []), ...(e11?.trades ?? []), ...(e12?.trades ?? []), ...(e13?.trades ?? []), ...(e14?.trades ?? []), ...(e15?.trades ?? []), ...(e16?.trades ?? []), ...(e17?.trades ?? []), ...(e19?.trades ?? []), ...(pf?.trades ?? []), ...(e18?.rows.map((r) => r.t) ?? []), ...(e10?.trades ?? []), ...(e3?.trades ?? []), ...(e9?.trades ?? []), ...(e7?.trades ?? []), ...(e8?.trades ?? [])]) t.inOldUniverse = research ? (old ? old.has(t.symbol) : null) : true;
   sample();
   const uLine = `${universeLine(research, used)} ${layers23o2.line(symbols)}`;
   console.log(`[aligned] ${uLine}`);
@@ -1092,6 +1138,17 @@ async function main() {
     writeFileSync(`scripts/output/explore-e16-${e16.date}${runTag}-trades.csv`, alignedTradesCsv(e16.trades));
     const { sets } = e16Sets(e16.trades);
     console.log(`[explore e16] ${used} symbols, ${E16_VARIANTS.map((v) => `${v} ${sets[v].length}`).join(", ")} trades. Report: ${reportPath}`);
+    return;
+  }
+  if (e18 && e18Ctx) {
+    const trades18 = e18.rows.map((r) => r.t);
+    const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(trades18.filter(isHeadline).map((t) => t.scanId)) };
+    const reportPath = `scripts/output/explore-e18-${e18.date}${runTag}.md`;
+    mkdirSync("scripts/output", { recursive: true });
+    const spot = e18Spot(e18.rows, e18Ctx, { symbol: "HUM", date: "2022-02-28", etf: "XLV" });
+    writeFileSync(reportPath, e18Lines(e18.rows, e18Ctx, { universe: uLine, date: e18.date, commit: e18.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, sessions: sessionList, cuts, spot, history: e18History }).join("\n"));
+    writeFileSync(`scripts/output/explore-e18-${e18.date}${runTag}-trades.csv`, alignedTradesCsv(trades18));
+    console.log(`[explore e18] ${used} symbols, ${trades18.length} trades. Report: ${reportPath}`);
     return;
   }
   if (pf && pfRegime) {
