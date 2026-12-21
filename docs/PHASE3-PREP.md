@@ -2101,6 +2101,16 @@ Spec: WORKFLOW 23ag. `src/lib/eval/portfolio-sim.ts` (`runPortfolio`, `pfTrades`
 - **Table 3:** E16a's flag is recomputed per base trade (`lastInsideAt` on the 23j weeks).
 - **Cuts:** E3's, from the base trades, for all five tries.
 
+## 23ag2: portfolio, risk released at breakeven (2026-12-21)
+
+`portfolio-sim.ts` gains a second risk mode; `stp-sim.ts` gains an optional, log-only `beLog` recorder on `simulateExit` / `simulateExitB`; `funnel-sim.ts` and `e3-symbol.ts` gain an opt-in `beDates` flag (only the `--portfolio` run sets it). Readings where the spec is silent (the reviewer should confirm):
+
+- **Breakeven or better** means the stop in force is at or beyond the position's weighted average cost (`avgCost()` over the entry and its adds), not only the fill price. With no add that is the entry; after adds, a stop at the fill is still below cost and does not release. Costs are ignored (as in the stop rules).
+- **Which session:** the first bar after the fill bar whose stop in force (set at an earlier close) meets that test, so the stop moved at the close of bar j releases from bar j+1. An entry on the release date sees the risk as released; an entry the day before does not. If the exit comes first the position never released (the release is on or before the exit date).
+- **Any stop move counts:** the size-weighted breakeven after an add, an event breakeven (`event_be`), the structural or earlier-breakeven variants, the trail, a reversal stop. All set the stop in force; only the stop level matters.
+- **Controls:** the matched control gets its own release date (`controlBeDate`) from the same recorder, so the control set runs in both modes too.
+- **Position cap, sizing, P&L:** unchanged. The release only changes which trades are taken; a taken trade is sized at 1% of realized equity at entry and books R × that risk, as before, so the open-risk figure under the release is a cap on stops at risk, not a cap on P&L.
+- **Skip diagnostics:** "same-day candidate entries" counts every candidate in the set with that fill date (taken or skipped). A cluster day has 3 or more. The share of skips on cluster days is shown next to the share of all candidates on cluster days so it can be read against the base rate.
 ## 23ak: E19 as built (2026-12-21)
 
 `src/lib/eval/explore-e19.ts`, `--explore e19`. `aligned-v2.ts`, `aligned-v2-sim.ts`, `stp-sim.ts`, `stp-rolling.ts` and `stp-live.ts` are unchanged (four population names added to `funnel-sim.ts`). Readings where the spec was open:
