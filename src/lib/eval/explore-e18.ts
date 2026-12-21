@@ -23,33 +23,23 @@
 import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { barDateOf } from "@/lib/harvester/universe/backfill";
 import { sma } from "@/lib/harvester/universe/bar-features";
+import {
+  BIASES, BIAS_THRESHOLD, BIAS_WEIGHTS, HTF_MA_FB_TOTAL, HTF_MA_FB_WEIGHTS, HTF_MA_TOTAL, HTF_MA_WEIGHTS, MA_WEIGHTS, MA_WEIGHT_TOTAL, MA_WINDOWS, biasOf, biasScore, htfMaAt, htfMaOf,
+  htfMaPart, htfMaScore, htfScore, htfThirdsAt, maScore, maSignsAt, maSumAt, maWeightedAt, sign, type Bias, type HtfMa,
+} from "@/lib/harvester/universe/bias";
 import { periodOpenAt } from "@/lib/harvester/universe/stp";
 import { buildTf, completedAt, type TfSeries } from "./htf-features";
 import { isHeadline } from "./stp-sim";
 import type { FunnelTrade } from "./funnel-sim";
 import { promotionBar, slice, type E1Cuts, type Scored } from "./explore-e1";
 
-export type Bias = "UP" | "CHOP" | "DOWN";
-export const BIASES: readonly Bias[] = ["UP", "CHOP", "DOWN"];
 export const E18_VARIANTS = ["E18a", "E18b", "E18c"] as const;
 export type E18Variant = (typeof E18_VARIANTS)[number];
 export const E18_TRIES = E18_VARIANTS.length;
 /** The bias threshold (the reviewer's assumption) and the two sensitivity thresholds (rows, not tries). */
-export const E18_THRESHOLD = 0.5;
+export const E18_THRESHOLD = BIAS_THRESHOLD;
 /** E18c: skip a trade with less room than this (ATR of the daily chart) to the nearest level. */
 export const E18_ROOM_ATR = 1.0;
-/** Daily SMA windows of the MA score. */
-export const MA_WINDOWS = [20, 50, 200] as const;
-/** Weights of the 6 pairs, in the order close>20, close>50, close>200, 20>50, 20>200, 50>200: the longer period of each pair. */
-export const MA_WEIGHTS = [20, 50, 200, 50, 200, 200] as const;
-export const MA_WEIGHT_TOTAL = 720;
-
-/** HTF MA stack (weekly and monthly, completed calendar periods): close, SMA10, SMA20, SMA50. Pair order: close>10, close>20, close>50, 10>20, 10>50, 20>50; weight = the longer period of the pair. */
-export const HTF_MA_WEIGHTS = [10, 20, 50, 20, 50, 50] as const;
-export const HTF_MA_TOTAL = 200;
-/** Fallback with fewer than 50 completed periods (20 to 49): the 10/20 pair only, close>10, close>20, 10>20. */
-export const HTF_MA_FB_WEIGHTS = [10, 20, 20] as const;
-export const HTF_MA_FB_TOTAL = 50;
 /** Rolling opens of the sensitivity row: open[19] for the month open and open[4] for the week open. */
 export const ROLL_MONTH = 19;
 export const ROLL_WEEK = 4;
@@ -68,7 +58,7 @@ export interface BiasCfg {
   gate: boolean;
   th: number;
 }
-export const E18_CFG: BiasCfg = { wMa: 1 / 3, wHtfMa: 1 / 3, wOpens: 1 / 3, weighted: true, rolling: false, gate: false, th: E18_THRESHOLD };
+export const E18_CFG: BiasCfg = { ...BIAS_WEIGHTS, weighted: true, rolling: false, gate: false, th: E18_THRESHOLD };
 export const E18_CFG_LABEL = "as specified (1/3 daily MA + 1/3 HTF MA + 1/3 opens, weighted MA, calendar opens, threshold 0.5)";
 /** Sensitivity rows (not tries). */
 export const E18_SENS: ReadonlyArray<{ label: string; cfg: BiasCfg }> = [
@@ -97,33 +87,18 @@ export const E18_CHRIS_QUOTE_7 = "HTF opens can also influence bias. HTF MAs as 
 export const E18_CHRIS_QUOTE_4 =
   "the 75/25 mix is more of a mental positioning than a clear set of rules, so let's drop this for now. what we really need to do is set a criteria for our overall market bias... are we in an uptrend, a downtrend or sideways chop? We want to use the STP MA and HTF open criteria to determine the bias of the market and then the sector. We only want to be taking trades that are following the market and ideally the sector. That means we take no shorts in an obvious bull market. That means we don't trade sectors without a clear direction established by the STP criteria. Our HTF criteria should weight the monthly more than the weekly, say 66/33. Our MAs should range from -1 to 1 based on the 20/50/200 and current close on the daily. We should also track performance based on the 20/50 on the weekly and monthly.";
 
+/** One definition of the bias scores lives in `harvester/universe/bias.ts` (23an, shared with the live log); re-exported so E18 callers and tests are unchanged. */
+export {
+  BIASES, HTF_MA_FB_TOTAL, HTF_MA_FB_WEIGHTS, HTF_MA_TOTAL, HTF_MA_WEIGHTS, MA_WEIGHTS, MA_WEIGHT_TOTAL, MA_WINDOWS, biasOf, biasScore, htfMaAt, htfMaOf,
+  htfMaPart, htfMaScore, htfScore, htfThirdsAt, maScore, maSignsAt, maSumAt, maWeightedAt, type Bias, type HtfMa,
+};
+
 const DESC: Record<E18Variant, string> = {
   E18a: "market only: longs when SPY's bias is UP, shorts when SPY's bias is DOWN, nothing when SPY is CHOP or has no score (size 1.0)",
   E18b: "market and sector: E18a plus the stock's sector SPDR in the same bias (UP for a long, DOWN for a short); a sector in CHOP or the opposite bias, with no score, or a stock with no sector profile, is no trade (the no-sector row is reported, never dropped silently)",
   E18c: "E18b plus room: skip longs with d_sr_res_atr < 1.0 and shorts with d_sr_sup_atr < 1.0 (no level in the way counts as room; no HTF row is no trade, counted)",
 };
 
-const sign = (x: number): number => (x > 0 ? 1 : x < 0 ? -1 : 0);
-
-/** The 6 pairwise signs at bar i, in `MA_WEIGHTS` order (close>20, close>50, close>200, 20>50, 20>200, 50>200); null without 200 closes. */
-export function maSignsAt(closes: readonly number[], i: number): number[] | null {
-  const [s20, s50, s200] = MA_WINDOWS.map((w) => sma(closes, w, i));
-  if (s20 == null || s50 == null || s200 == null) return null;
-  const c = closes[i];
-  return [sign(c - s20), sign(c - s50), sign(c - s200), sign(s20 - s50), sign(s20 - s200), sign(s50 - s200)];
-}
-
-/** Sum of the 6 signs (-6 to +6), the unweighted MA score x 6. */
-export const maSumAt = (closes: readonly number[], i: number): number | null => maSignsAt(closes, i)?.reduce((a, x) => a + x, 0) ?? null;
-
-/** Weighted sum (-720 to +720): each sign times the longer period of its pair. */
-export const maWeightedAt = (closes: readonly number[], i: number): number | null => {
-  const g = maSignsAt(closes, i);
-  return g == null ? null : g.reduce((a, x, k) => a + x * MA_WEIGHTS[k], 0);
-};
-
-/** The weighted MA score, -1 to +1 (sum / 720). */
-export const maScore = (weighted: number | null): number | null => (weighted == null ? null : weighted / MA_WEIGHT_TOTAL);
 /** The unweighted MA score, -1 to +1 (mean of the 6 signs). */
 export const maScorePlain = (sum: number | null): number | null => (sum == null ? null : sum / 6);
 
@@ -136,18 +111,6 @@ export function maScoreByDate(bars: readonly DailyBar[]): Map<string, number | n
     if (d) m.set(d, maScore(maWeightedAt(closes, i)));
   });
   return m;
-}
-
-/**
- * The opens score in thirds (-3 to +3): 2 x sign(close - current calendar month open) + sign(close - current
- * calendar week open), weeks Monday to Friday. Null when either open may start before the window.
- */
-export function htfThirdsAt(bars: readonly DailyBar[], i: number): number | null {
-  const m = periodOpenAt(bars, i, "month");
-  const w = periodOpenAt(bars, i, "week");
-  if (m == null || w == null || i < 0 || i >= bars.length) return null;
-  const c = bars[i].close;
-  return 2 * sign(c - m) + sign(c - w);
 }
 
 /** The rolling-opens version (sensitivity row): open[19] in place of the month open and open[4] in place of the week open; null with fewer than 20 bars. */
@@ -165,9 +128,6 @@ export function monthSignAt(bars: readonly DailyBar[], i: number): number | null
   const m = periodOpenAt(bars, i, "month");
   return m == null || i < 0 || i >= bars.length ? null : sign(bars[i].close - m);
 }
-
-/** The opens score, -1 to +1: 2/3 monthly + 1/3 weekly. */
-export const htfScore = (thirds: number | null): number | null => (thirds == null ? null : thirds / 3);
 
 /** Where the close sits against the month and week open (Table 7). */
 export const OPEN_POS = ["above both opens", "above month, below week", "below month, above week", "below both opens", "at an open (equal)", "n/a"] as const;
@@ -197,29 +157,6 @@ export function opensPosByDate(bars: readonly DailyBar[]): Map<string, StockPos>
   return m;
 }
 
-/**
- * The bias score: wMa x daily MA score + wHtfMa x HTF MA score + wOpens x opens score. `ma` and `htfMa` are -1 to +1, `opensThirds`
- * is the opens score in thirds. A part with weight 0 is not needed; a missing part with weight > 0 makes the score null, never 0.
- */
-export function biasScore(ma: number | null, htfMa: number | null, opensThirds: number | null, cfg: Pick<BiasCfg, "wMa" | "wHtfMa" | "wOpens"> = E18_CFG): number | null {
-  const parts: Array<[number, number | null]> = [[cfg.wMa, ma], [cfg.wHtfMa, htfMa], [cfg.wOpens, opensThirds == null ? null : opensThirds / 3]];
-  let sum = 0;
-  for (const [w, x] of parts) {
-    if (w === 0) continue;
-    if (x == null) return null;
-    sum += w * x;
-  }
-  return sum;
-}
-
-/** UP at or above +th, DOWN at or below -th, CHOP between; null without a score. */
-export function biasOf(score: number | null, th: number = E18_THRESHOLD): Bias | null {
-  if (score == null) return null;
-  if (score >= th - 1e-9) return "UP";
-  if (score <= -th + 1e-9) return "DOWN";
-  return "CHOP";
-}
-
 /** SMA20 against SMA50 of the last completed weekly (or monthly) bars at daily bar d; null with fewer than 50 completed periods. */
 export type PairState = "above" | "below" | "equal";
 export function tfSmaState(s: TfSeries, d: number): PairState | null {
@@ -231,33 +168,6 @@ export function tfSmaState(s: TfSeries, d: number): PairState | null {
   if (fast == null || slow == null) return null;
   return fast > slow ? "above" : fast < slow ? "below" : "equal";
 }
-
-/** The weighted pairwise score of the HTF MA stack at one completed period: `w` is the weighted sum of signs, `tot` its maximum, `fb` true when the 10/20 fallback was used. */
-export interface HtfMa {
-  w: number;
-  tot: number;
-  fb: boolean;
-}
-/** HTF MA part on the closes of completed periods, ending at index k (the last completed period); null under 20 completed periods. */
-export function htfMaOf(closes: readonly number[], k: number): HtfMa | null {
-  if (k < 0) return null;
-  const c = closes[k];
-  const s10 = sma(closes, 10, k);
-  const s20 = sma(closes, 20, k);
-  const s50 = sma(closes, 50, k);
-  if (s10 == null || s20 == null) return null;
-  if (s50 == null) return { w: sign(c - s10) * HTF_MA_FB_WEIGHTS[0] + sign(c - s20) * HTF_MA_FB_WEIGHTS[1] + sign(s10 - s20) * HTF_MA_FB_WEIGHTS[2], tot: HTF_MA_FB_TOTAL, fb: true };
-  const g = [sign(c - s10), sign(c - s20), sign(c - s50), sign(s10 - s20), sign(s10 - s50), sign(s20 - s50)];
-  return { w: g.reduce((a, x, j) => a + x * HTF_MA_WEIGHTS[j], 0), tot: HTF_MA_TOTAL, fb: false };
-}
-/** The HTF MA part at daily bar d from a weekly or monthly series (completed periods only, before d's own period). */
-export function htfMaAt(s: TfSeries, closes: readonly number[], d: number): HtfMa | null {
-  return htfMaOf(closes, completedAt(s, d) - 1);
-}
-/** -1 to +1. */
-export const htfMaPart = (m: HtfMa | null | undefined): number | null => (m == null ? null : m.w / m.tot);
-/** The HTF MA score: 2/3 monthly + 1/3 weekly; null when either part is null. */
-export const htfMaScore = (mo: HtfMa | null | undefined, wk: HtfMa | null | undefined): number | null => (mo == null || wk == null ? null : (2 / 3) * (mo.w / mo.tot) + (1 / 3) * (wk.w / wk.tot));
 
 /** One series' scores at one date. */
 export interface BiasPoint {

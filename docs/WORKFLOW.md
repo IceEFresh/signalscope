@@ -486,6 +486,14 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests (fixtures, no network):** both, either, nulls excluded and counted; the 2x2 partition; the report; `e17BaseTrades` equals the base of `e17SymbolTrades`.
    - **Not in this item:** shorts, the vault, any default change.
 
+23an. **Live market and sector bias log** (Chris, 2026-12-21, scheduled run message; Sonnet tier; log only: no score, stage, label or `RECOMMENDATION_RULE_PATHS` change; additive migration; as built in PHASE3-PREP "23an"). Branch `plan/23an-live-bias-log`. This starts the forward record of the bias E18 tests on history.
+   - **Shared module:** the E18 score functions (weighted daily MA score, HTF MA score with the 10/20 fallback, opens thirds, `biasScore`, `biasOf` at the 3-part blend and threshold 0.5) move to `src/lib/harvester/universe/bias.ts`. `explore-e18.ts` imports and re-exports them: one definition, E18's tests unchanged.
+   - **Table `MarketBias`** (additive): `date`, `symbol`, `maScore`, `htfMaScore`, `opensScore`, `score`, `bias`, `htfFallback`, `createdAt`; unique on `date` + `symbol`; every score nullable.
+   - **Harvest:** after the bar refresh, a row for SPY and each sector SPDR in `SECTOR_ETFS` at the latest completed session (the last bar dated before today ET), upserted through `/api/harvest/bias`. Fail-soft: a failing symbol or post warns and never stops the harvest. Null is stored as null.
+   - **Summary:** one `[bias]` line per run (SPY bias, sector counts UP / CHOP / DOWN), also appended to the harvest-ok summary.
+   - **Tests (fixtures):** one definition, live equals the E18 history series, the completed-session rule, short history gives null, idempotent upsert, a failing symbol or post doesn't stop the harvest.
+   - **Not in this item:** any use of the bias in scores, sizing or stages; the Pine indicator; a `harvest-health` warning.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:
