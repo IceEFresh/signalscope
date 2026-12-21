@@ -2101,29 +2101,17 @@ Spec: WORKFLOW 23ag. `src/lib/eval/portfolio-sim.ts` (`runPortfolio`, `pfTrades`
 - **Table 3:** E16a's flag is recomputed per base trade (`lastInsideAt` on the 23j weeks).
 - **Cuts:** E3's, from the base trades, for all five tries.
 
-## 23aj: E18 as built (2026-12-15)
+## 23aj: E18 as built (2026-12-21)
 
-`src/lib/eval/explore-e18.ts`, `--explore e18`. `stp-sim.ts` and `funnel-sim.ts` are unchanged: `p3k3_all` runs as in E11 to E13, the 23j tagger adds `sec_rank_*` and `d_sr_*`, and the tries only size or drop trades afterwards (see the amendment below). Readings where the spec is silent (before any run):
+`src/lib/eval/explore-e18.ts`, `--explore e18`. Respecified by Chris on 2026-12-21 (DECISIONS "E18 respecified"); the 2026-12-15 20/50 states, size ladder, sector halving and `stp_ma_state` / `stp_htf_opens` variants are gone, and none of them ever ran. `stp-sim.ts` and `funnel-sim.ts` are unchanged: `p3k3_all` runs as in E11 to E13, the 23j tagger adds `d_sr_*`, and the tries only keep or drop trades afterwards. Readings where the spec is silent (before any run):
 
-- **Close exactly at the SMA50:** no state (null), counted. The four states don't cover it. Fewer than 50 bars: null.
-- **Cross:** SMA20 above SMA50 now and not above it on the bar before (shorts mirrored, with ≥ / ≤ on the previous bar). "Within the prior 40 sessions" is the 40 sessions ending at D, D included. Null when no bar of the window has 51 closes.
-- **E18c-ii shorts:** mirrored: the 1-month rank worse than the 1-quarter rank by ≥ 2 (rank 1 is best). A missing rank drops the trade.
-- **E18d:** a level of exactly 1.0 ATR is kept; no level (open air) counts as room; a trade with no 23j row is dropped and counted.
-- **Sizing:** early SPY states weigh 0.5 in the "sized" columns, for every try (the spec asks for E18a). Control R is scaled by the same weight. The promotion bar runs on unsized R for every try, plus a sized E18a row.
-- **Sector:** the profile sector's SPDR (live profile, then the 23o cache). No profile sector, or no cached ETF bars, is the "no-sector" row; E18b to E18d drop those trades. They stay in E18a.
-- **Early states in family:** E18a keeps a long in EARLY_UP and a short in EARLY_DOWN only (not a long in EARLY_DOWN).
-- **Cuts:** the halves and newest-30% cuts use the headline base trades, as E15.
-- **2022 flag:** more than half of a positive short-side total R in 2022.
-- **Spot check:** HUM inside long 2022-02-28 is printed in the report with its SPY and XLV states, or "not in this run's trades".
-
-### 23aj amendment (Chris, 2026-12-15, applied on PR #195)
-
-Chris's words are quoted in DECISIONS "Top-down bias". The on/off gate is now a size ladder. Readings where the amendment is silent (before any run):
-
-- **Ladder size 0:** a trade with no SPY state (history, or the close exactly at the SMA50) has size 0 in every ladder try and is counted ("trades a try can't place"). The base row keeps it.
-- **E18b:** E18a plus the sector in SPY's family, so a trade whose sector disagrees with SPY, or whose sector has no profile or no state, is dropped. Its size is the ladder size. The old direction-family gate on both states is gone with the E18a gate.
-- **E18b-halve:** size = ladder × 1.0 (sector in SPY's family) or × 0.5 (not). No sector profile, no sector state or no SPY state: × 1.0, in its own row ("no-sector", "sector n/a", "SPY n/a") of Table 4.
-- **E18c-i, E18c-ii, E18d:** the ladder + sector-halve size, kept only when the cross / rank / room condition holds. A stock with no sector profile has no cross, so E18c-i drops it; E18c-ii and E18d don't need the sector state and keep it at × 1.0.
-- **STP variants:** `stp_ma_state` and `stp_htf_opens` at D from bars ≤ D, for SPY and the sector SPDR (`maState`, `htfOpensAt`). +1 uses the UP weights, -1 the DOWN weights. State 0 (and `stp_htf_opens` ±0.5 and 0) is 0.5 / 0.5 for both directions, each its own row. Sector multiplier by sign family (up, down, flat): × 1.0 when the sector's sign family equals SPY's, × 0.5 otherwise, × 1.0 with no sector. A state that isn't computable (fewer than 50 bars, or a week or month open before the window) gives size 0 for the STP try.
-- **Sized R:** the report gives unsized mean net R, risk deployed (sum of size), sized total R (sum of size × R), R per unit of risk deployed (sum of size × R / sum of size; R is already per unit of one full-size trade's risk) and sized R per trade (sum of size × R / trades). The control gets the same weights. The promotion bar runs on size × R for every try, the base row unsized.
-- **No other change:** no default rule, size, score, stage, label or Pine change. `stp-sim.ts`, `funnel-sim.ts` and `simulate-aligned.ts` logic are unchanged except the tries logged (8 rows).
+- **MA score:** the six signs in integers (-6 to +6) divided by 6. Equal values add 0. Null when SMA200 isn't computable (under 200 closes in the series). SPY's and the ETFs' series carry the warm-up, so this only bites at the start of the window.
+- **HTF score:** the month open and week open are the opens of the first session of D's calendar month and Monday-to-Friday week (`periodOpenAt`, the STP definition), so on the first session of a month or week the open is D's own open. Null when either period starts at the first bar of the series.
+- **Bias score:** (MA sum + 2 × HTF thirds) / 12, from the integers so the thresholds compare exactly. UP at ≥ +0.5, DOWN at ≤ −0.5 (inclusive), CHOP between. The 0.5 is the reviewer's assumption; 0.33 and 0.67 rows are printed for every try in a "Sensitivity" table and are not tries (not logged as tries, count of tries stays 3).
+- **No score:** a trade with no SPY bias is no trade in every try and is counted. CHOP is no trade, counted separately.
+- **E18b sector:** the stock's profile sector SPDR (live profile, then the 23o research cache), bias at D by the same rule. Needs the same bias as the direction (UP for a long, DOWN for a short). No profile sector or no cached ETF bars is the "no-sector" row, which E18b and E18c do not trade; a sector with no bar on D, or no score, is "n/a" and also not traded. Both are counted in "Trades a try can't place".
+- **E18c room:** a level of exactly 1.0 ATR is kept; no level in the way (null) counts as room; a trade with no 23j HTF row is dropped and counted.
+- **Weekly and monthly 20/50 (table 2):** SMA20 against SMA50 of the closes of completed calendar weeks (`buildTf` with `calendarWeeks`) or months before D's period, so the current week or month never enters. Under 50 completed periods is null, reported as its own row "n/a (< 50 periods)". "equal" is its own state. The monthly state is null for any D under about four years into the series, so expect many n/a rows in the monthly column.
+- **Whipsaw (table 3):** a change is two consecutive scored sessions with different biases, counted in the later session's year.
+- **Cuts:** the halves and newest-30% cuts use the headline base trades, as E15. The 2022 flag: more than half of a positive short-side total R in 2022. The promotion bar runs on the unsized R of each try against its matched control.
+- **Spot check:** SPY's and XLV's MA score, HTF score, bias score and bias on 2022-02-28 are always printed, then HUM's trades that day if any.

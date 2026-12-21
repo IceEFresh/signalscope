@@ -1,335 +1,341 @@
 import { describe, it, expect } from "vitest";
+import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import type { FunnelTrade } from "@/lib/eval/funnel-sim";
+import { buildTf } from "@/lib/eval/htf-features";
 import {
-  E18_CHRIS_QUOTE, E18_CHRIS_QUOTE_2, E18_CHRIS_QUOTE_3, E18_LADDER, E18_TRIES, E18_VARIANTS, biasSeries, biasStateAt, crossAt, crossWithin, e18ExperimentRow, e18Lines, e18Spot, e18Tag, inFamily, keeps,
-  ladderSize, sectorMult, sectorRel, shortsFrom2022, sizeOf, spyYearTable, stpLadderSize, stpSectorMult, weighted,
-  type BiasSeries, type BiasState, type E18Context, type E18Row, type E18Variant,
+  E18_CHRIS_QUOTE, E18_CHRIS_QUOTE_2, E18_CHRIS_QUOTE_3, E18_CHRIS_QUOTE_4, E18_TRIES, E18_VARIANTS, biasOf, biasScore, biasSeries, e18ExperimentRow, e18Lines, e18Spot, e18Tag, htfScore, htfThirdsAt, keeps,
+  maScore, maSumAt, sectorBias, shortsFrom2022, spyBias, spyYearTable, tfSmaState,
+  type BiasPoint, type BiasSeries, type E18Context, type E18Row, type E18Variant,
 } from "@/lib/eval/explore-e18";
-import { walk } from "./fixtures/vault/vault-root";
 
 const rep = (v: number, n: number) => Array.from({ length: n }, () => v);
 
-describe("23aj bias state classifier", () => {
-  it("UP: close above the 50 and the 20 above the 50", () => {
-    expect(biasStateAt(Array.from({ length: 60 }, (_, i) => 1 + i), 59)).toBe("UP");
+/** Weekday bars from `start` (a Monday or not), one per session; open and close from `fn(i, date)`. */
+function mk(start: string, n: number, fn: (i: number, date: string) => { open: number; close: number }): DailyBar[] {
+  const out: DailyBar[] = [];
+  const d = new Date(`${start}T15:00:00Z`);
+  while (out.length < n) {
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) {
+      const date = d.toISOString().slice(0, 10);
+      const { open, close } = fn(out.length, date);
+      out.push({ open, high: Math.max(open, close) + 1, low: Math.min(open, close) - 1, close, volume: 1e6, time: d.getTime() / 1000 });
+    }
+    d.setUTCDate(d.getUTCDate() + 1);
+  }
+  return out;
+}
+const dateAt = (bars: readonly DailyBar[], i: number) => new Date(bars[i].time! * 1000).toISOString().slice(0, 10);
+
+describe("23aj MA score", () => {
+  it("all bullish: close > 20 > 50 > 200 is +6 signs, score +1", () => {
+    const c = Array.from({ length: 250 }, (_, i) => 100 + i);
+    expect(maSumAt(c, 249)).toBe(6);
+    expect(maScore(6)).toBe(1);
   });
-  it("DOWN: close below the 50 and the 20 below the 50", () => {
-    expect(biasStateAt(Array.from({ length: 60 }, (_, i) => 100 - i), 59)).toBe("DOWN");
+  it("all bearish: score -1", () => {
+    const c = Array.from({ length: 250 }, (_, i) => 400 - i);
+    expect(maSumAt(c, 249)).toBe(-6);
+    expect(maScore(-6)).toBe(-1);
   });
-  it("EARLY_UP: close above the 50 with the 20 below it", () => {
-    expect(biasStateAt([...rep(110, 30), ...rep(90, 19), 105], 49)).toBe("EARLY_UP");
+  it("mixed: close above the 20 and 50 and 200, 20 above the 50, but 20 and 50 below the 200 gives +2 (score 1/3)", () => {
+    const c = [...rep(200, 150), ...rep(100, 49), 200];
+    // sma20 = 105, sma50 = 102, sma200 = 175.5, close 200
+    expect(maSumAt(c, 199)).toBe(2);
+    expect(maScore(2)).toBeCloseTo(1 / 3, 10);
   });
-  it("EARLY_DOWN: close below the 50 with the 20 above it", () => {
-    expect(biasStateAt([...rep(90, 30), ...rep(110, 19), 95], 49)).toBe("EARLY_DOWN");
+  it("equality counts 0: a flat series has score 0", () => {
+    expect(maSumAt(rep(100, 250), 249)).toBe(0);
   });
-  it("SMA20 equal to SMA50 counts as early (<= and >=), not as UP or DOWN", () => {
-    const up = [...rep(100, 30), ...rep(95, 19), 195]; // sma20 = sma50 = 100, close 195
-    const dn = [...rep(100, 30), ...rep(105, 19), 5];
-    expect(biasStateAt(up, 49)).toBe("EARLY_UP");
-    expect(biasStateAt(dn, 49)).toBe("EARLY_DOWN");
-  });
-  it("a close exactly at the SMA50 has no state", () => {
-    expect(biasStateAt(rep(100, 50), 49)).toBeNull();
-  });
-  it("fewer than 50 bars gives null", () => {
-    expect(biasStateAt(rep(100, 49), 48)).toBeNull();
-    expect(biasStateAt(Array.from({ length: 60 }, (_, i) => 1 + i), 48)).toBeNull();
-  });
-  it("uses bars <= D only", () => {
-    const base = Array.from({ length: 80 }, (_, i) => 50 + Math.sin(i / 5) * 5 + i * 0.1);
-    const later = base.map((c, i) => (i > 70 ? c * 3 : c));
-    expect(biasStateAt(later, 70)).toBe(biasStateAt(base, 70));
-    const bars = walk(120, 5);
-    const changed = bars.map((b, i) => (i > 90 ? { ...b, close: b.close * 4 } : b));
-    const a = biasSeries(bars);
-    const b = biasSeries(changed);
-    const d = String(new Date(bars[90].time! * 1000).toISOString().slice(0, 10));
-    expect(b.states.get(d)).toBe(a.states.get(d));
-  });
-  it("family membership by direction", () => {
-    expect(inFamily("UP", 1) && inFamily("EARLY_UP", 1)).toBe(true);
-    expect(inFamily("EARLY_DOWN", 1) || inFamily("DOWN", 1)).toBe(false);
-    expect(inFamily("DOWN", -1) && inFamily("EARLY_DOWN", -1)).toBe(true);
-    expect(inFamily("UP", -1) || inFamily(null, 1)).toBe(false);
+  it("fewer than 200 sessions gives null; exactly 200 is computable", () => {
+    expect(maSumAt(Array.from({ length: 199 }, (_, i) => 100 + i), 198)).toBeNull();
+    expect(maSumAt(Array.from({ length: 200 }, (_, i) => 100 + i), 199)).toBe(6);
+    expect(maScore(null)).toBeNull();
   });
 });
 
-describe("23aj 40-session SMA cross detector", () => {
-  const flat = rep(100, 60);
-  const up = [...flat, ...Array.from({ length: 80 }, (_, k) => 100 + 2 * (k + 1))];
-  const j = Array.from({ length: up.length }, (_, k) => k).find((k) => crossAt(up, k) === 1)!;
-  it("finds the upward cross and none on a flat series", () => {
-    expect(j).toBeGreaterThanOrEqual(60);
-    expect(crossAt(flat, 55)).toBe(0);
-    expect(crossAt(up, j - 1)).toBe(0);
+describe("23aj HTF score (2/3 month, 1/3 week)", () => {
+  // 2021-12-27 is a Monday; the data starts there so the first period is not "before the window" for later dates.
+  const OPEN = 100;
+  const build = (closeAt: (date: string) => number, openAt: (date: string) => number = () => OPEN) => mk("2021-12-27", 60, (_, date) => ({ open: openAt(date), close: closeAt(date) }));
+  const idx = (bars: DailyBar[], date: string) => bars.findIndex((_, i) => dateAt(bars, i) === date);
+  // D = 2022-02-17 (Thursday): the month opened 2022-02-01, the week opened Monday 2022-02-14
+  const D = "2022-02-17";
+  it("each sign combination gives the thirds in the spec", () => {
+    const at = (close: number, monthOpen: number, weekOpen: number) => {
+      const bars = build(
+        (d) => (d === D ? close : 100),
+        (d) => (d === "2022-02-01" ? monthOpen : d === "2022-02-14" ? weekOpen : 100),
+      );
+      return htfThirdsAt(bars, idx(bars, D));
+    };
+    expect(at(110, 100, 100)).toBe(3);
+    expect(at(110, 100, 120)).toBe(1); // above the month open, below the week open
+    expect(at(90, 80, 100)).toBe(1);
+    expect(at(90, 100, 80)).toBe(-1); // below the month open, above the week open
+    expect(at(90, 100, 100)).toBe(-3);
+    expect(at(100, 100, 100)).toBe(0);
+    expect(htfScore(3)).toBe(1);
+    expect(htfScore(1)).toBeCloseTo(1 / 3, 10);
+    expect(htfScore(-1)).toBeCloseTo(-1 / 3, 10);
+    expect(htfScore(null)).toBeNull();
   });
-  it("counts it for the 40 sessions ending 39 sessions after the cross (D included), not the 41st", () => {
-    expect(crossWithin(up, j, 1)).toBe(true);
-    expect(crossWithin(up, j + 39, 1)).toBe(true);
-    expect(crossWithin(up, j + 40, 1)).toBe(false);
+  it("first session of a month and of a week: the open is that day's own open", () => {
+    // Tue 2022-02-01 opens a month (the week opened Mon 2022-01-31); Mon 2022-02-14 opens a week
+    const bars = build(
+      (d) => (d === "2022-02-01" ? 108 : d === "2022-02-14" ? 92 : 100),
+      (d) => (d === "2022-01-31" ? 104 : d === "2022-02-01" ? 100 : d === "2022-02-14" ? 100 : 100),
+    );
+    expect(htfThirdsAt(bars, idx(bars, "2022-02-01"))).toBe(2 * 1 + 1 * Math.sign(108 - 104)); // month open 100, week open 104
+    expect(htfThirdsAt(bars, idx(bars, "2022-02-14"))).toBe(2 * -1 + -1); // both opens are the day's own 100
   });
-  it("is directional: an upward cross is not a downward one, and the mirror works", () => {
-    expect(crossWithin(up, j + 5, -1)).toBe(false);
-    const dn = up.map((c) => 400 - c);
-    expect(crossWithin(dn, j + 5, -1)).toBe(true);
+  it("weeks are Monday to Friday (a month start does not cut the week)", () => {
+    // Mon 2022-01-31 .. Fri 2022-02-04 is one week: Feb 2's week open is Jan 31's open, not Feb 1's
+    const bars = build(
+      (d) => (d === "2022-02-02" ? 103 : 100),
+      (d) => (d === "2022-01-31" ? 110 : d === "2022-02-01" ? 90 : 100),
+    );
+    expect(htfThirdsAt(bars, idx(bars, "2022-02-02"))).toBe(2 * Math.sign(103 - 90) + Math.sign(103 - 110));
   });
-  it("is null with too little history for any cross, and uses bars <= i only", () => {
-    expect(crossWithin(rep(100, 40), 39, 1)).toBeNull();
-    expect(crossWithin(up.map((c, i) => (i > j + 3 ? c * 5 : c)), j + 3, 1)).toBe(true);
+  it("null when the month or week open may start before the data", () => {
+    const bars = build(() => 100);
+    expect(htfThirdsAt(bars, 2)).toBeNull(); // Dec 29: the month began before the first bar
   });
 });
 
-const ser = (states: Record<string, BiasState | null>, stp: { ma?: Record<string, number | null>; htf?: Record<string, number | null> } = {}): BiasSeries => ({
-  states: new Map(Object.entries(states)),
-  ma: new Map(Object.entries(stp.ma ?? {})),
-  htf: new Map(Object.entries(stp.htf ?? {})),
-  closes: [],
-  index: new Map(),
+describe("23aj bias score and thresholds", () => {
+  it("(MA + HTF) / 2 from the integer parts", () => {
+    expect(biasScore(6, 3)).toBe(1);
+    expect(biasScore(-6, -3)).toBe(-1);
+    expect(biasScore(6, 0)).toBe(0.5);
+    expect(biasScore(0, 3)).toBe(0.5);
+    expect(biasScore(null, 3)).toBeNull();
+    expect(biasScore(6, null)).toBeNull();
+  });
+  it("UP at +0.5, DOWN at -0.5 exactly; CHOP just inside", () => {
+    expect(biasOf(0.5)).toBe("UP");
+    expect(biasOf(-0.5)).toBe("DOWN");
+    expect(biasOf(biasScore(3, 1))).toBe("CHOP"); // 5/12
+    expect(biasOf(biasScore(-3, -1))).toBe("CHOP");
+    expect(biasOf(biasScore(4, 1))).toBe("UP"); // 6/12
+    expect(biasOf(0)).toBe("CHOP");
+    expect(biasOf(null)).toBeNull();
+  });
+  it("sensitivity thresholds 0.33 and 0.67 move the boundary", () => {
+    expect(biasOf(4 / 12, 0.33)).toBe("UP");
+    expect(biasOf(3 / 12, 0.33)).toBe("CHOP");
+    expect(biasOf(8 / 12, 0.67)).toBe("CHOP");
+    expect(biasOf(9 / 12, 0.67)).toBe("UP");
+    expect(biasOf(-9 / 12, 0.67)).toBe("DOWN");
+    expect(biasOf(-4 / 12, 0.33)).toBe("DOWN");
+  });
 });
+
+describe("23aj weekly and monthly SMA20 / SMA50 state", () => {
+  // 1,100 weekday sessions from 2016-01-04 is about 52 months and 220 weeks
+  const rising = mk("2016-01-04", 1100, (i) => ({ open: 100 + i, close: 100 + i }));
+  const falling = mk("2016-01-04", 1100, (i) => ({ open: 2000 - i, close: 2000 - i }));
+  const flat = mk("2016-01-04", 1100, () => ({ open: 100, close: 100 }));
+  const wk = (b: DailyBar[]) => buildTf(b, "w", { calendarWeeks: true });
+  const mo = (b: DailyBar[]) => buildTf(b, "m");
+  it("above in a rising series, below in a falling one, equal when flat", () => {
+    expect(tfSmaState(wk(rising), 1099)).toBe("above");
+    expect(tfSmaState(mo(rising), 1099)).toBe("above");
+    expect(tfSmaState(wk(falling), 1099)).toBe("below");
+    expect(tfSmaState(mo(falling), 1099)).toBe("below");
+    expect(tfSmaState(wk(flat), 1099)).toBe("equal");
+  });
+  it("null with fewer than 50 completed periods", () => {
+    expect(tfSmaState(wk(rising), 100)).toBeNull(); // about 20 weeks
+    expect(tfSmaState(mo(rising), 600)).toBeNull(); // about 28 months
+    expect(tfSmaState(wk(rising), 5)).toBeNull();
+  });
+  it("uses completed periods only: the current week's and month's closes change nothing", () => {
+    const i = 800;
+    const changed = rising.map((b, k) => (k >= i ? { ...b, close: b.close * 0.2 } : b));
+    expect(tfSmaState(wk(changed), i)).toBe(tfSmaState(wk(rising), i));
+    expect(tfSmaState(mo(changed), i)).toBe(tfSmaState(mo(rising), i));
+  });
+});
+
+describe("23aj bias series (bars <= D only)", () => {
+  const bars = mk("2020-01-06", 400, (i) => ({ open: 100 + i * 0.5, close: 100.4 + i * 0.5 }));
+  const s = biasSeries(bars);
+  it("no score before 200 sessions, a score after", () => {
+    expect(s.points.get(dateAt(bars, 198))!.score).toBeNull();
+    expect(s.points.get(dateAt(bars, 300))!.score).not.toBeNull();
+  });
+  it("a steady uptrend scores UP with the weekly and monthly pairs above or n/a", () => {
+    const p = s.points.get(dateAt(bars, 399))!;
+    expect(p.maSum).toBe(6);
+    expect(biasOf(p.score)).toBe("UP");
+    expect(p.wk).toBe("above");
+    expect(p.mo).toBeNull(); // only about 18 months
+  });
+  it("bars after D change nothing at D", () => {
+    const changed = bars.map((b, i) => (i > 300 ? { ...b, open: (b.open ?? b.close) * 0.1, close: b.close * 0.1 } : b));
+    const a = s.points.get(dateAt(bars, 300));
+    const b = biasSeries(changed).points.get(dateAt(bars, 300));
+    expect(b).toEqual(a);
+  });
+});
+
+const pt = (score: number | null, extra: Partial<BiasPoint> = {}): BiasPoint => ({ maSum: null, htf: null, score, wk: null, mo: null, ...extra });
+const ser = (m: Record<string, BiasPoint>): BiasSeries => ({ points: new Map(Object.entries(m)) });
 const trade = (o: Partial<FunnelTrade> & { scanId: string; dir: 1 | -1 }): FunnelTrade =>
-  ({ arm: "stop", type: "inside", symbol: "HUM", population: "p3k3_all", netR: 1, controlNetR: 0, path: { atrEntry: 2 }, htf: { sec_rank_1m: 2, sec_rank_1q: 5, d_sr_res_atr: 3, d_sr_sup_atr: 3 }, ...o }) as unknown as FunnelTrade;
-const ctx = (spy: Record<string, BiasState | null>, xlv: Record<string, BiasState | null>): E18Context => ({ spy: ser(spy), sectors: new Map([["XLV", ser(xlv)]]) });
+  ({ arm: "stop", type: "inside", symbol: "HUM", population: "p3k3_all", netR: 1, controlNetR: 0, path: { atrEntry: 2 }, htf: { d_sr_res_atr: 3, d_sr_sup_atr: 3 }, ...o }) as unknown as FunnelTrade;
 const D = "2022-02-28";
-const tag = (dir: 1 | -1, spy: BiasState | null, sec: BiasState | null, sectorEtf: string | null = "XLV", htf?: FunnelTrade["htf"]) =>
-  e18Tag({ t: trade({ scanId: D, dir, ...(htf ? { htf } : {}) }), sectorEtf }, ctx({ [D]: spy }, { [D]: sec }));
+const ctx = (spy: number | null, xlv: number | null): E18Context => ({ spy: ser({ [D]: pt(spy) }), sectors: new Map([["XLV", ser({ [D]: pt(xlv) })]]) });
+const tag = (dir: 1 | -1, spy: number | null, sec: number | null, sectorEtf: string | null = "XLV", htf?: FunnelTrade["htf"]) =>
+  e18Tag({ t: trade({ scanId: D, dir, ...(htf ? { htf } : {}) }), sectorEtf }, ctx(spy, sec));
+const kept = (dir: 1 | -1, g: ReturnType<typeof tag>, th?: number) => E18_VARIANTS.filter((v) => keeps(v, dir, g, th));
 
-describe("23aj size ladder (Chris 2026-12-15)", () => {
-  it("is the table in the amendment, both directions always allowed", () => {
-    expect(E18_LADDER).toEqual({
-      UP: { long: 1.0, short: 0.25 },
-      EARLY_DOWN: { long: 0.75, short: 0.25 },
-      DOWN: { long: 0.25, short: 0.75 },
-      EARLY_UP: { long: 0.25, short: 0.75 },
-    });
-    for (const s of ["UP", "EARLY_UP", "EARLY_DOWN", "DOWN"] as const) for (const d of [1, -1] as const) expect(ladderSize(s, d)).toBeGreaterThan(0);
+describe("23aj E18a: market only", () => {
+  it("longs only when SPY is UP, shorts only when SPY is DOWN, nothing in CHOP", () => {
+    expect(kept(1, tag(1, 0.8, 0))).toEqual(["E18a"]);
+    expect(kept(-1, tag(-1, -0.8, 0))).toEqual(["E18a"]);
+    expect(kept(1, tag(1, 0.2, 0.8))).toEqual([]);
+    expect(kept(-1, tag(-1, -0.2, -0.8))).toEqual([]);
   });
-  it("no SPY state gives size 0 (counted, not guessed)", () => {
-    expect(ladderSize(null, 1)).toBe(0);
-    expect(sizeOf("E18a", 1, tag(1, null, "UP"))).toBe(0);
+  it("no shorts in an obvious bull market and no longs in a bear market", () => {
+    expect(kept(-1, tag(-1, 0.9, -0.9))).toEqual([]);
+    expect(kept(1, tag(1, -0.9, 0.9))).toEqual([]);
   });
-  it("E18a sizes a long and a short from SPY's state alone", () => {
-    expect(sizeOf("E18a", 1, tag(1, "DOWN", "UP"))).toBe(0.25);
-    expect(sizeOf("E18a", -1, tag(-1, "DOWN", "UP"))).toBe(0.75);
-    expect(sizeOf("E18a", 1, tag(1, "EARLY_UP", null))).toBe(0.25);
-    expect(sizeOf("E18a", -1, tag(-1, "EARLY_UP", null))).toBe(0.75);
-    expect(sizeOf("E18a", 1, tag(1, "UP", null, null))).toBe(1);
-    expect(sizeOf("E18a", -1, tag(-1, "EARLY_DOWN", null, null))).toBe(0.25);
-    expect(sizeOf("E18a", 1, tag(1, "EARLY_DOWN", null, null))).toBe(0.75);
+  it("no SPY score: no trade", () => {
+    expect(kept(1, tag(1, null, 0.9))).toEqual([]);
+  });
+  it("the boundary is inclusive at +-0.5", () => {
+    expect(keeps("E18a", 1, tag(1, 0.5, null))).toBe(true);
+    expect(keeps("E18a", -1, tag(-1, -0.5, null))).toBe(true);
+    expect(keeps("E18a", 1, tag(1, 0.49, null))).toBe(false);
   });
 });
 
-describe("23aj sector multiplier", () => {
-  it("1.0 in SPY's family (UP / EARLY_UP vs DOWN / EARLY_DOWN), 0.5 when not", () => {
-    expect(sectorMult({ spy: "UP", sector: "EARLY_UP" })).toBe(1);
-    expect(sectorMult({ spy: "EARLY_UP", sector: "UP" })).toBe(1);
-    expect(sectorMult({ spy: "DOWN", sector: "EARLY_DOWN" })).toBe(1);
-    expect(sectorMult({ spy: "EARLY_DOWN", sector: "DOWN" })).toBe(1);
-    expect(sectorMult({ spy: "UP", sector: "DOWN" })).toBe(0.5);
-    expect(sectorMult({ spy: "UP", sector: "EARLY_DOWN" })).toBe(0.5);
-    expect(sectorMult({ spy: "DOWN", sector: "EARLY_UP" })).toBe(0.5);
+describe("23aj E18b: market and sector", () => {
+  it("needs the sector in the same bias as the trade direction", () => {
+    expect(kept(1, tag(1, 0.8, 0.6))).toEqual(["E18a", "E18b", "E18c"]);
+    expect(kept(-1, tag(-1, -0.8, -0.6))).toEqual(["E18a", "E18b", "E18c"]);
   });
-  it("is relative to SPY, not to the trade direction", () => {
-    // a long in a DOWN market with a DOWN sector: family agrees, multiplier 1; size is the ladder's 0.25
-    expect(sizeOf("E18b-halve", 1, tag(1, "DOWN", "DOWN"))).toBe(0.25);
-    expect(sizeOf("E18b-halve", 1, tag(1, "DOWN", "UP"))).toBe(0.125);
-    expect(sizeOf("E18b-halve", -1, tag(-1, "DOWN", "UP"))).toBe(0.375);
-    expect(sizeOf("E18b-halve", 1, tag(1, "UP", "DOWN"))).toBe(0.5);
+  it("sector CHOP, opposite or without a score is no trade for E18b", () => {
+    expect(kept(1, tag(1, 0.8, 0.1))).toEqual(["E18a"]);
+    expect(kept(1, tag(1, 0.8, -0.6))).toEqual(["E18a"]);
+    expect(kept(1, tag(1, 0.8, null))).toEqual(["E18a"]);
   });
-  it("a trade with no sector profile gets 1.0, sits in the no-sector row and keeps its ladder size", () => {
-    const g = tag(-1, "DOWN", null, null);
+  it("a stock with no sector profile is its own state, not a silent drop", () => {
+    const g = tag(1, 0.8, 0.8, null);
     expect(g.sector).toBe("no-sector");
-    expect(sectorRel(g)).toBe("no-sector");
-    expect(sectorMult(g)).toBe(1);
-    expect(sizeOf("E18b-halve", -1, g)).toBe(0.75);
-    expect(sizeOf("E18b", -1, g)).toBe(0);
-    expect(tag(-1, "DOWN", null, "XLE").sector).toBe("no-sector");
+    expect(sectorBias(g)).toBe("no-sector");
+    expect(kept(1, g)).toEqual(["E18a"]);
   });
-  it("a sector state that isn't computable is x1.0 and tagged null, not no-sector", () => {
-    const g = tag(-1, "DOWN", null);
+  it("a sector ETF without bars in the run is no-sector too", () => {
+    const g = e18Tag({ t: trade({ scanId: D, dir: 1 }), sectorEtf: "XLK" }, ctx(0.8, 0.8));
+    expect(g.sector).toBe("no-sector");
+  });
+  it("a sector with a series but no bar on D has no bias (n/a), not no-sector", () => {
+    const c: E18Context = { spy: ser({ [D]: pt(0.8) }), sectors: new Map([["XLV", ser({})]]) };
+    const g = e18Tag({ t: trade({ scanId: D, dir: 1 }), sectorEtf: "XLV" }, c);
     expect(g.sector).toBeNull();
-    expect(sectorRel(g)).toBe("sector n/a");
-    expect(sizeOf("E18b-halve", -1, g)).toBe(0.75);
-    expect(sizeOf("E18b", -1, g)).toBe(0);
-  });
-  it("E18b drops a trade whose sector disagrees with SPY and keeps one that agrees, at the ladder size", () => {
-    expect(sizeOf("E18b", -1, tag(-1, "DOWN", "EARLY_DOWN"))).toBe(0.75);
-    expect(sizeOf("E18b", -1, tag(-1, "DOWN", "UP"))).toBe(0);
-    expect(keeps("E18b", 1, tag(1, "UP", "EARLY_UP"))).toBe(true);
-    expect(keeps("E18b", 1, tag(1, "UP", "DOWN"))).toBe(false);
-  });
-  it("relations", () => {
-    expect(sectorRel({ spy: "UP", sector: "EARLY_UP" })).toBe("same");
-    expect(sectorRel({ spy: "UP", sector: "DOWN" })).toBe("different");
-    expect(sectorRel({ spy: null, sector: "DOWN" })).toBe("SPY n/a");
+    expect(sectorBias(g)).toBeNull();
   });
 });
 
-describe("23aj E18c / E18d on top of the ladder + sector-halve version", () => {
-  it("E18c-ii: 1-month rank better than the 1-quarter rank by >= 2 for longs, mirrored for shorts, sized ladder x sector", () => {
-    const long = (m: number | null, q: number) => sizeOf("E18c-ii", 1, tag(1, "UP", "UP", "XLV", { sec_rank_1m: m, sec_rank_1q: q } as FunnelTrade["htf"]));
-    expect(long(2, 4)).toBe(1);
-    expect(long(3, 4)).toBe(0);
-    const short = (m: number | null, q: number) => sizeOf("E18c-ii", -1, tag(-1, "DOWN", "DOWN", "XLV", { sec_rank_1m: m, sec_rank_1q: q } as FunnelTrade["htf"]));
-    expect(short(8, 6)).toBe(0.75);
-    expect(short(7, 6)).toBe(0);
-    expect(short(null, 6)).toBe(0);
-    // sector disagrees with SPY: not dropped, halved
-    expect(sizeOf("E18c-ii", -1, tag(-1, "DOWN", "UP", "XLV", { sec_rank_1m: 8, sec_rank_1q: 6 } as FunnelTrade["htf"]))).toBe(0.375);
+describe("23aj E18c: room to the nearest level", () => {
+  it("skips a long with d_sr_res_atr < 1.0, keeps exactly 1.0 and open air", () => {
+    expect(keeps("E18c", 1, tag(1, 0.8, 0.8, "XLV", { d_sr_res_atr: 0.99, d_sr_sup_atr: 5 } as never))).toBe(false);
+    expect(keeps("E18c", 1, tag(1, 0.8, 0.8, "XLV", { d_sr_res_atr: 1.0, d_sr_sup_atr: 0 } as never))).toBe(true);
+    expect(keeps("E18c", 1, tag(1, 0.8, 0.8, "XLV", { d_sr_res_atr: null, d_sr_sup_atr: 0 } as never))).toBe(true);
   });
-  it("E18d: room below 1 ATR is skipped, exactly 1.0 kept, open air kept, a missing HTF row dropped", () => {
-    const room = (htf: FunnelTrade["htf"], dir: 1 | -1 = 1) => sizeOf("E18d", dir, e18Tag({ t: trade({ scanId: D, dir, htf }), sectorEtf: "XLV" }, dir === 1 ? ctx({ [D]: "UP" }, { [D]: "UP" }) : ctx({ [D]: "DOWN" }, { [D]: "DOWN" })));
-    expect(room({ d_sr_res_atr: 0.99 })).toBe(0);
-    expect(room({ d_sr_res_atr: 1.0 })).toBe(1);
-    expect(room({ d_sr_res_atr: null })).toBe(1);
-    expect(room({ d_sr_sup_atr: 0.5 }, -1)).toBe(0);
-    expect(room({ d_sr_sup_atr: 0.5, d_sr_res_atr: 3 })).toBe(1);
-    expect(room(undefined)).toBe(0);
+  it("skips a short with d_sr_sup_atr < 1.0 and reads the support side for shorts", () => {
+    expect(keeps("E18c", -1, tag(-1, -0.8, -0.8, "XLV", { d_sr_res_atr: 0, d_sr_sup_atr: 0.5 } as never))).toBe(false);
+    expect(keeps("E18c", -1, tag(-1, -0.8, -0.8, "XLV", { d_sr_res_atr: 0, d_sr_sup_atr: 2 } as never))).toBe(true);
   });
-  it("E18d keeps a no-sector trade at x1.0 (the E18b drop no longer applies)", () => {
-    expect(sizeOf("E18d", -1, tag(-1, "DOWN", null, null))).toBe(0.75);
+  it("a trade with no HTF row is no trade, tagged null", () => {
+    const g = e18Tag({ t: { ...trade({ scanId: D, dir: 1 }), htf: undefined } as FunnelTrade, sectorEtf: "XLV" }, ctx(0.8, 0.8));
+    expect(g.room).toBeNull();
+    expect(keeps("E18c", 1, g)).toBe(false);
+    expect(keeps("E18b", 1, g)).toBe(true);
   });
-  it("E18c-i uses the sector's own closes", () => {
-    const flat = rep(100, 60);
-    const up = [...flat, ...Array.from({ length: 80 }, (_, k) => 100 + 2 * (k + 1))];
-    const j = Array.from({ length: up.length }, (_, k) => k).find((k) => crossAt(up, k) === 1)!;
-    const d = `d${j + 10}`;
-    const sec: BiasSeries = { ...ser({ [d]: "UP" }), closes: up, index: new Map([[d, j + 10]]) };
-    const cl: E18Context = { spy: ser({ [d]: "UP" }), sectors: new Map([["XLV", sec]]) };
-    expect(sizeOf("E18c-i", 1, e18Tag({ t: trade({ scanId: d, dir: 1 }), sectorEtf: "XLV" }, cl))).toBe(1);
-    expect(sizeOf("E18c-i", -1, e18Tag({ t: trade({ scanId: d, dir: -1 }), sectorEtf: "XLV" }, cl))).toBe(0);
+  it("needs E18b first: no sector, no E18c", () => {
+    expect(keeps("E18c", 1, tag(1, 0.8, 0.8, null))).toBe(false);
   });
 });
 
-describe("23aj STP-state variants", () => {
-  const stpCtx = (spyMa: number | null, secMa: number | null, spyHtf: number | null = null, secHtf: number | null = null): E18Context => ({
-    spy: ser({ [D]: "UP" }, { ma: { [D]: spyMa }, htf: { [D]: spyHtf } }),
-    sectors: new Map([["XLV", ser({ [D]: "UP" }, { ma: { [D]: secMa }, htf: { [D]: secHtf } })]]),
-  });
-  const g = (c: E18Context, dir: 1 | -1 = 1, sectorEtf: string | null = "XLV") => e18Tag({ t: trade({ scanId: D, dir }), sectorEtf }, c);
-  it("stp_ma_state: +1 uses the UP weights, -1 the DOWN weights, 0 is 0.5 for both directions", () => {
-    expect([stpLadderSize(1, 1), stpLadderSize(1, -1), stpLadderSize(-1, 1), stpLadderSize(-1, -1)]).toEqual([1, 0.25, 0.25, 0.75]);
-    expect([stpLadderSize(0, 1), stpLadderSize(0, -1)]).toEqual([0.5, 0.5]);
-    expect(stpLadderSize(null, 1)).toBe(0);
-  });
-  it("stp_htf_opens: +-0.5 are not mapped to a direction; they are 0.5 / 0.5 rows", () => {
-    for (const v of [0.5, -0.5, 0]) expect([stpLadderSize(v, 1), stpLadderSize(v, -1)]).toEqual([0.5, 0.5]);
-  });
-  it("sector multiplier by sign family; a missing sector is x1.0", () => {
-    expect(stpSectorMult(1, 1)).toBe(1);
-    expect(stpSectorMult(1, -1)).toBe(0.5);
-    expect(stpSectorMult(-1, -1)).toBe(1);
-    expect(stpSectorMult(0, 0)).toBe(1);
-    expect(stpSectorMult(0, 1)).toBe(0.5);
-    expect(stpSectorMult(1, "no-sector")).toBe(1);
-    expect(stpSectorMult(1, null)).toBe(1);
-  });
-  it("E18-stp-ma sizes from the STP script state, E18-stp-htf from the opens state", () => {
-    expect(sizeOf("E18-stp-ma", 1, g(stpCtx(1, 1)))).toBe(1);
-    expect(sizeOf("E18-stp-ma", 1, g(stpCtx(1, -1)))).toBe(0.5);
-    expect(sizeOf("E18-stp-ma", -1, g(stpCtx(-1, -1), -1))).toBe(0.75);
-    expect(sizeOf("E18-stp-ma", 1, g(stpCtx(0, 0)))).toBe(0.5);
-    expect(sizeOf("E18-stp-ma", 1, g(stpCtx(null, 1)))).toBe(0);
-    expect(sizeOf("E18-stp-htf", 1, g(stpCtx(null, null, 1, 1)))).toBe(1);
-    expect(sizeOf("E18-stp-htf", 1, g(stpCtx(null, null, 0.5, 1)))).toBe(0.5);
-    expect(sizeOf("E18-stp-htf", 1, g(stpCtx(null, null, 0.5, -1)))).toBe(0.25);
-    expect(sizeOf("E18-stp-htf", -1, g(stpCtx(null, null, -1, -1), -1))).toBe(0.75);
-    expect(sizeOf("E18-stp-htf", 1, g(stpCtx(1, 1, 1, 1), 1, null))).toBe(1);
-  });
-  it("biasSeries fills the STP states from bars up to each date", () => {
-    const bars = walk(140, 3);
-    const a = biasSeries(bars);
-    const changed = biasSeries(bars.map((b, i) => (i > 100 ? { ...b, close: b.close * 4, open: (b.open ?? b.close) * 4 } : b)));
-    const d = String(new Date(bars[100].time! * 1000).toISOString().slice(0, 10));
-    expect(a.ma.has(d) && a.htf.has(d)).toBe(true);
-    expect(changed.ma.get(d)).toBe(a.ma.get(d));
-    expect(changed.htf.get(d)).toBe(a.htf.get(d));
-    expect([1, 0, -1]).toContain(a.ma.get(d));
-  });
-});
-
-describe("23aj sized-weighted R", () => {
-  it("sum(size x R) / sum(size) is R per unit of risk deployed; per trade divides by the count", () => {
-    const w = weighted([
-      { t: trade({ scanId: D, dir: 1, netR: 2, controlNetR: 1 }), w: 1 },
-      { t: trade({ scanId: D, dir: 1, netR: -1, controlNetR: null }), w: 0.25 },
-      { t: trade({ scanId: D, dir: 1, netR: 1, controlNetR: 0 }), w: 0.75 },
-    ]);
-    expect(w.risk).toBeCloseTo(2);
-    expect(w.sizedR).toBeCloseTo(2 - 0.25 + 0.75);
-    expect(w.perRisk).toBeCloseTo(2.5 / 2);
-    expect(w.perTrade).toBeCloseTo(2.5 / 3);
-    expect(w.control).toBeCloseTo((1 * 1 + 0.75 * 0) / 1.75);
-  });
-  it("is null with nothing deployed", () => {
-    expect(weighted([]).perRisk).toBeNull();
+describe("23aj threshold sensitivity", () => {
+  it("0.33 admits a 0.4 score that 0.5 calls CHOP; 0.67 rejects a 0.6 that 0.5 calls UP", () => {
+    expect(spyBias(tag(1, 0.4, null))).toBe("CHOP");
+    expect(spyBias(tag(1, 0.4, null), 0.33)).toBe("UP");
+    expect(spyBias(tag(1, 0.6, null), 0.67)).toBe("CHOP");
+    expect(keeps("E18a", 1, tag(1, 0.4, null), 0.33)).toBe(true);
+    expect(keeps("E18a", 1, tag(1, 0.4, null), 0.5)).toBe(false);
+    expect(keeps("E18a", 1, tag(1, 0.6, null), 0.67)).toBe(false);
   });
 });
 
 describe("23aj SPY sessions and whipsaw", () => {
-  it("counts sessions per state and state changes by year, ignoring n/a gaps", () => {
-    const spy = ser({ "2022-01-03": "UP", "2022-01-04": "UP", "2022-01-05": "DOWN", "2022-01-06": null, "2022-01-07": "DOWN", "2022-01-10": "UP", "2023-01-03": "UP" });
-    const t = spyYearTable(spy, [...spy.states.keys()]);
-    expect(t[0]).toMatchObject({ year: "2022", changes: 2, counts: { UP: 3, DOWN: 2, "n/a": 1, EARLY_UP: 0, EARLY_DOWN: 0 } });
-    expect(t[1]).toMatchObject({ year: "2023", changes: 0 });
+  it("counts sessions per bias and changes by year, ignoring n/a gaps", () => {
+    const spy = ser({
+      "2022-01-03": pt(0.9), "2022-01-04": pt(0.9), "2022-01-05": pt(-0.9), "2022-01-06": pt(null), "2022-01-07": pt(-0.9), "2022-01-10": pt(0.9), "2022-01-11": pt(0), "2023-01-03": pt(0.9),
+    });
+    const t = spyYearTable(spy, [...spy.points.keys()]);
+    expect(t[0]).toMatchObject({ year: "2022", changes: 3, counts: { UP: 3, DOWN: 2, CHOP: 1, "n/a": 1 } });
+    expect(t[1]).toMatchObject({ year: "2023", changes: 1 }); // CHOP in 2022 to UP in 2023 carries across the year
   });
 });
 
 describe("23aj report", () => {
   const dates = ["2021-03-01", "2022-02-28", "2022-06-01", "2023-03-01"];
-  const states = Object.fromEntries(dates.map((d) => [d, "DOWN" as BiasState]));
-  const c = ctx(states, states);
+  const spy = ser(Object.fromEntries(dates.map((d) => [d, pt(-0.8, { wk: "below", mo: null })])));
+  const xlv = ser(Object.fromEntries(dates.map((d) => [d, pt(-0.7, { wk: "below", mo: "below" })])));
+  const c: E18Context = { spy, sectors: new Map([["XLV", xlv]]) };
   const rows: E18Row[] = [
     { t: trade({ scanId: "2022-02-28", dir: -1, netR: 2, controlNetR: 0.5 }), sectorEtf: "XLV" },
     { t: trade({ scanId: "2022-06-01", dir: -1, netR: 1, controlNetR: 0, type: "butn" }), sectorEtf: null },
     { t: trade({ scanId: "2023-03-01", dir: 1, netR: -1, controlNetR: 0 }), sectorEtf: "XLV" },
     { t: trade({ scanId: "2021-03-01", dir: -1, netR: 1, controlNetR: 0, path: { atrEntry: 1.2 } as never }), sectorEtf: "XLV" },
   ];
-  const lines = e18Lines(rows, c, { date: "2026-12-15", commit: "abc1234", from: "2021-03-01", to: "2023-03-01", symbols: 4, sessions: dates, cuts: { mid: "2022-06-01", heldFrom: "2023-01-01" }, spot: e18Spot(rows, c, { symbol: "HUM", date: D, type: "inside", dir: -1 }) });
+  const lines = e18Lines(rows, c, { date: "2026-12-21", commit: "abc1234", from: "2021-03-01", to: "2023-03-01", symbols: 4, sessions: dates, cuts: { mid: "2022-06-01", heldFrom: "2023-01-01" }, spot: e18Spot(rows, c, { symbol: "HUM", date: D, etf: "XLV" }) });
   const text = lines.join("\n");
-  it("quotes Chris (original and the amendment), lists the tries, the ladder and the tables, with the no-sector row", () => {
-    expect(text).toContain(E18_CHRIS_QUOTE);
-    expect(text).toContain(E18_CHRIS_QUOTE_2);
-    expect(text).toContain(E18_CHRIS_QUOTE_3);
+  const row = (name: string) => lines.find((l) => l.startsWith(`| ${name} |`))!.split("|").map((x) => x.trim());
+  it("quotes Chris (every version), lists the three tries and the tables, with the no-sector row", () => {
+    for (const q of [E18_CHRIS_QUOTE, E18_CHRIS_QUOTE_2, E18_CHRIS_QUOTE_3, E18_CHRIS_QUOTE_4]) expect(text).toContain(q);
     for (const v of E18_VARIANTS) expect(text).toContain(`**${v}:**`);
-    for (const h of ["Table 1", "Table 2", "Table 3", "Table 4", "Table 5", "Table 6", "Table 7", "Table 8", "Promotion bar", "Short side and 2022", "Spot check", "R per unit risk", "mirror assumption"]) expect(text).toContain(h);
+    for (const h of ["Table 1a", "Table 1b", "Table 2a", "Table 2b", "Table 3", "Table 4", "Promotion bar", "Short side and 2022", "Spot check", "Sensitivity", "MA score", "HTF score"]) expect(text).toContain(h);
     expect(text).toContain("| no-sector | short |");
     expect(text).toContain(`Count of tries: ${E18_TRIES}.`);
   });
   it("leaves the ATR14 < $1.50 split out of every set", () => {
-    expect(text).toContain("| base (no filter) | 3 |");
+    expect(row("base (no filter)")[2]).toBe("3");
   });
-  it("sizes the ladder sets: E18a keeps both directions, E18b-halve keeps the no-sector trade at x1.0", () => {
-    const row = (name: string) => lines.find((l) => l.startsWith(`| ${name} |`))!.split("|").map((x) => x.trim());
-    // risk deployed, sized total R, R per unit risk: shorts in DOWN 0.75 (2 and 1), long 0.25 (-1)
-    const a = row("E18a");
-    expect(a[2]).toBe("3");
-    expect(a[9]).toBe("1.8"); // risk deployed 0.75 + 0.75 + 0.25 = 1.75
-    expect(a[10]).toBe("2.0"); // sized total R 0.75 x 2 + 0.75 x 1 - 0.25
-    expect(Number(a[11])).toBeCloseTo(2 / 1.75, 3); // R per unit risk
-    expect(Number(a[13])).toBeCloseTo(2 / 3, 3); // sized R per trade
-    expect(row("E18b-halve")[2]).toBe("3");
-    expect(row("E18b")[2]).toBe("2");
+  it("filters: E18a keeps the two DOWN shorts, E18b drops the no-sector one, E18c keeps the one with room", () => {
+    expect(row("E18a")[2]).toBe("2");
+    expect(row("E18b")[2]).toBe("1");
+    expect(row("E18c")[2]).toBe("1");
   });
-  it("shows the spot check with the SPY and sector states and the sizes", () => {
+  it("sensitivity rows at 0.33, 0.5 and 0.67 for every try", () => {
+    for (const v of E18_VARIANTS) for (const th of ["0.33", "0.5 (as specified)", "0.67"]) expect(text).toContain(`| ${v} | ${th} |`);
+  });
+  it("weekly and monthly 20/50 tables carry the n/a (< 50 periods) row", () => {
+    expect(text).toContain("n/a (< 50 periods)");
+    expect(text).toContain("| below | n/a (< 50 periods) | short |");
+  });
+  it("shows the spot check with SPY and sector scores and bias", () => {
+    expect(text).toContain(`${D}: SPY: MA score`);
+    expect(text).toContain("bias DOWN");
     expect(text).toContain("HUM inside short triggered 2022-02-28");
-    expect(text).toContain("SPY DOWN, sector XLV DOWN");
-    expect(text).toContain("E18a 0.75");
-    expect(e18Spot(rows, c, { symbol: "HUM", date: "2020-01-01", type: "inside", dir: 1 })[0]).toContain("not in this run's trades");
+    expect(e18Spot(rows, c, { symbol: "HUM", date: "2020-01-01", etf: "XLV" }).join(" ")).toContain("no trade in this run");
   });
   it("flags shorts whose R is mostly from 2022", () => {
-    const sh = shortsFrom2022(rows.map((r) => ({ row: r, g: e18Tag(r, c) })).filter((x) => x.row.t.path && (x.row.t.path as { atrEntry: number }).atrEntry >= 1.5));
+    const sh = shortsFrom2022(rows.filter((r) => r.t.path && (r.t.path as { atrEntry: number }).atrEntry >= 1.5).map((r) => ({ row: r })));
     expect(sh).toMatchObject({ total: 3, in2022: 3, flag: true });
     expect(text).toContain("SHORT R MOSTLY FROM 2022");
-    const lost = shortsFrom2022([{ row: { t: trade({ scanId: "2022-02-28", dir: -1, netR: -1 }), sectorEtf: null } }]);
-    expect(lost.flag).toBe(false);
+    expect(shortsFrom2022([{ row: { t: trade({ scanId: "2022-02-28", dir: -1, netR: -1 }), sectorEtf: null } }]).flag).toBe(false);
   });
-  it("logs one pre-run row per try, count of tries 8", () => {
-    expect(E18_TRIES).toBe(8);
+  it("logs one pre-run row per try, count of tries 3", () => {
+    expect(E18_TRIES).toBe(3);
     for (const v of E18_VARIANTS as readonly E18Variant[]) {
-      const row = e18ExperimentRow(v, { number: 40, date: "2026-12-15", commit: "abc1234", reportPath: "scripts/output/explore-e18-2026-12-15.md" });
-      expect(row).toContain(`Exploration ${v}`);
-      expect(row).toContain("pending");
-      expect(row.split("|").length).toBe(16);
+      const r = e18ExperimentRow(v, { number: 40, date: "2026-12-21", commit: "abc1234", reportPath: "scripts/output/explore-e18-2026-12-21.md" });
+      expect(r).toContain(`Exploration ${v}`);
+      expect(r).toContain("pending");
+      expect(r.split("|").length).toBe(16);
     }
   });
 });

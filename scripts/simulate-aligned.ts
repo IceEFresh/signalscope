@@ -12,7 +12,7 @@
 //     -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT=$(git rev-parse --short HEAD) \
 //     harvester npx tsx scripts/simulate-aligned.ts
 // 23c exploration E1 (writes its 6 experiment rows before simulating): the same command with --years 5 --explore e1
-// Options: --years 2, --dry-run (summary only), --htf-csv (23j: only the trades CSV with the HTF assessment columns), --portfolio (23ag: the portfolio simulation of E15b and the BUTN base, descriptive; writes scripts/output/portfolio-<date>.md only), --explore e1 … e18 (23c–23aj explorations only, e18 = 23aj top-down bias, SPY then sector SPDR 20/50 state on p3k3_all, e17 = 23ai U-turn quality and the course Mechanical, e16 = 23ae higher-timeframe inside bars and volatility contraction, e15 = 23ab market-regime filters on the BUTN-long base, e14 = 23y wider initial stop on BUTN longs, e11 = 23q market / sector reversal protection, e12 = 23r sympathetic earnings protection, e13 = 23t inside-day stop placement: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts), --vault --candidates <file> (23v: the vault run, window 2016-12-01 to 2021-11-30, only the candidates in the file; see scripts/vault-run.ts), --bar <population> (23x: the promotion bar on the 5-year backfill, alone; e3:base only; logs its row, writes scripts/output/bar-<population, colon as hyphen>-<date>.md), --from / --to (23b vault window: refused unless --vault --candidates is given), --tag <t> (23o2: -<t> on the exploration file names), --live-layers (23o2: the P3-0k layers use the live universe's profiles only, the pre-23o2 basis; by default they use the live universe, then the 23o research profile cache), --groups (23o: only the groups report, tradable-member coverage and descriptive splits, and the trades CSV with the HTF and group columns; no log rows). The plain run also carries the 23o columns and sections.
+// Options: --years 2, --dry-run (summary only), --htf-csv (23j: only the trades CSV with the HTF assessment columns), --portfolio (23ag: the portfolio simulation of E15b and the BUTN base, descriptive; writes scripts/output/portfolio-<date>.md only), --explore e1 … e18 (23c–23aj explorations only, e18 = 23aj top-down bias, SPY then sector SPDR MA and HTF bias score filter on p3k3_all, e17 = 23ai U-turn quality and the course Mechanical, e16 = 23ae higher-timeframe inside bars and volatility contraction, e15 = 23ab market-regime filters on the BUTN-long base, e14 = 23y wider initial stop on BUTN longs, e11 = 23q market / sector reversal protection, e12 = 23r sympathetic earnings protection, e13 = 23t inside-day stop placement: each logs its 6 experiment rows first, then writes scripts/output/explore-e1|e2-<date>.md and nothing else), --forward (22z forward tests F1 / F2 on the live bar store), --stop05-backfill (the one descriptive F2 run; see scripts/forward-run.ts), --vault --candidates <file> (23v: the vault run, window 2016-12-01 to 2021-11-30, only the candidates in the file; see scripts/vault-run.ts), --bar <population> (23x: the promotion bar on the 5-year backfill, alone; e3:base only; logs its row, writes scripts/output/bar-<population, colon as hyphen>-<date>.md), --from / --to (23b vault window: refused unless --vault --candidates is given), --tag <t> (23o2: -<t> on the exploration file names), --live-layers (23o2: the P3-0k layers use the live universe's profiles only, the pre-23o2 basis; by default they use the live universe, then the 23o research profile cache), --groups (23o: only the groups report, tradable-member coverage and descriptive splits, and the trades CSV with the HTF and group columns; no log rows). The plain run also carries the 23o columns and sections.
 
 import "dotenv/config";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -331,7 +331,7 @@ async function main() {
     console.log(`[explore e15] logged experiment rows ${n0}-${n0 + E15_VARIANTS.length - 1} in ${LOG_PATH}`);
   }
 
-  // 23aj: the eight E18 tries are logged before the run
+  // 23aj: the three E18 tries are logged before the run
   const e18 = explore === "e18" ? { rows: [] as E18Row[], date: now.toISOString().slice(0, 10), commit: commitId() } : null;
   if (e18) {
     const md = readFileSync(LOG_PATH, "utf8");
@@ -682,7 +682,7 @@ async function main() {
       continue;
     }
     if (e18) {
-      // 23aj: p3k3_all under exit B with its 23j columns (sec_rank, d_sr_*); the bias filters split it afterwards
+      // 23aj: p3k3_all under exit B with its 23j columns (d_sr_*); the bias filters split it afterwards
       const c3 = p3k3Candidates(input, layers, ctx);
       const r = simulateFunnelSymbol(input, c3, "p3k3_all", "stop", ctx, p3k3SimOptions("p3k3_all"));
       htf?.tag(r.trades, bars, sessions, sectorEtf, industryEtf);
@@ -1115,7 +1115,7 @@ async function main() {
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(trades18.filter(isHeadline).map((t) => t.scanId)) };
     const reportPath = `scripts/output/explore-e18-${e18.date}${runTag}.md`;
     mkdirSync("scripts/output", { recursive: true });
-    const spot = e18Spot(e18.rows, e18Ctx, { symbol: "HUM", date: "2022-02-28", type: "inside", dir: 1 });
+    const spot = e18Spot(e18.rows, e18Ctx, { symbol: "HUM", date: "2022-02-28", etf: "XLV" });
     writeFileSync(reportPath, e18Lines(e18.rows, e18Ctx, { universe: uLine, date: e18.date, commit: e18.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, sessions: sessionList, cuts, spot }).join("\n"));
     writeFileSync(`scripts/output/explore-e18-${e18.date}${runTag}-trades.csv`, alignedTradesCsv(trades18));
     console.log(`[explore e18] ${used} symbols, ${trades18.length} trades. Report: ${reportPath}`);
