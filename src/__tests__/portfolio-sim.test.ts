@@ -5,12 +5,13 @@ import { e3SymbolRun, layersFor, symbolInputFor, type E3SymbolArgs } from "@/lib
 import type { FunnelContext } from "@/lib/eval/funnel-sim";
 import { walk } from "./fixtures/vault/vault-root";
 import { E15_VARIANTS, e15Lines, type E15Regimes } from "@/lib/eval/explore-e15";
-import { PF_SAME_DAY_ORDER, PORTFOLIO_RULES, pfControls, pfTrades, portfolioLines, runPortfolio, type PfRules, type PfTrade } from "@/lib/eval/portfolio-sim";
+import { PF_CAPS, PF_CLUSTER_MIN, PF_MODES, PF_RISKS, PF_SAME_DAY_ORDER, PORTFOLIO_RULES, pfControls, pfTrades, portfolioLines, runPortfolio, skipDiagnostics, type PfRules, type PfTrade } from "@/lib/eval/portfolio-sim";
+import { simulateExit } from "@/lib/eval/stp-sim";
 
 // Hand-made numbers only: no real results.
 const days = (n: number) => Array.from({ length: n }, (_, i) => `2025-01-${String(i + 1).padStart(2, "0")}`);
 const S = days(28);
-const t = (symbol: string, fill: string, exit: string, r: number): PfTrade => ({ symbol, fill, exit, r });
+const t = (symbol: string, fill: string, exit: string, r: number, release?: string | null): PfTrade => ({ symbol, fill, exit, r, ...(release !== undefined ? { release } : {}) });
 const rules = (o: Partial<PfRules> = {}): PfRules => ({ ...PORTFOLIO_RULES, ...o });
 
 describe("23ag caps and skip counting", () => {
@@ -175,5 +176,163 @@ describe("23ag control dates are opt-in", () => {
       expect(x.controlExitDate! >= x.controlFillDate!).toBe(true);
     }
     for (const x of on.filter((y) => y.controlNetR == null)) expect(x.controlFillDate).toBeNull();
+  });
+});
+
+
+describe("23ag2 risk released at breakeven", () => {
+  const rel = (o: Partial<PfRules> = {}) => rules({ riskPct: 0.02, riskRelease: true, ...o });
+  // 2% each, 6% cap: three positions fill the risk cap
+  const three = (release: string | null | undefined) => [t("A", "2025-01-02", "2025-01-20", 1, release), t("B", "2025-01-03", "2025-01-20", 1), t("C", "2025-01-04", "2025-01-20", 1)];
+  it("a position released at breakeven frees its risk for a later entry; without the release the entry is skipped", () => {
+    const later = t("D", "2025-01-10", "2025-01-21", 1);
+    const held = runPortfolio([...three("2025-01-08"), later], S, rules({ riskPct: 0.02 }));
+    expect([held.taken, held.skippedRisk]).toEqual([3, 1]);
+    const freed = runPortfolio([...three("2025-01-08"), later], S, rel());
+    expect([freed.taken, freed.skippedRisk]).toEqual([4, 0]);
+  });
+  it("a trade that never reaches breakeven holds its risk to exit, in both modes", () => {
+    const later = t("D", "2025-01-10", "2025-01-21", 1);
+    for (const release of [null, undefined]) {
+      const r = runPortfolio([...three(release), later], S, rel());
+      expect([r.taken, r.skippedRisk]).toEqual([3, 1]);
+    }
+  });
+  it("the release takes effect on its date: an entry on that date sees it released, one the day before does not", () => {
+    const base = three("2025-01-10");
+    const onDate = runPortfolio([...base, t("D", "2025-01-10", "2025-01-21", 1)], S, rel());
+    expect(onDate.taken).toBe(4);
+    const before = runPortfolio([...base, t("D", "2025-01-09", "2025-01-21", 1)], S, rel());
+    expect(before.taken).toBe(3);
+  });
+  it("the position cap is unchanged: a released position still holds its slot", () => {
+    const ts = [t("A", "2025-01-02", "2025-01-20", 1, "2025-01-03"), t("B", "2025-01-03", "2025-01-20", 1), t("C", "2025-01-10", "2025-01-21", 1)];
+    const r = runPortfolio(ts, S, rules({ riskRelease: true, maxPositions: 2 }));
+    expect([r.taken, r.skippedPositions, r.skippedRisk]).toEqual([2, 1, 0]);
+  });
+  it("a trade released after its exit date or never changes nothing: both modes agree when no trade has a release date", () => {
+    const ts = [t("A", "2025-01-02", "2025-01-09", 1), t("B", "2025-01-03", "2025-01-10", -1), t("C", "2025-01-06", "2025-01-12", 2)];
+    const a = runPortfolio(ts, S, rules({ riskRelease: false }));
+    const b = runPortfolio(ts, S, rules({ riskRelease: true }));
+    expect([b.taken, b.finalEquity, b.maxDd]).toEqual([a.taken, a.finalEquity, a.maxDd]);
+  });
+  it("P&L is unchanged by the release: it only changes which trades are taken (sizing is from realized equity)", () => {
+    const r = runPortfolio([t("A", "2025-01-02", "2025-01-05", 2, "2025-01-03")], S, rules({ riskRelease: true }));
+    expect(r.finalEquity).toBeCloseTo(102_000, 6);
+  });
+});
+
+describe("23ag2 skip diagnostics", () => {
+  // three candidates on 01-02 (a cluster day), one on 01-03, one on 01-04; 2% risk, 6% cap: the 4th and 5th are skipped
+  const ts = [t("A", "2025-01-02", "2025-01-20", 2), t("B", "2025-01-02", "2025-01-20", 1), t("C", "2025-01-02", "2025-01-20", 0), t("D", "2025-01-03", "2025-01-20", -1), t("E", "2025-01-04", "2025-01-20", 3)];
+  const r = runPortfolio(ts, S, rules({ riskPct: 0.02 }));
+  it("counts taken and skipped with their mean R", () => {
+    const d = skipDiagnostics(r, ts);
+    expect([d.candidates, d.taken, d.skipped]).toEqual([5, 3, 2]);
+    expect(d.takenMeanR).toBeCloseTo(1, 12);
+    expect(d.skippedMeanR).toBeCloseTo(1, 12); // -1 and 3
+    expect(r.skippedTrades.map((x) => [x.symbol, x.reason])).toEqual([["D", "risk"], ["E", "risk"]]);
+  });
+  it(`gives the share of skips on days with ${PF_CLUSTER_MIN}+ same-day candidates, and the base rate of candidates on such days`, () => {
+    expect(PF_CLUSTER_MIN).toBe(3);
+    const d = skipDiagnostics(r, ts);
+    expect(d.skipShareOnClusterDays).toBe(0); // the skips are on 01-03 and 01-04, one candidate each
+    expect(d.candidateShareOnClusterDays).toBeCloseTo(3 / 5, 12);
+    const clustered = [t("A", "2025-01-02", "2025-01-20", 1), t("B", "2025-01-02", "2025-01-20", 1), t("C", "2025-01-02", "2025-01-20", 1), t("D", "2025-01-02", "2025-01-20", -1), t("E", "2025-01-03", "2025-01-20", 1)];
+    const rc = runPortfolio(clustered, S, rules({ riskPct: 0.02 }));
+    const dc = skipDiagnostics(rc, clustered);
+    expect(dc.skipped).toBe(2);
+    expect(dc.skipShareOnClusterDays).toBeCloseTo(1 / 2, 12); // D is on a cluster day, E is not
+  });
+  it("no skips: shares and the skipped mean are null", () => {
+    const d = skipDiagnostics(runPortfolio([t("A", "2025-01-02", "2025-01-03", 1)], S), [t("A", "2025-01-02", "2025-01-03", 1)]);
+    expect([d.skipped, d.skippedMeanR, d.skipShareOnClusterDays]).toEqual([0, null, null]);
+  });
+});
+
+describe("23ag2 trades carry the release date", () => {
+  it("pfTrades and pfControls pass beDate and controlBeDate through, and leave the key out when the field is absent", () => {
+    const ft = [{ symbol: "A", fillDate: "2025-01-02", exitDate: "2025-01-09", netR: 1, beDate: "2025-01-05", controlNetR: 0.5, controlFillDate: "2025-01-03", controlExitDate: "2025-01-08", controlBeDate: null }];
+    expect(pfTrades(ft)).toEqual([t("A", "2025-01-02", "2025-01-09", 1, "2025-01-05")]);
+    expect(pfControls(ft)).toEqual([t("A", "2025-01-03", "2025-01-08", 0.5, null)]);
+    expect("release" in pfTrades([{ ...ft[0], beDate: undefined }])[0]).toBe(false);
+  });
+});
+
+describe("23ag2 report", () => {
+  const md = portfolioLines(
+    [{ name: "BUTN-long base", trades: [t("A", "2025-01-02", "2025-01-09", 1, "2025-01-06"), t("B", "2025-01-02", "2025-01-10", -1), t("C", "2025-01-02", "2025-01-12", 2), t("D", "2025-02-03", "2025-02-05", -1)] }],
+    [...S, "2025-02-03", "2025-02-05"],
+    { date: "2026-12-21", commit: "abc", from: "2025-01-01", to: "2025-02-05", symbols: 2 },
+  ).join("\n");
+  it("prints both modes side by side for the set, and the rule that defines the release", () => {
+    for (const m of PF_MODES) expect(md).toContain(m.label);
+    expect(md).toContain("### Both modes side by side");
+    expect(md).toMatch(/at or beyond the position's weighted average cost/);
+    expect(md).toContain("1 of them reach breakeven");
+  });
+  it("prints the skip diagnostics and the cap x risk grid for both modes", () => {
+    expect(md).toContain("### Skip diagnostics");
+    expect(md).toContain("Skips on cluster days");
+    expect(md).toContain("Open-risk cap x risk per trade");
+    for (const cap of PF_CAPS) for (const risk of PF_RISKS) expect(md).toContain(`| ${(cap * 100).toFixed(0)}% | ${(risk * 100).toFixed(1)}% |`);
+    expect(PF_CAPS).toEqual([0.06, 0.1, 0.15]);
+    expect(PF_RISKS).toEqual([0.005, 0.01]);
+  });
+  it("keeps the 23ag sections", () => {
+    for (const x of ["risk 0.5%", "risk 2%", "cap 5 positions", "cap 20 positions", "Worst 5 months", "Monthly returns", "P&L by exit year", "## BUTN-long base"]) expect(md).toContain(x);
+  });
+});
+
+describe("23ag2 breakeven date in the simulation (opt-in, log only)", () => {
+  // a long: fill 100, risk 1, add level 102 (step 2). Bar 2 reaches it, so the stop moves to the weighted cost from bar 3.
+  const bar = (o: number, h: number, l: number, c: number) => ({ open: o, high: h, low: l, close: c, volume: 1e6, time: 0 });
+  const bars = [bar(100, 100, 99, 100), bar(100, 100.5, 99.5, 100.2), bar(100.5, 102.5, 100, 102), bar(102, 102.8, 101.5, 102.4), bar(102, 102, 90, 91)];
+  const closes = bars.map((b) => b.close);
+  const atr = bars.map(() => 1);
+  const run = (b: typeof bars, beLog?: { index: number | null }) => simulateExit(b, closes, atr, 1, 1, 100, 1, 99, 0.1, "inside", "B", 100, undefined, beLog);
+  it("records the first bar on which the stop in force is at or beyond the weighted cost, after an add", () => {
+    const log = { index: null as number | null };
+    const x = run(bars, log);
+    expect(x.adds).toBeGreaterThan(0);
+    expect(log.index).toBe(3);
+  });
+  it("a trade that never gets its stop to cost records null", () => {
+    const flat = [bar(100, 100, 99, 100), bar(100, 100.5, 99.5, 100.2), bar(100.2, 100.8, 99.6, 100.1), bar(100, 100.4, 98, 98.5)];
+    const log = { index: null as number | null };
+    run(flat, log);
+    expect(log.index).toBeNull();
+  });
+  it("the log never changes the result", () => {
+    const log = { index: null as number | null };
+    expect(run(bars, log)).toEqual(run(bars));
+  });
+});
+
+describe("23ag2 breakeven dates are opt-in", () => {
+  const bars = walk(6000, 7);
+  const sessions = new Set(bars.map((b) => barDateOf(b)!));
+  const args: E3SymbolArgs = { input: symbolInputFor("AAA", bars, sessions, null), layers: layersFor(new Map(), null, null), ctx: { sessions: [...sessions], events: [] } as FunnelContext, sessions, spyCloseOn: new Map(), secBars: null, sectorEtf: null, industryEtf: null, htf: null };
+  const clean = (x: FunnelTrade) => JSON.parse(JSON.stringify({ ...x, beDate: undefined, controlBeDate: undefined }));
+  it("off: no trade carries the fields; on: the same trades plus dates inside each trade's own life", () => {
+    const off = e3SymbolRun(args).trades;
+    const on = e3SymbolRun({ ...args, beDates: true }).trades;
+    expect(off.length).toBeGreaterThan(0);
+    expect(off.every((x) => !("beDate" in x) && !("controlBeDate" in x))).toBe(true);
+    expect(on.map(clean)).toEqual(off.map((x) => JSON.parse(JSON.stringify(x))));
+    expect(on.every((x) => "beDate" in x && "controlBeDate" in x)).toBe(true);
+    const got = on.filter((x) => x.beDate != null);
+    for (const x of got) {
+      expect(x.beDate! > x.fillDate).toBe(true);
+      expect(x.beDate! <= x.exitDate).toBe(true);
+    }
+    // a breakeven stop that was hit implies a release date
+    for (const x of on.filter((y) => y.reason === "be_stop")) expect(x.beDate).not.toBeNull();
+  });
+  it("with controlDates too: the control dates are the same as without beDates", () => {
+    const a = e3SymbolRun({ ...args, controlDates: true }).trades;
+    const b = e3SymbolRun({ ...args, controlDates: true, beDates: true }).trades;
+    expect(b.map((x) => [x.controlFillDate, x.controlExitDate])).toEqual(a.map((x) => [x.controlFillDate, x.controlExitDate]));
+    for (const x of b.filter((y) => y.controlBeDate != null)) expect(x.controlBeDate! <= x.controlExitDate!).toBe(true);
   });
 });

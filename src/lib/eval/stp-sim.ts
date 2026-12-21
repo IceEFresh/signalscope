@@ -510,6 +510,12 @@ export function simulateExitB(
   addStep: number,
   trailAfterR = TRAIL_AFTER_R,
   extra?: ExitExtras,
+  /**
+   * 23ag2, log only: filled with the first bar index (after the fill bar) on which the stop in force is at or beyond
+   * the position's weighted average cost (breakeven or better for the whole position). Unset: nothing is recorded
+   * and the simulation is untouched. It never changes a decision.
+   */
+  beLog?: { index: number | null },
 ): TradeExit {
   const legs: Array<{ qty: number; price: number }> = [{ qty: initialShares(baseRisk, risk), price: fill }];
   const size = () => legs.reduce((s, l) => s + l.qty, 0);
@@ -551,6 +557,7 @@ export function simulateExitB(
 
   for (let j = f; j <= last; j++) {
     const b = bars[j];
+    if (beLog && beLog.index == null && j > f && dir * (stop - avgCost()) >= -1e-9) beLog.index = j;
     // Exit D: out at the open after the bar the move ended on
     if (extra?.moveEndAt != null && extra.moveEndStop == null && j > f && j === extra.moveEndAt + 1) return done(j, b.open ?? bars[j - 1].close, "move_end");
     // Exit D, exhaustion: a stop on the end bar at the bar-stop level (the trade's own stop if that's tighter)
@@ -679,12 +686,14 @@ export function simulateExit(
   rule: ExitRule,
   baseRisk = BASE_RISK_DOLLARS,
   extra?: ExitExtras,
+  /** 23ag2: see simulateExitB; exit B only. */
+  beLog?: { index: number | null },
 ): TradeExit {
   if (rule === "A") return simulateExitA(bars, f, dir, fill, risk, stop, baseRisk);
   // §1j: add spacing from ATR14 on the trigger bar (f − 1); computeStp needs 51 bars, so it exists at a trigger.
   const m = MANAGEMENT[rule];
   const atrD = atr[f - 1] ?? atr[f] ?? risk;
-  return simulateExitB(bars, closes, atr, f, dir, fill, risk, stop, fudge, type, baseRisk, m.addAtr * atrD, m.trailAfterR, extra);
+  return simulateExitB(bars, closes, atr, f, dir, fill, risk, stop, fudge, type, baseRisk, m.addAtr * atrD, m.trailAfterR, extra, beLog);
 }
 
 /** Deterministic PRNG (mulberry32). */
