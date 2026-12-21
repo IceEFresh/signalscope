@@ -92,7 +92,7 @@ Bearish exits mirror these.
 | Score | Definition | Range |
 |---|---|---|
 | Daily MA | Weighted pairwise signs among close, SMA20, SMA50, SMA200; each pair weighted by its longer period (20, 50, 200, 50, 200, 200; total 720) | -1 to +1, na under 200 sessions |
-| HTF MA | The same on close, SMA10, SMA20, SMA50 of completed weekly and monthly bars (10, 20, 50, 20, 50, 50; total 200); 2/3 monthly + 1/3 weekly | -1 to +1, na under 50 completed bars |
+| HTF MA | The same on close, SMA10, SMA20, SMA50 of completed weekly and monthly bars (10, 20, 50, 20, 50, 50; total 200); 2/3 monthly + 1/3 weekly | -1 to +1; with 20 to 49 completed bars a frame uses its 10/20 pair (weights 10, 20, 20; total 50), as E18 does; na under 20 |
 | HTF opens | 2/3 sign(close - calendar month open) + 1/3 sign(close - calendar week open) | -1 to +1 |
 
 - **Bias score** = mean of the three. UP at >= +0.5, DOWN at <= -0.5, else CHOP; the threshold is an input. A missing score is never 0: any na gives "n/a".
