@@ -216,3 +216,5 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-21 | 23am Pine STP Bias indicator (plan/23am-pine-stp-bias), new, docs only | sonnet (claude-sonnet-5-5) | New. Table row: Haiku (docs-only) to Sonnet (new logic in Pine). Not run in TradingView here; Chris checks the table against the E18 report. |
 | 2026-12-21 | PR #195 (23aj) merge of main (871733f, #196) | sonnet (claude-sonnet-5-5) | Conflicts in DECISIONS and PHASE3-PREP, both additions; both kept. No code change. |
 | 2026-12-21 | PR #195 (23aj) merge of main (3eac5e7, #197, E19) | sonnet (claude-sonnet-5-5) | Conflicts in WORKFLOW, `run-after.sh` and `simulate-aligned.ts`, all additions; both kept, the E18 step before E19. No logic changed. |
+| 2026-12-21 | PR #195 (23aj) merge of main (871733f, #196) | sonnet (claude-sonnet-5-5) | Conflicts in DECISIONS and PHASE3-PREP, both additions; both kept. No code change. |
+| 2026-12-21 | PR #195 (23aj) merge of main (3eac5e7, #197, E19) | sonnet (claude-sonnet-5-5) | Conflicts in WORKFLOW, `run-after.sh` and `simulate-aligned.ts`, all additions; both kept, the E18 step before E19. No logic changed. |
