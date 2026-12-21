@@ -447,6 +447,19 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests (fixtures, no network):** the lower-low run count; the undercut; well-bid week and month on calendar weeks, including a partial week; the calendar-week option leaves 23j output unchanged; the SMA slopes; E17e's 4-week window; marked R at day N; look-ahead (bars after D change nothing); E13, E14, E15 and E16 outputs unchanged.
    - **Not in this item:** shorts, the vault, or any default change.
 
+23ak. **Exploration E19: the entry gate from the week open to the month open** (Chris, 2026-12-21 09:52 ET; Sonnet tier; exploration on the 5-year backfill, PHASE3-PREREG "Research protocol"; as built in PHASE3-PREP "23ak"). Branch `plan/23ak-explore-e19`. Log only: no default rule, score, stage, label, live code or Pine change. Chris: "Let's tweak the entry rule. Monthly open is more significant than the weekly. HTF opens still affect position size." Three tries, each logged as a row in `scripts/backtesting-experiments.md` before the run. No result numbers on GitHub.
+   - **Where the rule lives:** the opens gate is `opensV2` and the opens size input `monthlyAndRolling20Green` (both `aligned-v2.ts`, also read by `stp-live.ts` `liveStpKeys`, so left as they are); `p3k3Candidates` applies them to every trigger and `p3k3Size` halves once when the size input is false. E19 gets its own gate and size functions in `explore-e19.ts`.
+   - **Population:** the p3k3 population (MA gate, a named screen, earnings ≤ 5 excluded, R/R ≥ 3, optimal entry, room to 3R) on the rolling inside, BUTN-long and BRUTN-short triggers, with only the opens gate and the opens size input swapped per variant. Mech1 and mech2 (trend from the MAs) are untouched. Headline ATR14 at D ≥ $1.50, 23e screen, exit B with the event and earnings rules, stop entry, E3's matched control, halves and newest-30%, and the 7-check promotion bar, as E16 / E17.
+   - **Variants (shorts mirrored):**
+     - **E19-current:** the existing rule, the reference (not a try): close beyond the weekly OR the rolling-5 open; size input = the calendar month AND the rolling-20 open.
+     - **E19a:** gate = close beyond the calendar month open OR the rolling-20 open (open[19]); size input = the calendar week AND the rolling-5 open (open[4]) both green, else one halving; every other size layer and the 0.25 floor unchanged.
+     - **E19b:** gate = close beyond the calendar month open only; size input as E19a.
+     - **E19c:** gate = close beyond the calendar month open AND the week open; size input unchanged from current.
+   - **Report:** `scripts/output/explore-e19-<date>.md`. Per variant and per group (all four, inside long, inside short, BUTN long, BRUTN short): trades, net R, control R, vs control, win rate, ≥ 3R, total R unsized and sized, halves, newest 30%, R by year, the promotion-bar checks; then a table of the trades each variant adds and drops against current with the mean R of each group.
+   - **NAS:** a step in `scripts/nas/run-after.sh` (`--years 5 --explore e19`, the usual heap and experiments-log mounts), `explore-e19-*.md` on the Send line, the single command at the top of the module.
+   - **Tests (fixtures, no network):** each gate above, below and at equality of each open, long and short; the first day of a month and of a week; a missing open; current equals `opensV2` and `monthlyAndRolling20Green` on every bar; the swapped size input and the floor; the symbol run reproduces the p3k3 run for current; bars after D change nothing.
+   - **Not in this item:** the rolling triggers' own trend test (`stp-rolling.ts`), shorts beyond the four groups, the vault, or any default change.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:

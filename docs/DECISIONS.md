@@ -2,6 +2,12 @@
 
 Chris's decisions, newest first: the date, his words where given, and what changed. Every session reads this file (see WORKFLOW "Decisions live in the repo"). Earlier decisions (Phases 1 to 3, up to 2026-11-30) live in PLAN.md, PHASE3-PREREG.md and PHASE3-PREP.md.
 
+## 2026-12-21
+
+### Entry gate from the week open to the month open (23ak)
+- **E19 approved** by Chris (2026-12-21 09:52 ET, from the run message). Chris: "Let's tweak the entry rule. Monthly open is more significant than the weekly. HTF opens still affect position size." Three tries on the inside and U-turn entries: the gate on the calendar month OR rolling-20 open with a week-based size input (E19a), the calendar month open only (E19b), the calendar month AND week open with the size input unchanged (E19c). E19-current is the reference. Exploration only; the default gate, size, live keys and Pine are unchanged. Spec: WORKFLOW 23ak.
+- **Builder finding, Chris can overrule:** a rolling inside trigger already requires the close beyond both the rolling-5 and the rolling-20 open (`stp-rolling.ts`), so for inside trades the current gate and E19a's gate always pass. E19a changes inside trades through the size input only; E19b and E19c are the variants that can drop an inside trade. BUTN's rolling-opens test is on the bar 3 sessions back, so its gate on D can differ either way. Swapping the trigger's own trend test would change the trigger set and `stp.ts` (shared with live); it is not in this item.
+
 ## 2026-12-15
 
 ### U-turn quality and the course Mechanical (23ai)
@@ -172,3 +178,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-15 | PR #190 (23ae) fix round 2: null-stack table by year, first full-stack session, 2025-26 header sentence, test (REQUEST_CHANGES 01:46) | claude-haiku-5-5 | Fixed: by-year null table per try, header sentence, sum test. All five checks pass. Graph 5684 / 15711 (main 5620 / 15481; no import cycle). |
 | 2026-12-15 | 23ag portfolio simulation of E15b and the BUTN base (plan/23ag-portfolio-sim), new item, manual fire (re-run of the 04:28Z run, which ended with no branch) | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration module, report). No rule, score, stage, label or Pine change; adds an opt-in `controlDates` option that keeps the control fill / exit dates on `FunnelTrade` (off by default: other output byte-identical). |
 | 2026-12-15 | 23ai E17 U-turn quality and the course Mechanical (plan/23ai-explore-e17), new exploration, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration). No change to `stp-sim.ts` or `funnel-sim.ts` logic; `buildTf` gets a calendar-week option and `weeklyTriggerAt` a weeks argument, both defaults tested unchanged. Several readings written down in PHASE3-PREP 23ai (E17d size, table 1 marks), so the reviewer should confirm them. |
+| 2026-12-21 | 23ak E19 entry gate from the week open to the month open (plan/23ak-explore-e19), new exploration, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration). No change to `aligned-v2.ts`, `stp-sim.ts`, `stp-rolling.ts` or live code; two population names added to `funnel-sim.ts`. Finding recorded in DECISIONS: the rolling inside trigger already needs both rolling opens green. |
