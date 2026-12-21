@@ -59,7 +59,7 @@ import { PORTFOLIO_RULES, pfControls, pfTrades, portfolioLines } from "@/lib/eva
 import { BreadthCounter, E15_VARIANTS, dispersionRegime, e15ExperimentRow, e15Lines, e15Split, volatilityRegime, type E15Regimes } from "@/lib/eval/explore-e15";
 import { E17_TRIES, E17_VARIANTS, e17ExperimentRow, e17Lines, e17Sets, e17SymbolTrades } from "@/lib/eval/explore-e17";
 import { E16_TRIES, E16_VARIANTS, e16ExperimentRow, e16Lines, e16Sets, e16SymbolTrades, newE16Counts } from "@/lib/eval/explore-e16";
-import { E18_VARIANTS, biasSeries, e18ExperimentRow, e18Lines, e18Spot, type E18Context, type E18Row } from "@/lib/eval/explore-e18";
+import { E18_VARIANTS, biasSeries, maScoreByDate, e18ExperimentRow, e18Lines, e18Spot, type E18Context, type E18Row } from "@/lib/eval/explore-e18";
 import { E12_PEERS, E12_RUNS, E12_VARIANTS, PeerUniverse, e12CoverageLine, e12ExperimentRow, e12Lines, e12SimOptions, rankPeers, type E12Coverage } from "@/lib/eval/explore-e12";
 import { datedKinds, E11_MARKET, E11_RUNS, E11_VARIANTS, e11ExperimentRow, e11Lines, e11SimOptions, type DatedKinds, type E11Context } from "@/lib/eval/explore-e11";
 import { addTrendHazard, E5_RUNS, E5_VARIANTS, e5ExperimentRow, e5Lines, e5SimOptions, newTrendHazard, postExitMfeR } from "@/lib/eval/explore-e5";
@@ -686,7 +686,8 @@ async function main() {
       const c3 = p3k3Candidates(input, layers, ctx);
       const r = simulateFunnelSymbol(input, c3, "p3k3_all", "stop", ctx, p3k3SimOptions("p3k3_all"));
       htf?.tag(r.trades, bars, sessions, sectorEtf, industryEtf);
-      e18.rows.push(...r.trades.map((t) => ({ t, sectorEtf })));
+      const ma18 = maScoreByDate(bars);
+      e18.rows.push(...r.trades.map((t) => ({ t, sectorEtf, stockMa: ma18.get(t.scanId) ?? null })));
       if ((n + 1) % 200 === 0) console.log(`[explore e18] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       continue;
     }

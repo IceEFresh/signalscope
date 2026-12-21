@@ -3,9 +3,9 @@ import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import type { FunnelTrade } from "@/lib/eval/funnel-sim";
 import { buildTf } from "@/lib/eval/htf-features";
 import {
-  E18_CHRIS_QUOTE, E18_CHRIS_QUOTE_2, E18_CHRIS_QUOTE_3, E18_CHRIS_QUOTE_4, E18_TRIES, E18_VARIANTS, biasOf, biasScore, biasSeries, e18ExperimentRow, e18Lines, e18Spot, e18Tag, htfScore, htfThirdsAt, keeps,
+  E18_CHRIS_QUOTE, E18_CHRIS_QUOTE_2, E18_CHRIS_QUOTE_3, E18_CHRIS_QUOTE_4, E18_CHRIS_QUOTE_5, E18_CFG, E18_TRIES, E18_VARIANTS, biasOf, biasScore, biasSeries, maBucket, maScoreByDate, maScorePlain, maWeightedAt, pointScore, e18ExperimentRow, e18Lines, e18Spot, e18Tag, htfScore, htfThirdsAt, keeps,
   maScore, maSumAt, sectorBias, shortsFrom2022, spyBias, spyYearTable, tfSmaState,
-  type BiasPoint, type BiasSeries, type E18Context, type E18Row, type E18Variant,
+  type BiasCfg, type BiasPoint, type BiasSeries, type E18Context, type E18Row, type E18Variant,
 } from "@/lib/eval/explore-e18";
 
 const rep = (v: number, n: number) => Array.from({ length: n }, () => v);
@@ -26,30 +26,57 @@ function mk(start: string, n: number, fn: (i: number, date: string) => { open: n
 }
 const dateAt = (bars: readonly DailyBar[], i: number) => new Date(bars[i].time! * 1000).toISOString().slice(0, 10);
 
-describe("23aj MA score", () => {
-  it("all bullish: close > 20 > 50 > 200 is +6 signs, score +1", () => {
+describe("23aj weighted MA score (weight = the longer period of each pair, total 720)", () => {
+  it("all bullish: close > 20 > 50 > 200 gives +720 / 720 = +1 (unweighted +6 signs)", () => {
     const c = Array.from({ length: 250 }, (_, i) => 100 + i);
+    expect(maWeightedAt(c, 249)).toBe(720);
+    expect(maScore(720)).toBe(1);
     expect(maSumAt(c, 249)).toBe(6);
-    expect(maScore(6)).toBe(1);
+    expect(maScorePlain(6)).toBe(1);
   });
-  it("all bearish: score -1", () => {
+  it("all bearish: -1", () => {
     const c = Array.from({ length: 250 }, (_, i) => 400 - i);
+    expect(maWeightedAt(c, 249)).toBe(-720);
+    expect(maScore(-720)).toBe(-1);
     expect(maSumAt(c, 249)).toBe(-6);
-    expect(maScore(-6)).toBe(-1);
   });
-  it("mixed: close above the 20 and 50 and 200, 20 above the 50, but 20 and 50 below the 200 gives +2 (score 1/3)", () => {
+  it("worked example 1: close below the 20, above the 50 and 200, 20 > 50 > 200 gives (720 - 40) / 720 = 0.944", () => {
+    const c = [...Array.from({ length: 249 }, (_, i) => 100 + i), 335];
+    expect(maWeightedAt(c, 249)).toBe(680);
+    expect(maScore(680)).toBeCloseTo(0.9444, 4);
+    expect(maSumAt(c, 249)).toBe(4); // unweighted 4 / 6 = 0.667, the sensitivity row
+  });
+  it("worked example 2: close below the 20 and 50, above the 200, 20 > 50 > 200 gives (720 - 140) / 720 = 0.806", () => {
+    const c = [...Array.from({ length: 249 }, (_, i) => 100 + i), 300];
+    expect(maWeightedAt(c, 249)).toBe(580);
+    expect(maScore(580)).toBeCloseTo(0.8056, 4);
+  });
+  it("mixed: close above all three, 20 above the 50, but 20 and 50 below the 200: 20 + 50 + 200 + 50 - 200 - 200 = -80", () => {
     const c = [...rep(200, 150), ...rep(100, 49), 200];
-    // sma20 = 105, sma50 = 102, sma200 = 175.5, close 200
+    expect(maWeightedAt(c, 199)).toBe(-80);
     expect(maSumAt(c, 199)).toBe(2);
-    expect(maScore(2)).toBeCloseTo(1 / 3, 10);
   });
   it("equality counts 0: a flat series has score 0", () => {
+    expect(maWeightedAt(rep(100, 250), 249)).toBe(0);
     expect(maSumAt(rep(100, 250), 249)).toBe(0);
   });
-  it("fewer than 200 sessions gives null; exactly 200 is computable", () => {
-    expect(maSumAt(Array.from({ length: 199 }, (_, i) => 100 + i), 198)).toBeNull();
-    expect(maSumAt(Array.from({ length: 200 }, (_, i) => 100 + i), 199)).toBe(6);
+  it("fewer than 200 sessions gives null; exactly 200 is computable; later bars change nothing", () => {
+    expect(maWeightedAt(Array.from({ length: 199 }, (_, i) => 100 + i), 198)).toBeNull();
+    expect(maWeightedAt(Array.from({ length: 200 }, (_, i) => 100 + i), 199)).toBe(720);
     expect(maScore(null)).toBeNull();
+    const c = Array.from({ length: 250 }, (_, i) => 100 + i);
+    expect(maWeightedAt([...c, 1, 1, 1], 249)).toBe(maWeightedAt(c, 249));
+  });
+  it("maScoreByDate gives the weighted score at each bar's date", () => {
+    const bars = mk("2020-01-06", 260, (i) => ({ open: 100 + i, close: 100 + i }));
+    const m = maScoreByDate(bars);
+    expect(m.get(dateAt(bars, 100))).toBeNull();
+    expect(m.get(dateAt(bars, 259))).toBe(1);
+  });
+  it("buckets: >= 0.8, 0.5 to 0.8, < 0.5, n/a", () => {
+    expect([maBucket(0.806), maBucket(0.8), maBucket(0.79), maBucket(0.5), maBucket(0.49), maBucket(-0.9), maBucket(null), maBucket(undefined)]).toEqual([
+      "MA >= 0.8", "MA >= 0.8", "MA 0.5 to 0.8", "MA 0.5 to 0.8", "MA < 0.5", "MA < 0.5", "MA n/a", "MA n/a",
+    ]);
   });
 });
 
@@ -102,31 +129,43 @@ describe("23aj HTF score (2/3 month, 1/3 week)", () => {
   });
 });
 
-describe("23aj bias score and thresholds", () => {
-  it("(MA + HTF) / 2 from the integer parts", () => {
-    expect(biasScore(6, 3)).toBe(1);
-    expect(biasScore(-6, -3)).toBe(-1);
-    expect(biasScore(6, 0)).toBe(0.5);
-    expect(biasScore(0, 3)).toBe(0.5);
+describe("23aj bias score, blends and thresholds", () => {
+  it("2/3 MA + 1/3 HTF for the tries; null when either part is missing", () => {
+    expect(biasScore(1, 3)).toBeCloseTo(1, 10);
+    expect(biasScore(-1, -3)).toBeCloseTo(-1, 10);
     expect(biasScore(null, 3)).toBeNull();
-    expect(biasScore(6, null)).toBeNull();
+    expect(biasScore(0.9, null)).toBeNull();
   });
-  it("UP at +0.5, DOWN at -0.5 exactly; CHOP just inside", () => {
+  it("worked example: SPY below the 20 in an uptrend (MA 0.944) with the month open below the close... HTF -0.333: UP at 2/3 + 1/3 (0.52), CHOP at 1/2 + 1/2 (0.31)", () => {
+    const ma = 680 / 720;
+    expect(biasScore(ma, -1)).toBeCloseTo(0.5185, 4);
+    expect(biasOf(biasScore(ma, -1))).toBe("UP");
+    expect(biasScore(ma, -1, 0.5)).toBeCloseTo(0.3056, 4);
+    expect(biasOf(biasScore(ma, -1, 0.5))).toBe("CHOP");
+  });
+  it("boundary at 0.5 for the 2/3 + 1/3 blend (UP at +0.5, DOWN at -0.5, CHOP just inside)", () => {
+    expect(biasScore(420 / 720, 1)).toBeCloseTo(0.5, 10);
+    expect(biasOf(biasScore(420 / 720, 1))).toBe("UP");
+    expect(biasOf(biasScore(419 / 720, 1))).toBe("CHOP");
+    expect(biasOf(biasScore(-420 / 720, -1))).toBe("DOWN");
+    expect(biasOf(biasScore(-419 / 720, -1))).toBe("CHOP");
+  });
+  it("boundary at 0.5 for the 1/2 + 1/2 blend", () => {
+    expect(biasScore(480 / 720, 1, 0.5)).toBeCloseTo(0.5, 10);
+    expect(biasOf(biasScore(480 / 720, 1, 0.5))).toBe("UP");
+    expect(biasOf(biasScore(479 / 720, 1, 0.5))).toBe("CHOP");
+    expect(biasOf(biasScore(-480 / 720, -1, 0.5))).toBe("DOWN");
+    expect(biasOf(biasScore(1, 0, 0.5))).toBe("UP");
+  });
+  it("direct thresholds: inclusive at +-0.5; 0.33 and 0.67 move the boundary", () => {
     expect(biasOf(0.5)).toBe("UP");
     expect(biasOf(-0.5)).toBe("DOWN");
-    expect(biasOf(biasScore(3, 1))).toBe("CHOP"); // 5/12
-    expect(biasOf(biasScore(-3, -1))).toBe("CHOP");
-    expect(biasOf(biasScore(4, 1))).toBe("UP"); // 6/12
     expect(biasOf(0)).toBe("CHOP");
     expect(biasOf(null)).toBeNull();
-  });
-  it("sensitivity thresholds 0.33 and 0.67 move the boundary", () => {
-    expect(biasOf(4 / 12, 0.33)).toBe("UP");
-    expect(biasOf(3 / 12, 0.33)).toBe("CHOP");
-    expect(biasOf(8 / 12, 0.67)).toBe("CHOP");
-    expect(biasOf(9 / 12, 0.67)).toBe("UP");
-    expect(biasOf(-9 / 12, 0.67)).toBe("DOWN");
-    expect(biasOf(-4 / 12, 0.33)).toBe("DOWN");
+    expect(biasOf(0.34, 0.33)).toBe("UP");
+    expect(biasOf(0.32, 0.33)).toBe("CHOP");
+    expect(biasOf(0.66, 0.67)).toBe("CHOP");
+    expect(biasOf(-0.68, 0.67)).toBe("DOWN");
   });
 });
 
@@ -161,13 +200,14 @@ describe("23aj bias series (bars <= D only)", () => {
   const bars = mk("2020-01-06", 400, (i) => ({ open: 100 + i * 0.5, close: 100.4 + i * 0.5 }));
   const s = biasSeries(bars);
   it("no score before 200 sessions, a score after", () => {
-    expect(s.points.get(dateAt(bars, 198))!.score).toBeNull();
-    expect(s.points.get(dateAt(bars, 300))!.score).not.toBeNull();
+    expect(pointScore(s.points.get(dateAt(bars, 198)))).toBeNull();
+    expect(pointScore(s.points.get(dateAt(bars, 300)))).not.toBeNull();
   });
   it("a steady uptrend scores UP with the weekly and monthly pairs above or n/a", () => {
     const p = s.points.get(dateAt(bars, 399))!;
     expect(p.maSum).toBe(6);
-    expect(biasOf(p.score)).toBe("UP");
+    expect(p.maW).toBe(720);
+    expect(biasOf(pointScore(p))).toBe("UP");
     expect(p.wk).toBe("above");
     expect(p.mo).toBeNull(); // only about 18 months
   });
@@ -179,7 +219,8 @@ describe("23aj bias series (bars <= D only)", () => {
   });
 });
 
-const pt = (score: number | null, extra: Partial<BiasPoint> = {}): BiasPoint => ({ maSum: null, htf: null, score, wk: null, mo: null, ...extra });
+/** A point whose default bias score is `score` (HTF 0, so score = 2/3 x MA score). */
+const pt = (score: number | null, extra: Partial<BiasPoint> = {}): BiasPoint => ({ maSum: null, maW: score == null ? null : score * 1080, htf: score == null ? null : 0, wk: null, mo: null, ...extra });
 const ser = (m: Record<string, BiasPoint>): BiasSeries => ({ points: new Map(Object.entries(m)) });
 const trade = (o: Partial<FunnelTrade> & { scanId: string; dir: 1 | -1 }): FunnelTrade =>
   ({ arm: "stop", type: "inside", symbol: "HUM", population: "p3k3_all", netR: 1, controlNetR: 0, path: { atrEntry: 2 }, htf: { d_sr_res_atr: 3, d_sr_sup_atr: 3 }, ...o }) as unknown as FunnelTrade;
@@ -187,7 +228,7 @@ const D = "2022-02-28";
 const ctx = (spy: number | null, xlv: number | null): E18Context => ({ spy: ser({ [D]: pt(spy) }), sectors: new Map([["XLV", ser({ [D]: pt(xlv) })]]) });
 const tag = (dir: 1 | -1, spy: number | null, sec: number | null, sectorEtf: string | null = "XLV", htf?: FunnelTrade["htf"]) =>
   e18Tag({ t: trade({ scanId: D, dir, ...(htf ? { htf } : {}) }), sectorEtf }, ctx(spy, sec));
-const kept = (dir: 1 | -1, g: ReturnType<typeof tag>, th?: number) => E18_VARIANTS.filter((v) => keeps(v, dir, g, th));
+const kept = (dir: 1 | -1, g: ReturnType<typeof tag>, cfg?: BiasCfg) => E18_VARIANTS.filter((v) => keeps(v, dir, g, cfg));
 
 describe("23aj E18a: market only", () => {
   it("longs only when SPY is UP, shorts only when SPY is DOWN, nothing in CHOP", () => {
@@ -259,14 +300,22 @@ describe("23aj E18c: room to the nearest level", () => {
   });
 });
 
-describe("23aj threshold sensitivity", () => {
+describe("23aj sensitivity configs (rows, not tries)", () => {
+  const th = (t: number): BiasCfg => ({ ...E18_CFG, th: t });
   it("0.33 admits a 0.4 score that 0.5 calls CHOP; 0.67 rejects a 0.6 that 0.5 calls UP", () => {
     expect(spyBias(tag(1, 0.4, null))).toBe("CHOP");
-    expect(spyBias(tag(1, 0.4, null), 0.33)).toBe("UP");
-    expect(spyBias(tag(1, 0.6, null), 0.67)).toBe("CHOP");
-    expect(keeps("E18a", 1, tag(1, 0.4, null), 0.33)).toBe(true);
-    expect(keeps("E18a", 1, tag(1, 0.4, null), 0.5)).toBe(false);
-    expect(keeps("E18a", 1, tag(1, 0.6, null), 0.67)).toBe(false);
+    expect(spyBias(tag(1, 0.4, null), th(0.33))).toBe("UP");
+    expect(spyBias(tag(1, 0.6, null), th(0.67))).toBe("CHOP");
+    expect(keeps("E18a", 1, tag(1, 0.4, null), th(0.33))).toBe(true);
+    expect(keeps("E18a", 1, tag(1, 0.4, null))).toBe(false);
+    expect(keeps("E18a", 1, tag(1, 0.6, null), th(0.67))).toBe(false);
+  });
+  it("the 1/2 + 1/2 blend turns the worked example from UP to CHOP; the unweighted MA score is its own row", () => {
+    const g = { spy: { maSum: 4, maW: 680, htf: -1, wk: null, mo: null } as BiasPoint, sector: "no-sector" as const, room: null };
+    expect(spyBias(g)).toBe("UP"); // 0.52
+    expect(spyBias(g, { ...E18_CFG, maShare: 0.5 })).toBe("CHOP"); // 0.31
+    expect(pointScore(g.spy, { ...E18_CFG, weighted: false })).toBeCloseTo((2 / 3) * (4 / 6) + (1 / 3) * (-1 / 3), 10); // 0.333
+    expect(spyBias(g, { ...E18_CFG, weighted: false })).toBe("CHOP");
   });
 });
 
@@ -289,16 +338,16 @@ describe("23aj report", () => {
   const rows: E18Row[] = [
     { t: trade({ scanId: "2022-02-28", dir: -1, netR: 2, controlNetR: 0.5 }), sectorEtf: "XLV" },
     { t: trade({ scanId: "2022-06-01", dir: -1, netR: 1, controlNetR: 0, type: "butn" }), sectorEtf: null },
-    { t: trade({ scanId: "2023-03-01", dir: 1, netR: -1, controlNetR: 0 }), sectorEtf: "XLV" },
+    { t: trade({ scanId: "2023-03-01", dir: 1, netR: -1, controlNetR: 0, type: "butn" }), sectorEtf: "XLV", stockMa: 0.85 },
     { t: trade({ scanId: "2021-03-01", dir: -1, netR: 1, controlNetR: 0, path: { atrEntry: 1.2 } as never }), sectorEtf: "XLV" },
   ];
   const lines = e18Lines(rows, c, { date: "2026-12-21", commit: "abc1234", from: "2021-03-01", to: "2023-03-01", symbols: 4, sessions: dates, cuts: { mid: "2022-06-01", heldFrom: "2023-01-01" }, spot: e18Spot(rows, c, { symbol: "HUM", date: D, etf: "XLV" }) });
   const text = lines.join("\n");
   const row = (name: string) => lines.find((l) => l.startsWith(`| ${name} |`))!.split("|").map((x) => x.trim());
   it("quotes Chris (every version), lists the three tries and the tables, with the no-sector row", () => {
-    for (const q of [E18_CHRIS_QUOTE, E18_CHRIS_QUOTE_2, E18_CHRIS_QUOTE_3, E18_CHRIS_QUOTE_4]) expect(text).toContain(q);
+    for (const q of [E18_CHRIS_QUOTE, E18_CHRIS_QUOTE_2, E18_CHRIS_QUOTE_3, E18_CHRIS_QUOTE_4, E18_CHRIS_QUOTE_5]) expect(text).toContain(q);
     for (const v of E18_VARIANTS) expect(text).toContain(`**${v}:**`);
-    for (const h of ["Table 1a", "Table 1b", "Table 2a", "Table 2b", "Table 3", "Table 4", "Promotion bar", "Short side and 2022", "Spot check", "Sensitivity", "MA score", "HTF score"]) expect(text).toContain(h);
+    for (const h of ["Table 1a", "Table 1b", "Table 2a", "Table 2b", "Table 3", "Table 4", "Table 6", "Promotion bar", "Short side and 2022", "Spot check", "Sensitivity", "MA score", "HTF score"]) expect(text).toContain(h);
     expect(text).toContain("| no-sector | short |");
     expect(text).toContain(`Count of tries: ${E18_TRIES}.`);
   });
@@ -310,8 +359,12 @@ describe("23aj report", () => {
     expect(row("E18b")[2]).toBe("1");
     expect(row("E18c")[2]).toBe("1");
   });
-  it("sensitivity rows at 0.33, 0.5 and 0.67 for every try", () => {
-    for (const v of E18_VARIANTS) for (const th of ["0.33", "0.5 (as specified)", "0.67"]) expect(text).toContain(`| ${v} | ${th} |`);
+  it("sensitivity rows for every try: thresholds, the 1/2 blend and the unweighted MA score", () => {
+    for (const v of E18_VARIANTS) for (const l of ["as specified (2/3 MA + 1/3 HTF, weighted MA, threshold 0.5)", "threshold 0.33", "threshold 0.67", "blend 1/2 MA + 1/2 HTF", "unweighted MA score"]) expect(text).toContain(`| ${v} | ${l}`);
+  });
+  it("table 6 shows BUTN longs by SPY bias and the stock's MA bucket", () => {
+    expect(text).toContain("| butn | DOWN | MA >= 0.8 | 1 |");
+    expect(text).not.toContain("| butn | DOWN | MA < 0.5 |");
   });
   it("weekly and monthly 20/50 tables carry the n/a (< 50 periods) row", () => {
     expect(text).toContain("n/a (< 50 periods)");
