@@ -2111,4 +2111,15 @@ Spec: WORKFLOW 23ag. `src/lib/eval/portfolio-sim.ts` (`runPortfolio`, `pfTrades`
 - **Controls:** the matched control gets its own release date (`controlBeDate`) from the same recorder, so the control set runs in both modes too.
 - **Position cap, sizing, P&L:** unchanged. The release only changes which trades are taken; a taken trade is sized at 1% of realized equity at entry and books R × that risk, as before, so the open-risk figure under the release is a cap on stops at risk, not a cap on P&L.
 - **Skip diagnostics:** "same-day candidate entries" counts every candidate in the set with that fill date (taken or skipped). A cluster day has 3 or more. The share of skips on cluster days is shown next to the share of all candidates on cluster days so it can be read against the base rate.
+## 23ak: E19 as built (2026-12-21)
+
+`src/lib/eval/explore-e19.ts`, `--explore e19`. `aligned-v2.ts`, `aligned-v2-sim.ts`, `stp-sim.ts`, `stp-rolling.ts` and `stp-live.ts` are unchanged (four population names added to `funnel-sim.ts`). Readings where the spec was open:
+
+- **Population:** the p3k3 population on the rolling inside, BUTN and BRUTN triggers. `p3k3Candidates` already keeps only these three as rolling triggers; E19 drops mech1 / mech2 from the candidate list so they can't occupy a position slot. The membership is the p3k3 one (`ma`, `screens`, `earnings`, `rr`, `optimal`, `room`) with only the opens gate swapped. A test checks that E19-current reproduces the p3k3 run on the same candidates, trade for trade.
+- **Gate inputs:** calendar month and week opens are `periodOpenAt` (null when the period may start before the data: not green); the rolling opens are open[i−19] and open[i−4]. `green` is strict (equality fails) and directional (shorts mirror).
+- **Size:** `p3k3Size` with the variant's size input in place of `monthlyR20Green`; sector, market and industry as in p3k3, floor 0.25. E19a / E19b: calendar week AND rolling-5 open both green, else one halving. current / E19c: the existing monthly AND rolling-20 input.
+- **Sized vs unsized R:** unsized is `netR` (R of the trade's own risk, the exploration unit); sized is `dollarNet` ÷ `BASE_RISK_DOLLARS`, so it carries the variant's size. Mean sized R is per trade.
+- **Cuts:** E19-current's headline trades (halves of the session list, newest 30%), for every variant. The promotion bar runs on every variant and group; a group-level PASS on a small group is not a try's result, and only E19a / b / c (all four groups together) count as tries (3).
+- **Adds and drops:** matched by symbol, trigger date, direction and type. One position per ticker at a time, so a dropped trade can let a later one in; that later trade shows as an add.
+- **Rolling trigger's own trend:** `computeStpRolling` fires an inside only when `stp_htf_opens_rolling ≥ 1` at D (close beyond both rolling opens), and a U-turn from the same test 3 bars back. So for inside trades the current gate (rolling-5) and E19a's (rolling-20) are always true; see DECISIONS 2026-12-21.
 
