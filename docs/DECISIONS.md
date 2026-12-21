@@ -2,6 +2,12 @@
 
 Chris's decisions, newest first: the date, his words where given, and what changed. Every session reads this file (see WORKFLOW "Decisions live in the repo"). Earlier decisions (Phases 1 to 3, up to 2026-11-30) live in PLAN.md, PHASE3-PREREG.md and PHASE3-PREP.md.
 
+## 2026-12-21
+
+### Portfolio simulation: risk released at breakeven (23ag2)
+- **Chris approved 23ag2 on 2026-12-21** (scheduled run message; no quote available). The 23ag NAS run skipped about half of all candidate trades at the 6% open-risk cap because each open position counted its initial risk until exit, even after exit B had moved the stop to breakeven. 23ag2 reports every set in two modes side by side ("initial risk until exit" and "risk released at breakeven"), adds skip diagnostics and open-risk caps of 6%, 10% and 15% at risk 0.5% and 1%. Descriptive: no verdict, no experiment-log row, no rule, score, stage, label or Pine change. Spec: WORKFLOW 23ag2.
+- **Builder reading, Chris can overrule:** breakeven means the stop in force is at or beyond the position's weighted average cost, released from the session after the stop was set; the position cap is unchanged (PHASE3-PREP "23ag2").
+
 ## 2026-12-15
 
 ### U-turn quality and the course Mechanical (23ai)
@@ -178,3 +184,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-15 | 23ag portfolio simulation of E15b and the BUTN base (plan/23ag-portfolio-sim), new item, manual fire (re-run of the 04:28Z run, which ended with no branch) | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration module, report). No rule, score, stage, label or Pine change; adds an opt-in `controlDates` option that keeps the control fill / exit dates on `FunnelTrade` (off by default: other output byte-identical). |
 | 2026-12-15 | 23ai E17 U-turn quality and the course Mechanical (plan/23ai-explore-e17), new exploration, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (new exploration). No change to `stp-sim.ts` or `funnel-sim.ts` logic; `buildTf` gets a calendar-week option and `weeklyTriggerAt` a weeks argument, both defaults tested unchanged. Several readings written down in PHASE3-PREP 23ai (E17d size, table 1 marks), so the reviewer should confirm them. |
 | 2026-12-15 | PR #192 (23ah) build: options-flow tags, report, fixture tests, cutoff 21:00 UTC on D (reviewer decision, manual fire) | sonnet (claude-sonnet-5-5) | Escalated one step from Haiku. Built per spec: `forward-options.ts` (injected reader), `fwdOpt` on `FunnelTrade`, CSV columns, appended report section, 21 tests. F1/F2/F3 verdicts and the 23ad tables byte-identical (tested). No migration. Awaiting review. |
+| 2026-12-21 | 23ag2 portfolio simulation, risk released at breakeven (plan/23ag2-portfolio-risk-release), new item, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (report and simulation plumbing). `simulateExitB` gains an optional log-only `beLog` recorder: no decision changes, other output byte-identical (E13 / E14 tests unchanged, `beDates` opt-in tested). Readings for the reviewer are in PHASE3-PREP "23ag2". |
