@@ -4,6 +4,10 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 
 ## 2026-12-21
 
+### E15b and E17e combined (23al, E20)
+- **E20 approved** by Chris (2026-12-21, scheduled run message; no quote available). Two tries on the BUTN-long base: E20a = E15b-in AND E17e-flagged, E20b = either. Descriptive 2x2, overlap and null counts by year. Both parents were chosen after exploration, so a PASS is weak. Log only; spec: WORKFLOW 23al.
+- **Builder reading, Chris can overrule:** a trade with a null input (no E15b regime value at D, or no weekly history for E17e) is excluded from both tries, not treated as false, and counted by year.
+
 ### Portfolio simulation: risk released at breakeven (23ag2)
 - **Chris approved 23ag2 on 2026-12-21** (scheduled run message; no quote available). The 23ag NAS run skipped about half of all candidate trades at the 6% open-risk cap because each open position counted its initial risk until exit, even after exit B had moved the stop to breakeven. 23ag2 reports every set in two modes side by side ("initial risk until exit" and "risk released at breakeven"), adds skip diagnostics and open-risk caps of 6%, 10% and 15% at risk 0.5% and 1%. Descriptive: no verdict, no experiment-log row, no rule, score, stage, label or Pine change. Spec: WORKFLOW 23ag2.
 - **Builder reading, Chris can overrule:** breakeven means the stop in force is at or beyond the position's weighted average cost, released from the session after the stop was set; the position cap is unchanged (PHASE3-PREP "23ag2").
@@ -216,3 +220,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-21 | PR #195 (23aj) merge of main (871733f, #196) | sonnet (claude-sonnet-5-5) | Conflicts in DECISIONS and PHASE3-PREP, both additions; both kept. No code change. |
 | 2026-12-21 | PR #195 (23aj) merge of main (3eac5e7, #197, E19) | sonnet (claude-sonnet-5-5) | Conflicts in WORKFLOW, `run-after.sh` and `simulate-aligned.ts`, all additions; both kept, the E18 step before E19. No logic changed. |
 | 2026-12-21 | 23am Pine STP Bias indicator (plan/23am-pine-stp-bias), new, docs only | sonnet (claude-sonnet-5-5) | New. Table row: Haiku (docs-only) to Sonnet (new logic in Pine). Not run in TradingView here; Chris checks the table against the E18 report. |
+| 2026-12-21 | 23al Exploration E20, E15b and E17e combined (plan/23al-explore-e20), new item, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (reuse of two explorations' flags, report plumbing). `explore-e17.ts` gains `e17BaseTrades` with `e17SymbolTrades` unchanged in output (tested). Readings for the reviewer are in PHASE3-PREP "23al". |

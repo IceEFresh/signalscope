@@ -477,6 +477,15 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests (fixtures, no network):** each gate above, below and at equality of each open, long and short; the first day of a month and of a week; a missing open; current equals `opensV2` and `monthlyAndRolling20Green` on every bar; the swapped size input and the floor; the symbol run reproduces the p3k3 run for current; bars after D change nothing.
    - **Not in this item:** the rolling triggers' own trend test (`stp-rolling.ts`), shorts beyond the four groups, the vault, or any default change.
 
+23al. **Exploration E20: E15b and E17e combined on the BUTN-long base** (Chris, 2026-12-21, scheduled run message; Sonnet tier; exploration on the 5-year backfill, PHASE3-PREREG "Research protocol"; as built in PHASE3-PREP "23al"). Branch `plan/23al-explore-e20`. Log only: no default rule, score, stage, label or Pine change.
+   - **Base, headline, controls, cuts, promotion bar:** as E15 and E17 (the E3 base via `e17BaseTrades`, headline ATR14 at D ≥ $1.50). Nothing is copied: the E15b regime is `dispersionRegime` (`explore-e15.ts`), the E17e flag is `t.e17.E17e` (`explore-e17.ts`).
+   - **Tries (2, each logged as a row before the run):** E20a = E15b-in AND E17e-flagged; E20b = E15b-in OR E17e-flagged. A trade with a null input is excluded from both and counted.
+   - **Descriptive:** the 2x2 (E15b in / out x E17e yes / no) with trades, net R, control R, vs control, win rate, ≥ 3R and the year rows; the overlap count; null-input counts by year.
+   - **Report:** `scripts/output/explore-e20-<date>.md`. It says both parents were chosen after exploration, so a PASS is weak.
+   - **NAS:** a step in `scripts/nas/run-after.sh` (`--years 5 --explore e20`), `explore-e20-*.md` on the Send line, the single command at the top of the module.
+   - **Tests (fixtures, no network):** both, either, nulls excluded and counted; the 2x2 partition; the report; `e17BaseTrades` equals the base of `e17SymbolTrades`.
+   - **Not in this item:** shorts, the vault, any default change.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:
