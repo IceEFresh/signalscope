@@ -1,0 +1,144 @@
+//@version=6
+// STP Bias (23am): market and sector bias from the STP MA and HTF criteria, for a daily chart.
+// Spec: Chris, 2026-12-21, as recorded in the reviewer comments on PR #195
+// (7915704886, 7915942216, 7916058951, 7916319313). docs/STP-SIGNALS.md "STP Bias" lists it.
+// Reference code for the same scores: src/lib/eval/explore-e18.ts (log-only exploration E18).
+//
+// Three scores per symbol, each from -1 to +1, every one on completed data at the day's close:
+//   1. Daily MA score: weighted pairwise signs among close, SMA20, SMA50, SMA200. Each pair is
+//      weighted by its longer period: c/20 = 20, c/50 = 50, c/200 = 200, 20/50 = 50, 20/200 = 200,
+//      50/200 = 200. Total 720. +1 each pair when the first is above the second, -1 below, 0 equal.
+//      na with fewer than 200 sessions.
+//   2. HTF MA score: the same method on the completed weekly and monthly bars, on close, SMA10,
+//      SMA20, SMA50 (no 200): c/10 = 10, c/20 = 20, c/50 = 50, 10/20 = 20, 10/50 = 50, 20/50 = 50.
+//      Total 200. HTF MA score = 2/3 monthly + 1/3 weekly. "close" is the last completed weekly or
+//      monthly close. na until both frames have 50 completed bars.
+//   3. HTF opens score: 2/3 sign(close - calendar month open) + 1/3 sign(close - calendar week open).
+//
+// Bias score = mean of the three scores. UP when >= +threshold, DOWN when <= -threshold, else CHOP.
+// A missing score is never read as 0: any na makes the bias n/a.
+//
+// Non-repainting HTF: request.security(sym, "W" or "M", f_htf()[1], lookahead = barmerge.lookahead_on).
+// The [1] is inside the requested expression, so each value is the previous weekly or monthly bar,
+// which is complete. lookahead_on then lets every daily bar of the current week or month see that
+// value from its first session, so history and live agree and nothing from a forming bar leaks in.
+// The opens use lookahead_off: an HTF bar's open is fixed from its first session, so the developing
+// week or month still reports its true open.
+//
+// Worked-example check (the E18 test values), also run by the "Show worked-example check" input:
+//   daily 0.944 (close below the 20, above the 50 and 200, 20 > 50 > 200: (720 - 40) / 720)
+//   HTF MA 1.0, opens -0.333 (below the month open, above the week open: -2/3 + 1/3)
+//   bias = (0.944 + 1.0 - 0.333) / 3 = 0.537  -> UP at threshold 0.5
+//   same with opens -1.0: (0.944 + 1.0 - 1.0) / 3 = 0.315  -> CHOP
+//
+// Notes: built for a daily chart (the label says so on other timeframes). The sector row is an input:
+// type the sector SPDR for the stock on the chart (for example AMEX:XLV). It is empty by default.
+// Not tested in TradingView by the builder; Chris pastes it in and eyeballs the table against the
+// E18 report.
+indicator("STP Bias", overlay = false, max_labels_count = 10)
+
+thr = input.float(0.5, "Bias threshold (UP >= +x, DOWN <= -x)", minval = 0.05, maxval = 1.0, step = 0.01)
+spySym = input.symbol("AMEX:SPY", "Market symbol")
+secSym = input.symbol("", "Sector ETF (empty = off)")
+showTable = input.bool(true, "Show table")
+showTint = input.bool(true, "Tint background by chart symbol bias")
+showCheck = input.bool(false, "Show worked-example check (last bar)")
+
+f_sign(a, b) => math.sign(a - b)
+
+f_fmt(x) => na(x) ? "n/a" : str.tostring(x, "0.000")
+
+// Daily weighted MA score at this bar's close.
+f_daily() =>
+    s20 = ta.sma(close, 20)
+    s50 = ta.sma(close, 50)
+    s200 = ta.sma(close, 200)
+    float r = na
+    if not na(s200)
+        r := (20.0 * f_sign(close, s20) + 50.0 * f_sign(close, s50) + 200.0 * f_sign(close, s200) +
+             50.0 * f_sign(s20, s50) + 200.0 * f_sign(s20, s200) + 200.0 * f_sign(s50, s200)) / 720.0
+    r
+
+// HTF weighted MA score on this (weekly or monthly) bar. Called inside request.security.
+f_htf() =>
+    s10 = ta.sma(close, 10)
+    s20 = ta.sma(close, 20)
+    s50 = ta.sma(close, 50)
+    float r = na
+    if not na(s50)
+        r := (10.0 * f_sign(close, s10) + 20.0 * f_sign(close, s20) + 50.0 * f_sign(close, s50) +
+             20.0 * f_sign(s10, s20) + 50.0 * f_sign(s10, s50) + 50.0 * f_sign(s20, s50)) / 200.0
+    r
+
+f_opens(cl, mo, wo) => na(cl) or na(mo) or na(wo) ? na : (2.0 / 3.0) * math.sign(cl - mo) + (1.0 / 3.0) * math.sign(cl - wo)
+
+f_blend(d, h, o) => na(d) or na(h) or na(o) ? na : (d + h + o) / 3.0
+
+f_class(b) => na(b) ? "n/a" : b >= thr ? "UP" : b <= -thr ? "DOWN" : "CHOP"
+
+f_col(b) => na(b) ? color.gray : b >= thr ? color.green : b <= -thr ? color.red : color.orange
+
+// [daily MA, HTF MA, opens score, sign(close - month open), sign(close - week open)] for one symbol.
+f_scores(sym) =>
+    float dly = na
+    float hma = na
+    float ops = na
+    float ms = na
+    float ws = na
+    if sym != ""
+        dly := request.security(sym, "D", f_daily(), lookahead = barmerge.lookahead_off)
+        cl = request.security(sym, "D", close, lookahead = barmerge.lookahead_off)
+        mo = request.security(sym, "M", open, lookahead = barmerge.lookahead_off)
+        wo = request.security(sym, "W", open, lookahead = barmerge.lookahead_off)
+        hw = request.security(sym, "W", f_htf()[1], lookahead = barmerge.lookahead_on)
+        hm = request.security(sym, "M", f_htf()[1], lookahead = barmerge.lookahead_on)
+        hma := na(hw) or na(hm) ? na : (2.0 / 3.0) * hm + (1.0 / 3.0) * hw
+        ops := f_opens(cl, mo, wo)
+        ms := na(cl) or na(mo) ? na : math.sign(cl - mo)
+        ws := na(cl) or na(wo) ? na : math.sign(cl - wo)
+    [dly, hma, ops, ms, ws]
+
+f_state(ms, ws) =>
+    na(ms) or na(ws) ? "n/a" : "M " + (ms > 0 ? "above" : ms < 0 ? "below" : "at") + " / W " + (ws > 0 ? "above" : ws < 0 ? "below" : "at")
+
+[spyD, spyH, spyO, spyM, spyW] = f_scores(spySym)
+[secD, secH, secO, secM, secW] = f_scores(secSym)
+[chD, chH, chO, chM, chW] = f_scores(syminfo.tickerid)
+
+spyB = f_blend(spyD, spyH, spyO)
+secB = f_blend(secD, secH, secO)
+chB = f_blend(chD, chH, chO)
+
+hline(thr, "UP", color = color.new(color.green, 40), linestyle = hline.style_dashed)
+hline(0.0, "0", color = color.new(color.gray, 60))
+hline(-thr, "DOWN", color = color.new(color.red, 40), linestyle = hline.style_dashed)
+plot(chB, "Chart symbol bias score", color = f_col(chB), linewidth = 2)
+bgcolor(showTint ? color.new(f_col(chB), 88) : na)
+
+var table tbl = table.new(position.top_right, 7, 4, border_width = 1)
+
+f_row(r, name, d, h, o, b, ms, ws) =>
+    table.cell(tbl, 0, r, name, text_size = size.small)
+    table.cell(tbl, 1, r, f_fmt(d), text_size = size.small)
+    table.cell(tbl, 2, r, f_fmt(h), text_size = size.small)
+    table.cell(tbl, 3, r, f_fmt(o), text_size = size.small)
+    table.cell(tbl, 4, r, f_fmt(b), text_size = size.small)
+    table.cell(tbl, 5, r, f_class(b), text_color = color.white, bgcolor = f_col(b), text_size = size.small)
+    table.cell(tbl, 6, r, f_state(ms, ws), text_size = size.small)
+
+if showTable and barstate.islast
+    hdr = array.from("Symbol", "Daily MA", "HTF MA", "Opens", "Score", "Bias", "Month / week open")
+    for i = 0 to 6
+        table.cell(tbl, i, 0, array.get(hdr, i), text_color = color.white, bgcolor = color.new(color.gray, 30), text_size = size.small)
+    f_row(1, spySym == "" ? "Market" : spySym, spyD, spyH, spyO, spyB, spyM, spyW)
+    f_row(2, secSym == "" ? "Sector (off)" : secSym, secD, secH, secO, secB, secM, secW)
+    f_row(3, syminfo.tickerid, chD, chH, chO, chB, chM, chW)
+
+if barstate.islast and not timeframe.isdaily
+    label.new(bar_index, 0.0, "STP Bias is built for a daily chart", style = label.style_label_down, color = color.gray, textcolor = color.white)
+
+if showCheck and barstate.islast
+    exUp = f_blend(0.944, 1.0, -0.333)
+    exChop = f_blend(0.944, 1.0, -1.0)
+    label.new(bar_index, 0.0, "check: " + f_fmt(exUp) + " " + f_class(exUp) + " (expect 0.537 UP), " + f_fmt(exChop) + " " + f_class(exChop) + " (expect 0.315 CHOP)",
+         style = label.style_label_up, color = color.blue, textcolor = color.white)

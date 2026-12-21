@@ -85,6 +85,22 @@ Position size is `floor(account_risk / risk × stp_size_factor)`, capped by the 
 
 Bearish exits mirror these.
 
+## STP Bias (Pine indicator, 23am)
+
+`docs/pine/stp-bias.pine` (Pine v6, separate pane) shows the market and sector bias from Chris's 2026-12-21 spec (PR #195, reviewer comments 7915704886, 7915942216, 7916058951, 7916319313). Reference code: `explore-e18.ts`. It is a viewing aid; no app or scoring code reads it, and it does not change the defaults or `stp-strategy.pine`.
+
+| Score | Definition | Range |
+|---|---|---|
+| Daily MA | Weighted pairwise signs among close, SMA20, SMA50, SMA200; each pair weighted by its longer period (20, 50, 200, 50, 200, 200; total 720) | -1 to +1, na under 200 sessions |
+| HTF MA | The same on close, SMA10, SMA20, SMA50 of completed weekly and monthly bars (10, 20, 50, 20, 50, 50; total 200); 2/3 monthly + 1/3 weekly | -1 to +1, na under 50 completed bars |
+| HTF opens | 2/3 sign(close - calendar month open) + 1/3 sign(close - calendar week open) | -1 to +1 |
+
+- **Bias score** = mean of the three. UP at >= +0.5, DOWN at <= -0.5, else CHOP; the threshold is an input. A missing score is never 0: any na gives "n/a".
+- **No repaint:** the HTF MA uses `request.security(sym, "W"/"M", f()[1], lookahead_on)`, so only completed weeks and months count. The opens use `lookahead_off` (a period's open is known from its first session).
+- **Table rows:** the market symbol (default `AMEX:SPY`), a sector ETF (input, empty by default) and the chart symbol. Columns: the three scores, score, bias, and the position against the month and week open.
+- **Reading:** "close" in the HTF MA score is the last completed weekly or monthly close, as `tfSmaState` in E18 uses completed bars. If #195 changes a definition, this file follows it.
+- **Check:** daily 0.944, HTF MA 1.0, opens -0.333 gives 0.537 (UP); with opens -1 it gives 0.315 (CHOP). The "Show worked-example check" input prints both on the chart.
+
 ## Why this fits the 8:30 AM harvest
 
 Every STP daily trigger is defined on a completed bar, and every entry is a stop order beyond that bar's high or low. A pre-market harvest can therefore compute triggers and place the next day's orders before the open with no look-ahead risk.
