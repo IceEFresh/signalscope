@@ -2123,3 +2123,13 @@ Spec: WORKFLOW 23ag. `src/lib/eval/portfolio-sim.ts` (`runPortfolio`, `pfTrades`
 - **Adds and drops:** matched by symbol, trigger date, direction and type. One position per ticker at a time, so a dropped trade can let a later one in; that later trade shows as an add.
 - **Rolling trigger's own trend:** `computeStpRolling` fires an inside only when `stp_htf_opens_rolling ≥ 1` at D (close beyond both rolling opens), and a U-turn from the same test 3 bars back. So for inside trades the current gate (rolling-5) and E19a's (rolling-20) are always true; see DECISIONS 2026-12-21.
 
+## 23al: E20 as built (2026-12-21)
+
+`src/lib/eval/explore-e20.ts`, `--explore e20`. No shared module changed. `explore-e17.ts` gains `e17BaseTrades` (the E3 base tagged with the E17 flags, nothing else); `e17SymbolTrades` now calls it, so E17's output is unchanged (tested: the base trades and flags are byte-identical to the base of `e17SymbolTrades`). Readings where the spec is silent (before any run):
+
+- **Base:** the E17 base population (`e17_base`) is the E3 base (BUTN long, 23e base screen, earnings ≤ 5 excluded, size 1.0, stop entry, exit B), the same trades E15 runs through `e3SymbolTrades`; headline ATR14 at D ≥ $1.50.
+- **Inputs:** E15b is `dispersionRegime(spy, sector ETFs)` looked up at the trade's trigger date D (true / false / null: under 126 sessions of values, or no ETF value). E17e is the flag E17 sets (an HTF trigger, a weekly BUTN, an inside-week breakout or a weekly mech1 / mech2, in the last 4 completed 23j weeks), null when the weekly history is too short.
+- **Nulls:** a trade with either input null is in neither try and in no cell of the 2x2. "Either" is not guessed from one known true input, because E15b's and E17e's own reports exclude a null trade from "in". The report counts E15b-null, E17e-null and either-null by year.
+- **Cuts and bar:** halves of the session list; the newest 30% from the headline base trades; the 7-check promotion bar on each try against its matched controls, as E15.
+- **Weak by construction:** E15b was proposed after the vault halves and E17e's 4-week window after E3-9, so a PASS is a weak candidate (the report says so).
+- **Descriptive:** the 2x2 table (trades, net R, control R, vs control, win rate, ≥ 3R, total R, halves, newest 30%, trades and total and mean R by year), the overlap (E15b-in, E17e-yes, both, either, and each share of the other).

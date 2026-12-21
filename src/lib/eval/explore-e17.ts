@@ -169,6 +169,14 @@ function tagTrades(trades: FunnelTrade[], bars: readonly DailyBar[], atr: Readon
   }
 }
 
+/** One symbol: the E3 base (BUTN long, `E17_BASE`) tagged with the E17 flags and marks, and nothing else (E20 reads `e17.E17e` from it). */
+export function e17BaseTrades(a: Omit<E3SymbolArgs, "run" | "htf" | "secBars">): FunnelTrade[] {
+  const bars = a.input.bars;
+  const base = e3SymbolRun({ ...a, secBars: null, htf: null, run: { population: E17_BASE } }).trades;
+  tagTrades(base, bars, atrSeries(bars), buildTf(bars, "w"), buildTf(bars, "w", { calendarWeeks: true }));
+  return base;
+}
+
 /**
  * One symbol: the E3 base (BUTN long) and the Mechanical I / II longs, each tagged with the E17 flags and marks,
  * and p3k3_all for descriptive table 2. Earnings ≤ 5 excluded, size 1.0 on the first two.
@@ -179,10 +187,9 @@ export function e17SymbolTrades(a: Omit<E3SymbolArgs, "run" | "htf" | "secBars">
   const atr = atrSeries(bars);
   const weekly23 = buildTf(bars, "w");
   const cal = buildTf(bars, "w", { calendarWeeks: true });
-  const base = e3SymbolRun({ ...a, secBars: null, htf: null, run: { population: E17_BASE } }).trades;
+  const base = e17BaseTrades(a);
   const c3 = p3k3Candidates(input, layers, ctx);
   const mech = simulateFunnelSymbol(input, c3, E17_MECH, "stop", ctx, { member: (c: Candidate) => c.dir === 1 && isMechanical(c.setup.type) && c.earnings5 !== true, size: () => 1 }).trades;
-  tagTrades(base, bars, atr, weekly23, cal);
   tagTrades(mech, bars, atr, weekly23, cal);
   const all = simulateFunnelSymbol(input, c3, "p3k3_all", "stop", ctx, p3k3SimOptions("p3k3_all")).trades;
   return [...base, ...mech, ...all];
