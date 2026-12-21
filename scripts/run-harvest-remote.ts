@@ -31,7 +31,7 @@ import { SECTOR_ETFS } from "../src/lib/harvester/universe/sector-rotation.js";
 import { applyFunnelRanks, applySectorLeaders, liveStpKeys } from "../src/lib/harvester/universe/stp-live.js";
 import { calendarExpiry, macroCalendar } from "../src/lib/harvester/macro-calendar.js";
 import { barStoreLine, swingHistory, updateBarStore } from "../src/lib/harvester/universe/bar-store.js";
-import { biasSummaryLine, biasSymbols, computeLiveBias, postBias } from "../src/lib/harvester/universe/bias-live.js";
+import { biasSummaryLine, biasSymbols, computeLiveBias, fetchBiasMonthly, postBias } from "../src/lib/harvester/universe/bias-live.js";
 import { barDateOf } from "../src/lib/harvester/universe/backfill.js";
 import { etParts } from "../src/lib/harvester/universe/bar-metrics.js";
 import { optionsFeatureHits, parseWatchStore, updateWatchStore, wyckoffHits, watchHits, watchKeys, watchOnlySymbols, watchRunLine, WATCH_ONLY_CAP, type WatchStore } from "../src/lib/harvester/watchlist.js";
@@ -222,8 +222,12 @@ async function main() {
   // fail-soft: a failing symbol or post warns and never stops the harvest)
   let biasLine = "";
   try {
-    const bias = computeLiveBias(biasSymbols(SECTOR_ETFS), (sym) => etfHist.get(sym) ?? storeHistories.get(sym), etParts(new Date()).date);
+    // the bar store holds ~28 months, too few for the monthly SMA50: fetch each bias symbol's own monthly chart (12 requests per harvest)
+    const symbols = biasSymbols(SECTOR_ETFS);
+    const monthly = await fetchBiasMonthly(symbols);
+    const bias = computeLiveBias(symbols, (sym) => etfHist.get(sym) ?? storeHistories.get(sym), etParts(new Date()).date, (sym) => monthly.get(sym));
     for (const f of bias.failed) console.warn(`[bias] ${f.symbol}: ${f.reason}`);
+    for (const w of bias.warnings) console.warn(`[bias] ${w.symbol}: ${w.reason}`);
     biasLine = biasSummaryLine(bias.rows, SECTOR_ETFS);
     console.log(biasLine);
     const stored = await postBias(ENDPOINT_URL!.replace(/\/ingest\/?$/, "/bias"), API_KEY!, bias.rows);

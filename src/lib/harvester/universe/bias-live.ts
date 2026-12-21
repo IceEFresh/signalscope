@@ -4,22 +4,55 @@
  * session, and post them to /api/harvest/bias. This starts the forward record of the bias that E18 tests on history.
  * Fail-soft: a failing symbol is logged and skipped; nothing here throws into the harvest.
  */
-import type { DailyBar } from "./bar-metrics";
-import { liveBiasRow, type Bias, type LiveBiasRow } from "./bias";
+import { parseChartBars, type DailyBar } from "./bar-metrics";
+import { completedMonthCloses, liveBiasRow, type Bias, type LiveBiasRow } from "./bias";
+import { fetchYahooChart, type ChartFetchResult } from "../yahoo-chart";
 import { BENCHMARK_SYMBOL } from "./snapshot";
 
 export interface LiveBiasResult {
   rows: LiveBiasRow[];
   /** Symbols with no usable bars, or whose computation threw: a warning each, never a stop. */
   failed: Array<{ symbol: string; reason: string }>;
+  /** Rows whose monthly HTF MA part is not the full 10/20/50 stack: the fetch failed or returned under 50 completed months. */
+  warnings: Array<{ symbol: string; reason: string }>;
+}
+
+/** The monthly chart request per bias symbol: 12 requests per harvest (SPY and the 11 sector SPDRs). */
+export const monthlyChartUrl = (symbol: string): string => `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1mo&range=10y`;
+
+/**
+ * One monthly chart per symbol, through `fetchYahooChart` (its retries and 429 handling). A failed fetch maps to null, never throws.
+ * Sequential, like the other chart fetches, so the rate limit is not hit by a burst.
+ */
+export async function fetchBiasMonthly(
+  symbols: readonly string[],
+  fetcher: (url: string) => Promise<ChartFetchResult> = fetchYahooChart,
+): Promise<Map<string, DailyBar[] | null>> {
+  const out = new Map<string, DailyBar[] | null>();
+  for (const symbol of symbols) {
+    try {
+      const res = await fetcher(monthlyChartUrl(symbol));
+      const bars = res.ok ? parseChartBars(res.json) : [];
+      out.set(symbol, bars.length > 0 ? bars : null);
+    } catch {
+      out.set(symbol, null);
+    }
+  }
+  return out;
 }
 
 /** SPY plus the sector SPDRs, in a stable order. */
 export const biasSymbols = (sectorEtfs: Readonly<Record<string, string>>): string[] => [...new Set([BENCHMARK_SYMBOL, ...Object.values(sectorEtfs)])];
 
-export function computeLiveBias(symbols: readonly string[], barsFor: (symbol: string) => readonly DailyBar[] | null | undefined, today: string): LiveBiasResult {
+export function computeLiveBias(
+  symbols: readonly string[],
+  barsFor: (symbol: string) => readonly DailyBar[] | null | undefined,
+  today: string,
+  monthlyFor?: (symbol: string) => readonly DailyBar[] | null | undefined,
+): LiveBiasResult {
   const rows: LiveBiasRow[] = [];
   const failed: LiveBiasResult["failed"] = [];
+  const warnings: LiveBiasResult["warnings"] = [];
   for (const symbol of symbols) {
     try {
       const bars = barsFor(symbol);
@@ -27,14 +60,20 @@ export function computeLiveBias(symbols: readonly string[], barsFor: (symbol: st
         failed.push({ symbol, reason: "no bars" });
         continue;
       }
-      const row = liveBiasRow(symbol, bars, today);
-      if (row) rows.push(row);
-      else failed.push({ symbol, reason: "no completed session" });
+      const monthly = monthlyFor ? (monthlyFor(symbol) ?? null) : undefined;
+      const row = liveBiasRow(symbol, bars, today, monthly);
+      if (row) {
+        rows.push(row);
+        if (monthly !== undefined) {
+          const n = monthly == null ? 0 : completedMonthCloses(monthly, row.date).length;
+          if (n < 50) warnings.push({ symbol, reason: monthly == null || n < 20 ? "monthly fetch failed, months built from the bar store, fallback flag set" : `only ${n} completed months, 10/20 fallback, flag set` });
+        }
+      } else failed.push({ symbol, reason: "no completed session" });
     } catch (err) {
       failed.push({ symbol, reason: err instanceof Error ? err.message : String(err) });
     }
   }
-  return { rows, failed };
+  return { rows, failed, warnings };
 }
 
 /** One line per run: the SPY bias and the sector counts. */

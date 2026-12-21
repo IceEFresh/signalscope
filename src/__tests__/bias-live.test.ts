@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from "vitest";
 import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import * as bias from "@/lib/harvester/universe/bias";
 import * as e18 from "@/lib/eval/explore-e18";
-import { biasSummaryLine, biasSymbols, computeLiveBias, postBias } from "@/lib/harvester/universe/bias-live";
+import { buildTf } from "@/lib/eval/htf-features";
+import { biasSummaryLine, biasSymbols, computeLiveBias, fetchBiasMonthly, monthlyChartUrl, postBias } from "@/lib/harvester/universe/bias-live";
 import { writeBiasRows, type BiasWriter } from "@/lib/harvester/universe/bias-store";
 
 /** Weekday bars from `start`, one per session; open and close from `fn(i)`. */
@@ -97,6 +98,84 @@ describe("liveBiasRow", () => {
     const bars = mk("2024-01-02", 10, up);
     expect(bias.liveBiasRow("SPY", bars, "2024-01-02")).toBeNull();
     expect(bias.liveBiasRow("SPY", [], "2030-01-01")).toBeNull();
+  });
+});
+
+/** Completed monthly bars built from daily bars (as Yahoo's 1mo chart would give them), plus an optional forming month. */
+const monthlyOf = (daily: DailyBar[]): DailyBar[] => buildTf(daily, "m").bars.map((b, i) => ({ ...b, time: daily[buildTf(daily, "m").first[i]].time }));
+const chartJson = (bars: DailyBar[]) => ({
+  chart: { result: [{ timestamp: bars.map((b) => b.time), indicators: { quote: [{ open: bars.map((b) => b.open), high: bars.map((b) => b.high), low: bars.map((b) => b.low), close: bars.map((b) => b.close), volume: bars.map((b) => b.volume) }] } }] },
+});
+
+describe("23an monthly HTF MA part from the symbol's own monthly chart", () => {
+  const long = mk("2010-01-04", 3200, wavy); // ~12.7 years: more than 50 completed months
+  const last = long[long.length - 1];
+  const today = nextDay(dateOf(last));
+  const store = long.slice(-600); // what the live bar store holds (STORE_SESSIONS)
+  const monthly = monthlyOf(long);
+  const lastKey = dateOf(last).slice(0, 7);
+
+  it("the monthly part equals htfMaOf on monthly closes built from daily bars over the same months, forming month excluded", () => {
+    const closes = monthly.filter((b) => dateOf(b).slice(0, 7) < lastKey).map((b) => b.close);
+    expect(closes.length).toBeGreaterThanOrEqual(50);
+    const row = bias.liveBiasRow("SPY", store, today, monthly)!;
+    const wk = bias.htfMaAt(buildTf(store, "w", { calendarWeeks: true }), buildTf(store, "w", { calendarWeeks: true }).bars.map((b) => b.close), store.length - 1);
+    const expected = bias.htfMaScore(bias.htfMaOf(closes, closes.length - 1), wk);
+    expect(row.htfMaScore).toBe(expected);
+    expect(row.htfFallback).toBe(false);
+  });
+  it("live agrees with E18 on the same session: the store alone would have used the 10/20 fallback", () => {
+    const e18Point = e18.biasSeries(long).points.get(dateOf(last))!;
+    const withMonthly = bias.liveBiasRow("SPY", store, today, monthly)!;
+    expect(withMonthly.htfMaScore).toBeCloseTo(e18.pointHtfMa(e18Point)!, 12);
+    const storeOnly = bias.liveBiasRow("SPY", store, today)!;
+    expect(storeOnly.htfFallback).toBe(true);
+  });
+  it("a forming-month bar is dropped: a wild bar for the current month changes nothing", () => {
+    const forming: DailyBar = { ...monthly[monthly.length - 1], close: 1, open: 1, low: 1, high: 1 };
+    expect(dateOf(forming).slice(0, 7)).toBe(lastKey);
+    const base = bias.liveBiasRow("SPY", store, today, monthly.slice(0, -1))!;
+    expect(bias.liveBiasRow("SPY", store, today, [...monthly.slice(0, -1), forming])).toEqual(base);
+    expect(bias.completedMonthCloses(monthly, dateOf(last))).toHaveLength(monthly.length - 1);
+  });
+  it("failure path: a failed monthly fetch falls back to the store's months with the flag set, never a made-up part", () => {
+    const failed = bias.liveBiasRow("SPY", store, today, null)!;
+    const storeOnly = bias.liveBiasRow("SPY", store, today)!;
+    expect(failed.htfFallback).toBe(true);
+    expect(failed.htfMaScore).toBe(storeOnly.htfMaScore);
+    // under 20 completed months from the fetch counts as a failure too
+    expect(bias.liveBiasRow("SPY", store, today, monthly.slice(0, 15))!.htfFallback).toBe(true);
+  });
+  it("20 to 49 completed months from the fetch use the 10/20 pair and set the flag", () => {
+    const row = bias.liveBiasRow("SPY", store, today, monthly.slice(-31))!; // 30 completed + the forming month
+    expect(bias.completedMonthCloses(monthly.slice(-31), dateOf(last))).toHaveLength(30);
+    expect(row.htfFallback).toBe(true);
+    expect(row.htfMaScore).not.toBeNull();
+  });
+  it("computeLiveBias warns for a failed or short monthly fetch and not for a full one", () => {
+    const res = computeLiveBias(["SPY", "XLK", "XLE"], () => store, today, (s) => (s === "XLK" ? null : s === "XLE" ? monthly.slice(-31) : monthly));
+    expect(res.rows).toHaveLength(3);
+    expect(res.warnings.map((w) => w.symbol)).toEqual(["XLK", "XLE"]);
+    expect(res.warnings[0].reason).toContain("monthly fetch failed");
+    expect(res.warnings[1].reason).toContain("only 30 completed months");
+    expect(res.rows.map((r) => r.htfFallback)).toEqual([false, true, true]);
+  });
+  it("fetchBiasMonthly: one 1mo / 10y request per symbol, a failure or throw maps to null", async () => {
+    const urls: string[] = [];
+    const fetcher = async (url: string) => {
+      urls.push(url);
+      if (url.includes("XLK")) return { ok: false as const, status: 429, rateLimited: true };
+      if (url.includes("XLE")) throw new Error("boom");
+      return { ok: true as const, json: chartJson(monthly) };
+    };
+    const out = await fetchBiasMonthly(["SPY", "XLK", "XLE"], fetcher);
+    expect(urls).toEqual(["SPY", "XLK", "XLE"].map(monthlyChartUrl));
+    expect(urls[0]).toContain("interval=1mo&range=10y");
+    expect(out.get("SPY")!.length).toBe(monthly.length);
+    expect(out.get("XLK")).toBeNull();
+    expect(out.get("XLE")).toBeNull();
+    // the parsed bars give the same monthly part as the raw ones
+    expect(bias.liveBiasRow("SPY", store, today, out.get("SPY"))).toEqual(bias.liveBiasRow("SPY", store, today, monthly));
   });
 });
 

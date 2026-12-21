@@ -15,7 +15,7 @@ import type { DailyBar } from "./bar-metrics";
 import { barDateOf } from "./backfill";
 import { sma } from "./bar-features";
 import { periodOpenAt } from "./stp";
-import { buildTf, completedAt, type TfSeries } from "@/lib/eval/htf-features";
+import { buildTf, completedAt, periodKey, type TfSeries } from "@/lib/eval/htf-features";
 
 export type Bias = "UP" | "CHOP" | "DOWN";
 export const BIASES: readonly Bias[] = ["UP", "CHOP", "DOWN"];
@@ -139,15 +139,38 @@ export interface LiveBiasRow {
   opensScore: number | null;
   score: number | null;
   bias: Bias | null;
-  /** True when the HTF MA score exists and either part used the 10/20 fallback (20 to 49 completed weeks or months). False when the score is null. */
+  /** True when the HTF MA score exists and either part used the 10/20 fallback (20 to 49 completed weeks or months) or the monthly fetch failed. False when the score is null. */
   htfFallback: boolean;
+}
+
+/**
+ * Closes of the completed calendar months of a monthly chart (Yahoo `interval=1mo`) at the session dated `date`: every month before
+ * the month of `date`, so the forming month is dropped, as E18's `completedAt` does. One close per month (the last bar of a month
+ * wins), oldest first.
+ */
+export function completedMonthCloses(monthly: readonly DailyBar[], date: string): number[] {
+  const cur = periodKey(date, "m");
+  const byKey = new Map<string, number>();
+  for (const b of monthly) {
+    const d = barDateOf(b);
+    if (d == null) continue;
+    const k = periodKey(d, "m");
+    if (k < cur) byKey.set(k, b.close);
+  }
+  return [...byKey.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([, c]) => c);
 }
 
 /**
  * The bias row for one series at its latest completed session: the last bar dated before `today` (ET). Bars after that, such as a
  * partial session, are never read. Null when there is no such bar. Uses only bars <= that session.
+ *
+ * `monthly` is the series' own monthly chart (the live bar store holds about 28 months, too few for the monthly SMA50):
+ *   undefined = build the months from `bars` (the E18 history path);
+ *   an array  = its completed months feed the monthly part; with 20 to 49 of them the part uses the 10/20 fallback and `htfFallback` is set;
+ *   null, or an array with under 20 completed months = the monthly fetch failed: the months built from `bars` are used (still real
+ *               data, never invented) and `htfFallback` is set.
  */
-export function liveBiasRow(symbol: string, bars: readonly DailyBar[], today: string): LiveBiasRow | null {
+export function liveBiasRow(symbol: string, bars: readonly DailyBar[], today: string, monthly?: readonly DailyBar[] | null): LiveBiasRow | null {
   let end = -1;
   bars.forEach((b, i) => {
     const d = barDateOf(b);
@@ -161,7 +184,13 @@ export function liveBiasRow(symbol: string, bars: readonly DailyBar[], today: st
   const wk = buildTf(sub, "w", { calendarWeeks: true });
   const mo = buildTf(sub, "m");
   const wkMa = htfMaAt(wk, wk.bars.map((b) => b.close), end);
-  const moMa = htfMaAt(mo, mo.bars.map((b) => b.close), end);
+  let moMa = htfMaAt(mo, mo.bars.map((b) => b.close), end);
+  let monthlyFailed = false;
+  if (monthly !== undefined) {
+    const mc = monthly == null ? [] : completedMonthCloses(monthly, date);
+    if (mc.length >= 20) moMa = htfMaOf(mc, mc.length - 1);
+    else monthlyFailed = true;
+  }
   const ma = maScore(maWeightedAt(closes, end));
   const htfMa = htfMaScore(moMa, wkMa);
   const thirds = htfThirdsAt(sub, end);
@@ -174,6 +203,6 @@ export function liveBiasRow(symbol: string, bars: readonly DailyBar[], today: st
     opensScore: htfScore(thirds),
     score,
     bias: biasOf(score),
-    htfFallback: htfMa != null && (moMa?.fb === true || wkMa?.fb === true),
+    htfFallback: htfMa != null && (monthlyFailed || moMa?.fb === true || wkMa?.fb === true),
   };
 }
