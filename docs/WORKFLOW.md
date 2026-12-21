@@ -494,6 +494,17 @@ Every decision Chris makes is recorded in `docs/DECISIONS.md` (date, his words, 
    4. **Tests (fixtures, no network):** a PTR index plus a parsed filing gives the expected RawSignals with the shape unchanged (compared with a Capitol-era fixture signal's keys); sales excluded; the 7-day window; the fallback is called only when House fails; 429 gives `blocked`; the same default score for a House-sourced buy as a Capitol-sourced one; watch hits and score signals from the same events.
    - **Not in this item:** the Senate (needs a session and the eFD terms click-through; a separate item if Chris wants it), and any scoring change.
 
+23ah. **Forward options-flow tags: F1 and F3 trades** (Chris re-run request, 2026-12-15; descriptive, like 23ad; Haiku tier). Branch `plan/23ah-forward-options-tags`.
+   - **Why:** no free historical options data exists for a backtest, so options-flow hits can only be tagged going forward.
+   - **Tags:** for every F1 and F3 trade in `--forward` (`forward-sim.ts`, `scripts/forward-run.ts`), read the stored OPTIONS_FLOW Signal rows through prisma, the way `harvest-health` / `watchSourceHealth` read signals.
+     - `opt_flow_5d`: count of OPTIONS_FLOW signals for the symbol in the 5 sessions up to and including D, using only signals stored at or before D's scan time.
+     - `opt_flow_bull_5d`: the bullish subset if there's a direction field, else null.
+     - A day with no harvest scan makes the tag null, not 0.
+   - **Report:** CSV columns, plus a descriptive F1 and F3 table (trades, net R, control R, win rate for `opt_flow_5d` = 0 / ≥ 1 / null), labelled "descriptive, not a test; no verdict". The F1, F2 and F3 verdicts, the existing tables and the 23ad tags stay byte-identical (tested on the forward fixture).
+   - **Tests (fixtures, injected signal reader, no DB or network):** the 5-session window; look-ahead (a signal stored after D's scan is excluded); a missing scan gives null; the bull subset; verdicts unchanged.
+   - **Log only:** no new forward test, no verdict, no rule, score, stage, label or Pine change, no migration.
+   - **Cutoff (reviewer decision, Opus, 2026-12-15, resolves the escalation):** "D's scan time" is 21:00 UTC on D, the `scanStart` `funnel-sim.ts` gives every simulated trade, so forward and backtest tags share one clock. A signal counts if `Signal.createdAt <= 21:00 UTC on D`; the 5 sessions are D and the 4 before it; D's own 8:30 AM ET harvest counts. As built (`forward-options.ts`): a session owns the signals and completed scans stored after the previous session's 21:00 UTC up to its own, so a weekend signal falls in Monday's interval. `opt_flow_5d` is null when any of the 5 sessions has no COMPLETED scan, or when D has fewer than 5 sessions before it. `opt_flow_bull_5d` is null on every trade: Signal has no direction field and every OPTIONS_FLOW row is a call. The reader is injected (prisma in `forward-run.ts`, loaded on first use; the run still writes its report with a "not computed" note and no tags if the store can't be read). Tier: Sonnet (escalated from Haiku).
+
 ### Models and sessions (Chris, 2026-12-01; tiers and graph rule 2026-12-06)
 
 Chris: "Try to use the cheapest model possible for a given task but check that the results are suitable. if not use a better model until the results meet our requirements."
