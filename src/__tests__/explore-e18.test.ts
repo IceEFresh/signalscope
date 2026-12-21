@@ -3,9 +3,10 @@ import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import type { FunnelTrade } from "@/lib/eval/funnel-sim";
 import { buildTf } from "@/lib/eval/htf-features";
 import {
-  E18_CHRIS_QUOTE, E18_CHRIS_QUOTE_2, E18_CHRIS_QUOTE_3, E18_CHRIS_QUOTE_4, E18_CHRIS_QUOTE_5, E18_CFG, E18_TRIES, E18_VARIANTS, biasOf, biasScore, biasSeries, maBucket, maScoreByDate, maScorePlain, maWeightedAt, pointScore, e18ExperimentRow, e18Lines, e18Spot, e18Tag, htfScore, htfThirdsAt, keeps,
+  E18_CHRIS_QUOTE, E18_CHRIS_QUOTE_2, E18_CHRIS_QUOTE_3, E18_CHRIS_QUOTE_4, E18_CHRIS_QUOTE_5, E18_CHRIS_QUOTE_6, E18_CHRIS_QUOTE_7, E18_CFG, E18_CFG_LABEL, E18_SENS, E18_TRIES, E18_VARIANTS, OPEN_POS, biasOf, biasScore, biasSeries, htfMaAt, htfMaHistoryByYear, htfMaOf, htfMaPart,
+  htfMaScore, maBucket, maScoreByDate, maScorePlain, maWeightedAt, monthSignAt, openPos, opensPosByDate, pointBias, pointHtfMa, pointScore, e18ExperimentRow, e18Lines, e18Spot, e18Tag, htfScore, htfThirdsAt, keeps, rollingThirdsAt,
   maScore, maSumAt, sectorBias, shortsFrom2022, spyBias, spyYearTable, tfSmaState,
-  type BiasCfg, type BiasPoint, type BiasSeries, type E18Context, type E18Row, type E18Variant,
+  type BiasCfg, type BiasPoint, type BiasSeries, type E18Context, type E18Row, type E18Variant, type HtfMa,
 } from "@/lib/eval/explore-e18";
 
 const rep = (v: number, n: number) => Array.from({ length: n }, () => v);
@@ -129,33 +130,100 @@ describe("23aj HTF score (2/3 month, 1/3 week)", () => {
   });
 });
 
-describe("23aj bias score, blends and thresholds", () => {
-  it("2/3 MA + 1/3 HTF for the tries; null when either part is missing", () => {
-    expect(biasScore(1, 3)).toBeCloseTo(1, 10);
-    expect(biasScore(-1, -3)).toBeCloseTo(-1, 10);
-    expect(biasScore(null, 3)).toBeNull();
-    expect(biasScore(0.9, null)).toBeNull();
+describe("23aj HTF MA score (weighted pairs of close, SMA10, SMA20, SMA50 on completed weeks and months)", () => {
+  const up = (n: number) => Array.from({ length: n }, (_, i) => 100 + i);
+  const down = (n: number) => Array.from({ length: n }, (_, i) => 1000 - i);
+  it("all bullish = +1 and all bearish = -1 with 50 completed periods (weights 10, 20, 50, 20, 50, 50; total 200)", () => {
+    expect(htfMaOf(up(60), 59)).toEqual({ w: 200, tot: 200, fb: false });
+    expect(htfMaOf(down(60), 59)).toEqual({ w: -200, tot: 200, fb: false });
+    expect(htfMaPart(htfMaOf(up(60), 59))).toBe(1);
+    expect(htfMaPart(htfMaOf(down(60), 59))).toBe(-1);
   });
-  it("worked example: SPY below the 20 in an uptrend (MA 0.944) with the month open below the close... HTF -0.333: UP at 2/3 + 1/3 (0.52), CHOP at 1/2 + 1/2 (0.31)", () => {
-    const ma = 680 / 720;
-    expect(biasScore(ma, -1)).toBeCloseTo(0.5185, 4);
-    expect(biasOf(biasScore(ma, -1))).toBe("UP");
-    expect(biasScore(ma, -1, 0.5)).toBeCloseTo(0.3056, 4);
-    expect(biasOf(biasScore(ma, -1, 0.5))).toBe("CHOP");
+  it("mixed: close above the 10 and 20, below the 50; 10 above the 20, both below the 50: 10 + 20 - 50 + 20 - 50 - 50 = -100", () => {
+    const c = [...rep(300, 30), ...rep(100, 19), 200];
+    expect(htfMaOf(c, 49)).toEqual({ w: -100, tot: 200, fb: false });
+    expect(htfMaPart(htfMaOf(c, 49))).toBe(-0.5);
   });
-  it("boundary at 0.5 for the 2/3 + 1/3 blend (UP at +0.5, DOWN at -0.5, CHOP just inside)", () => {
-    expect(biasScore(420 / 720, 1)).toBeCloseTo(0.5, 10);
-    expect(biasOf(biasScore(420 / 720, 1))).toBe("UP");
-    expect(biasOf(biasScore(419 / 720, 1))).toBe("CHOP");
-    expect(biasOf(biasScore(-420 / 720, -1))).toBe("DOWN");
-    expect(biasOf(biasScore(-419 / 720, -1))).toBe("CHOP");
+  it("equality counts 0", () => {
+    expect(htfMaOf(rep(100, 60), 59)).toEqual({ w: 0, tot: 200, fb: false });
   });
-  it("boundary at 0.5 for the 1/2 + 1/2 blend", () => {
-    expect(biasScore(480 / 720, 1, 0.5)).toBeCloseTo(0.5, 10);
-    expect(biasOf(biasScore(480 / 720, 1, 0.5))).toBe("UP");
-    expect(biasOf(biasScore(479 / 720, 1, 0.5))).toBe("CHOP");
-    expect(biasOf(biasScore(-480 / 720, -1, 0.5))).toBe("DOWN");
-    expect(biasOf(biasScore(1, 0, 0.5))).toBe("UP");
+  it("20 to 49 completed periods fall back to the 10/20 pair (10, 20, 20; total 50); under 20 is null, never 0", () => {
+    expect(htfMaOf(up(49), 48)).toEqual({ w: 50, tot: 50, fb: true });
+    expect(htfMaOf(down(30), 29)).toEqual({ w: -50, tot: 50, fb: true });
+    expect(htfMaOf(up(20), 19)).toEqual({ w: 50, tot: 50, fb: true });
+    expect(htfMaOf(up(19), 18)).toBeNull();
+    expect(htfMaOf([], -1)).toBeNull();
+    expect(htfMaOf(up(50), 49)?.fb).toBe(false);
+    // the fallback part: close above the 10 and 20 but the 10 below the 20 = 10 + 20 - 20
+    expect(htfMaOf([...rep(100, 10), ...rep(300, 9), 50, 120], 20)).toMatchObject({ fb: true });
+  });
+  it("2/3 monthly + 1/3 weekly; null when either is null", () => {
+    const mo: HtfMa = { w: 200, tot: 200, fb: false };
+    const wk: HtfMa = { w: -200, tot: 200, fb: false };
+    expect(htfMaScore(mo, wk)).toBeCloseTo(1 / 3, 10);
+    expect(htfMaScore(mo, { w: 25, tot: 50, fb: true })).toBeCloseTo((2 / 3) * 1 + (1 / 3) * 0.5, 10);
+    expect(htfMaScore(null, wk)).toBeNull();
+    expect(htfMaScore(mo, null)).toBeNull();
+    expect(htfMaPart(null)).toBeNull();
+  });
+  it("uses completed calendar periods only, and the fallback by history length", () => {
+    const rising = mk("2016-01-04", 1300, (i) => ({ open: 100 + i, close: 100 + i }));
+    const closes = rising.map((b) => b.close);
+    const wk = buildTf(rising, "w", { calendarWeeks: true });
+    const mo = buildTf(rising, "m");
+    const wc = wk.bars.map((b) => b.close);
+    const mc = mo.bars.map((b) => b.close);
+    expect(htfMaAt(mo, mc, 1299)).toEqual({ w: 200, tot: 200, fb: false }); // about 59 completed months
+    expect(htfMaAt(mo, mc, 600)).toMatchObject({ w: 50, fb: true }); // about 28 months: the 10/20 pair
+    expect(htfMaAt(mo, mc, 300)).toBeNull(); // about 14 months
+    expect(htfMaAt(wk, wc, 300)).toMatchObject({ fb: false }); // about 60 weeks
+    expect(htfMaAt(wk, wc, 100)).toMatchObject({ fb: true }); // about 20 weeks
+    expect(htfMaAt(wk, wc, 20)).toBeNull();
+    // the current week's and month's closes change nothing
+    const i = 800;
+    const changed = rising.map((b, k) => (k >= i ? { ...b, close: b.close * 0.1 } : b));
+    const cw = buildTf(changed, "w", { calendarWeeks: true });
+    const cm = buildTf(changed, "m");
+    expect(htfMaAt(cw, cw.bars.map((b) => b.close), i)).toEqual(htfMaAt(wk, wc, i));
+    expect(htfMaAt(cm, cm.bars.map((b) => b.close), i)).toEqual(htfMaAt(mo, mc, i));
+    expect(closes.length).toBe(1300);
+  });
+});
+
+describe("23aj bias score: three parts (daily MA + HTF MA + opens) / 3", () => {
+  it("1 / 1 / 3 thirds gives 1; -1 / -1 / -3 gives -1; any missing part is null, never 0", () => {
+    expect(biasScore(1, 1, 3)).toBeCloseTo(1, 10);
+    expect(biasScore(-1, -1, -3)).toBeCloseTo(-1, 10);
+    expect(biasScore(null, 1, 3)).toBeNull();
+    expect(biasScore(1, null, 3)).toBeNull();
+    expect(biasScore(1, 1, null)).toBeNull();
+  });
+  it("worked example 1: daily 0.944, HTF MA 1.0, opens -0.333 gives 0.537 (UP)", () => {
+    const s = biasScore(680 / 720, 1, -1);
+    expect(s).toBeCloseTo(0.537, 3);
+    expect(biasOf(s)).toBe("UP");
+  });
+  it("worked example 2: the same with opens -1 gives 0.315 (CHOP)", () => {
+    const s = biasScore(680 / 720, 1, -3);
+    expect(s).toBeCloseTo(0.315, 3);
+    expect(biasOf(s)).toBe("CHOP");
+  });
+  it("boundary at 0.5 for the three-part blend (UP at +0.5, DOWN at -0.5, CHOP just inside)", () => {
+    expect(biasScore(0.5, 1, 0)).toBeCloseTo(0.5, 10);
+    expect(biasOf(biasScore(0.5, 1, 0))).toBe("UP");
+    expect(biasOf(biasScore(0.49, 1, 0))).toBe("CHOP");
+    expect(biasOf(biasScore(-0.5, -1, 0))).toBe("DOWN");
+    expect(biasOf(biasScore(-0.49, -1, 0))).toBe("CHOP");
+    expect(biasOf(biasScore(0.5, 0.5, 1.5))).toBe("UP"); // (0.5 + 0.5 + 0.5) / 3
+  });
+  it("the two-part sensitivity blends do not need the HTF MA: 2/3 + 1/3 gives 0.52 (UP) and 1/2 + 1/2 gives 0.31 (CHOP) on the old example", () => {
+    const two = E18_SENS.find((x) => x.label.startsWith("2/3"))!.cfg;
+    const half = E18_SENS.find((x) => x.label.startsWith("1/2 daily"))!.cfg;
+    expect(biasScore(680 / 720, null, -1, two)).toBeCloseTo(0.5185, 4);
+    expect(biasOf(biasScore(680 / 720, null, -1, two))).toBe("UP");
+    expect(biasScore(680 / 720, null, -1, half)).toBeCloseTo(0.3056, 4);
+    expect(biasOf(biasScore(680 / 720, null, -1, half))).toBe("CHOP");
+    expect(biasScore(null, 1, 3, two)).toBeNull(); // the daily MA is still needed
   });
   it("direct thresholds: inclusive at +-0.5; 0.33 and 0.67 move the boundary", () => {
     expect(biasOf(0.5)).toBe("UP");
@@ -166,6 +234,82 @@ describe("23aj bias score, blends and thresholds", () => {
     expect(biasOf(0.32, 0.33)).toBe("CHOP");
     expect(biasOf(0.66, 0.67)).toBe("CHOP");
     expect(biasOf(-0.68, 0.67)).toBe("DOWN");
+  });
+});
+
+describe("23aj rolling opens (sensitivity row) and the monthly-flow sign", () => {
+  const bars = (closeAt30: number) => mk("2022-01-03", 60, (i) => ({ open: 100 + i, close: i === 30 ? closeAt30 : 100 + i }));
+  it("open[19] stands for the month open and open[4] for the week open: bars 11 and 26 when D is bar 30", () => {
+    expect(rollingThirdsAt(bars(140), 30)).toBe(3); // opens 111 and 126
+    expect(rollingThirdsAt(bars(120), 30)).toBe(2 * 1 + -1); // above 111, below 126
+    expect(rollingThirdsAt(bars(115), 30)).toBe(2 * 1 + -1);
+    expect(rollingThirdsAt(bars(100), 30)).toBe(-3);
+    expect(rollingThirdsAt(bars(126), 30)).toBe(2 * 1 + 0); // equal to the week open counts 0
+  });
+  it("null with fewer than 20 bars", () => {
+    expect(rollingThirdsAt(bars(140), 18)).toBeNull();
+    expect(rollingThirdsAt(bars(140), 19)).not.toBeNull();
+  });
+  it("the rolling cfg scores the rolling opens, the default the calendar opens", () => {
+    const p: BiasPoint = { ...pt(0.9), htf: 3, htfRoll: -3 };
+    const roll = E18_SENS.find((x) => x.label.startsWith("rolling"))!.cfg;
+    expect(pointScore(p)).toBeCloseTo((0.9 + 0.9 + 1) / 3, 10);
+    expect(pointScore(p, roll)).toBeCloseTo((0.9 + 0.9 - 1) / 3, 10);
+    expect(pointScore({ ...p, htfRoll: null }, roll)).toBeNull();
+  });
+  it("monthSignAt: close against the calendar month open", () => {
+    const b = mk("2021-12-27", 60, (_, d) => ({ open: d === "2022-02-01" ? 100 : 100, close: d === "2022-02-17" ? 120 : d === "2022-02-18" ? 80 : 100 }));
+    const at = (date: string) => b.findIndex((_, i) => dateAt(b, i) === date);
+    expect(monthSignAt(b, at("2022-02-17"))).toBe(1);
+    expect(monthSignAt(b, at("2022-02-18"))).toBe(-1);
+    expect(monthSignAt(b, 2)).toBeNull(); // the month began before the data
+  });
+});
+
+describe("23aj monthly-flow gate (sensitivity row)", () => {
+  const gate = E18_SENS.find((x) => x.label.startsWith("monthly-flow"))!.cfg;
+  it("UP needs close above the month open and DOWN needs it below; a gated-out UP or DOWN reads CHOP", () => {
+    expect(pointBias(pt(0.8, { mSign: 1 }))).toBe("UP");
+    expect(pointBias(pt(0.8, { mSign: -1 }))).toBe("UP"); // the tries do not gate
+    expect(pointBias(pt(0.8, { mSign: 1 }), gate)).toBe("UP");
+    expect(pointBias(pt(0.8, { mSign: -1 }), gate)).toBe("CHOP");
+    expect(pointBias(pt(0.8, { mSign: 0 }), gate)).toBe("CHOP");
+    expect(pointBias(pt(0.8, { mSign: null }), gate)).toBe("CHOP");
+    expect(pointBias(pt(-0.8, { mSign: -1 }), gate)).toBe("DOWN");
+    expect(pointBias(pt(-0.8, { mSign: 1 }), gate)).toBe("CHOP");
+    expect(pointBias(pt(0.1, { mSign: 1 }), gate)).toBe("CHOP");
+    expect(pointBias(pt(null), gate)).toBeNull();
+  });
+  it("applies to SPY in E18a and to the sector in E18b", () => {
+    const c: E18Context = { spy: ser({ [D]: pt(0.8, { mSign: -1 }) }), sectors: new Map([["XLV", ser({ [D]: pt(0.8, { mSign: 1 }) })]]) };
+    const g = e18Tag({ t: trade({ scanId: D, dir: 1 }), sectorEtf: "XLV" }, c);
+    expect(keeps("E18a", 1, g)).toBe(true);
+    expect(keeps("E18a", 1, g, gate)).toBe(false); // SPY closes below its month open
+    const c2: E18Context = { spy: ser({ [D]: pt(0.8, { mSign: 1 }) }), sectors: new Map([["XLV", ser({ [D]: pt(0.8, { mSign: -1 }) })]]) };
+    const g2 = e18Tag({ t: trade({ scanId: D, dir: 1 }), sectorEtf: "XLV" }, c2);
+    expect(keeps("E18a", 1, g2, gate)).toBe(true);
+    expect(keeps("E18b", 1, g2)).toBe(true);
+    expect(keeps("E18b", 1, g2, gate)).toBe(false); // the sector closes below its month open
+  });
+});
+
+describe("23aj stock position against the opens (Table 7)", () => {
+  it("four positions, equality and missing opens", () => {
+    expect(openPos(110, 100, 100)).toBe("above both opens");
+    expect(openPos(110, 100, 120)).toBe("above month, below week");
+    expect(openPos(110, 120, 100)).toBe("below month, above week");
+    expect(openPos(90, 100, 100)).toBe("below both opens");
+    expect(openPos(100, 100, 90)).toBe("at an open (equal)");
+    expect(openPos(100, null, 90)).toBe("n/a");
+    expect(openPos(100, 90, null)).toBe("n/a");
+    expect(OPEN_POS).toHaveLength(6);
+  });
+  it("opensPosByDate gives the calendar and the rolling position at each date", () => {
+    // D = 2022-02-17: month open 2022-02-01, week open Monday 2022-02-14; the rolling opens are bars D-19 and D-4 (both 100)
+    const b = mk("2021-12-27", 60, (_, d) => ({ open: d === "2022-02-01" ? 100 : d === "2022-02-14" ? 120 : 100, close: d === "2022-02-17" ? 110 : 100 }));
+    const m = opensPosByDate(b);
+    expect(m.get("2022-02-17")).toEqual({ cal: "above month, below week", roll: "above both opens" });
+    expect(m.get("2021-12-29")?.cal).toBe("n/a"); // the month began before the data
   });
 });
 
@@ -197,30 +341,45 @@ describe("23aj weekly and monthly SMA20 / SMA50 state", () => {
 });
 
 describe("23aj bias series (bars <= D only)", () => {
-  const bars = mk("2020-01-06", 400, (i) => ({ open: 100 + i * 0.5, close: 100.4 + i * 0.5 }));
+  const bars = mk("2020-01-06", 800, (i) => ({ open: 100 + i * 0.5, close: 100.4 + i * 0.5 }));
   const s = biasSeries(bars);
-  it("no score before 200 sessions, a score after", () => {
+  const sensMa = E18_SENS.find((x) => x.label.startsWith("2/3"))!.cfg;
+  it("no score before 200 sessions, a score once 20 completed months exist", () => {
     expect(pointScore(s.points.get(dateAt(bars, 198)))).toBeNull();
-    expect(pointScore(s.points.get(dateAt(bars, 300)))).not.toBeNull();
+    expect(pointScore(s.points.get(dateAt(bars, 700)))).not.toBeNull();
   });
-  it("a steady uptrend scores UP with the weekly and monthly pairs above or n/a", () => {
-    const p = s.points.get(dateAt(bars, 399))!;
+  it("under 20 completed months the HTF MA is null, so the tries have no score, while the sensitivity blend without it does", () => {
+    const p = s.points.get(dateAt(bars, 300))!;
+    expect(p.moMa).toBeNull();
+    expect(pointHtfMa(p)).toBeNull();
+    expect(pointScore(p)).toBeNull();
+    expect(pointScore(p, sensMa)).not.toBeNull();
+  });
+  it("a steady uptrend scores UP; the monthly part is on the 10/20 fallback and the weekly is the full stack", () => {
+    const p = s.points.get(dateAt(bars, 799))!;
     expect(p.maSum).toBe(6);
     expect(p.maW).toBe(720);
+    expect(p.moMa?.fb).toBe(true);
+    expect(p.wkMa?.fb).toBe(false);
+    expect(pointHtfMa(p)).toBe(1);
+    expect(p.mSign).toBe(1);
     expect(biasOf(pointScore(p))).toBe("UP");
     expect(p.wk).toBe("above");
-    expect(p.mo).toBeNull(); // only about 18 months
   });
   it("bars after D change nothing at D", () => {
-    const changed = bars.map((b, i) => (i > 300 ? { ...b, open: (b.open ?? b.close) * 0.1, close: b.close * 0.1 } : b));
-    const a = s.points.get(dateAt(bars, 300));
-    const b = biasSeries(changed).points.get(dateAt(bars, 300));
+    const changed = bars.map((b, i) => (i > 700 ? { ...b, open: (b.open ?? b.close) * 0.1, close: b.close * 0.1 } : b));
+    const a = s.points.get(dateAt(bars, 700));
+    const b = biasSeries(changed).points.get(dateAt(bars, 700));
     expect(b).toEqual(a);
   });
 });
 
-/** A point whose default bias score is `score` (HTF 0, so score = 2/3 x MA score). */
-const pt = (score: number | null, extra: Partial<BiasPoint> = {}): BiasPoint => ({ maSum: null, maW: score == null ? null : score * 1080, htf: score == null ? null : 0, wk: null, mo: null, ...extra });
+/** A point whose default bias score is `score`: the daily MA, the HTF MA and the opens score all equal it. */
+const hm = (x: number): HtfMa => ({ w: x * 200, tot: 200, fb: false });
+function pt(score: number | null, extra: Partial<BiasPoint> = {}): BiasPoint {
+  const n = score == null;
+  return { maSum: null, maW: n ? null : score * 720, htf: n ? null : score * 3, htfRoll: n ? null : score * 3, mSign: n ? null : Math.sign(score), wkMa: n ? null : hm(score), moMa: n ? null : hm(score), wk: null, mo: null, ...extra };
+}
 const ser = (m: Record<string, BiasPoint>): BiasSeries => ({ points: new Map(Object.entries(m)) });
 const trade = (o: Partial<FunnelTrade> & { scanId: string; dir: 1 | -1 }): FunnelTrade =>
   ({ arm: "stop", type: "inside", symbol: "HUM", population: "p3k3_all", netR: 1, controlNetR: 0, path: { atrEntry: 2 }, htf: { d_sr_res_atr: 3, d_sr_sup_atr: 3 }, ...o }) as unknown as FunnelTrade;
@@ -310,12 +469,26 @@ describe("23aj sensitivity configs (rows, not tries)", () => {
     expect(keeps("E18a", 1, tag(1, 0.4, null))).toBe(false);
     expect(keeps("E18a", 1, tag(1, 0.6, null), th(0.67))).toBe(false);
   });
-  it("the 1/2 + 1/2 blend turns the worked example from UP to CHOP; the unweighted MA score is its own row", () => {
-    const g = { spy: { maSum: 4, maW: 680, htf: -1, wk: null, mo: null } as BiasPoint, sector: "no-sector" as const, room: null };
-    expect(spyBias(g)).toBe("UP"); // 0.52
-    expect(spyBias(g, { ...E18_CFG, maShare: 0.5 })).toBe("CHOP"); // 0.31
-    expect(pointScore(g.spy, { ...E18_CFG, weighted: false })).toBeCloseTo((2 / 3) * (4 / 6) + (1 / 3) * (-1 / 3), 10); // 0.333
-    expect(spyBias(g, { ...E18_CFG, weighted: false })).toBe("CHOP");
+  it("the HTF MA moves the bias: the worked example is UP at 0.537 with it, and CHOP at 0.315 when the opens are -1", () => {
+    const g = { spy: pt(null, { maSum: 4, maW: 680, htf: -1, htfRoll: -1, mSign: 1, wkMa: hm(1), moMa: hm(1) }), sector: "no-sector" as const, room: null };
+    expect(pointScore(g.spy)).toBeCloseTo(0.537, 3);
+    expect(spyBias(g)).toBe("UP");
+    expect(spyBias({ spy: { ...g.spy, htf: -3 } })).toBe("CHOP");
+  });
+  it("without the HTF MA the old blends apply (2/3 + 1/3 UP, 1/2 + 1/2 CHOP); the unweighted MA score is its own row", () => {
+    const g = { spy: pt(null, { maSum: 4, maW: 680, htf: -1, htfRoll: -1, mSign: 1, wkMa: null, moMa: null }), sector: "no-sector" as const, room: null };
+    const two = E18_SENS.find((x) => x.label.startsWith("2/3"))!.cfg;
+    const half = E18_SENS.find((x) => x.label.startsWith("1/2 daily"))!.cfg;
+    expect(spyBias(g)).toBeNull(); // the tries need the HTF MA
+    expect(spyBias(g, two)).toBe("UP"); // 0.52
+    expect(spyBias(g, half)).toBe("CHOP"); // 0.31
+    const un = { ...E18_CFG, weighted: false, wHtfMa: 0, wMa: 2 / 3, wOpens: 1 / 3 };
+    expect(pointScore(g.spy, un)).toBeCloseTo((2 / 3) * (4 / 6) + (1 / 3) * (-1 / 3), 10); // 0.333
+    expect(spyBias(g, un)).toBe("CHOP");
+  });
+  it("every sensitivity row has a distinct label and keeps the three-part weights summing to 1", () => {
+    expect(new Set(E18_SENS.map((x) => x.label)).size).toBe(E18_SENS.length);
+    for (const { cfg } of [{ cfg: E18_CFG }, ...E18_SENS]) expect(cfg.wMa + cfg.wHtfMa + cfg.wOpens).toBeCloseTo(1, 10);
   });
 });
 
@@ -333,21 +506,22 @@ describe("23aj SPY sessions and whipsaw", () => {
 describe("23aj report", () => {
   const dates = ["2021-03-01", "2022-02-28", "2022-06-01", "2023-03-01"];
   const spy = ser(Object.fromEntries(dates.map((d) => [d, pt(-0.8, { wk: "below", mo: null })])));
+  const fbDates = ser({ "2021-03-01": pt(-0.8, { moMa: { w: -50, tot: 50, fb: true } }), "2022-02-28": pt(-0.8, { moMa: null, wkMa: { w: -50, tot: 50, fb: true } }) });
   const xlv = ser(Object.fromEntries(dates.map((d) => [d, pt(-0.7, { wk: "below", mo: "below" })])));
   const c: E18Context = { spy, sectors: new Map([["XLV", xlv]]) };
   const rows: E18Row[] = [
     { t: trade({ scanId: "2022-02-28", dir: -1, netR: 2, controlNetR: 0.5 }), sectorEtf: "XLV" },
     { t: trade({ scanId: "2022-06-01", dir: -1, netR: 1, controlNetR: 0, type: "butn" }), sectorEtf: null },
-    { t: trade({ scanId: "2023-03-01", dir: 1, netR: -1, controlNetR: 0, type: "butn" }), sectorEtf: "XLV", stockMa: 0.85 },
+    { t: trade({ scanId: "2023-03-01", dir: 1, netR: -1, controlNetR: 0, type: "butn" }), sectorEtf: "XLV", stockMa: 0.85, stockPos: { cal: "above month, below week", roll: "below both opens" } },
     { t: trade({ scanId: "2021-03-01", dir: -1, netR: 1, controlNetR: 0, path: { atrEntry: 1.2 } as never }), sectorEtf: "XLV" },
   ];
   const lines = e18Lines(rows, c, { date: "2026-12-21", commit: "abc1234", from: "2021-03-01", to: "2023-03-01", symbols: 4, sessions: dates, cuts: { mid: "2022-06-01", heldFrom: "2023-01-01" }, spot: e18Spot(rows, c, { symbol: "HUM", date: D, etf: "XLV" }) });
   const text = lines.join("\n");
   const row = (name: string) => lines.find((l) => l.startsWith(`| ${name} |`))!.split("|").map((x) => x.trim());
   it("quotes Chris (every version), lists the three tries and the tables, with the no-sector row", () => {
-    for (const q of [E18_CHRIS_QUOTE, E18_CHRIS_QUOTE_2, E18_CHRIS_QUOTE_3, E18_CHRIS_QUOTE_4, E18_CHRIS_QUOTE_5]) expect(text).toContain(q);
+    for (const q of [E18_CHRIS_QUOTE, E18_CHRIS_QUOTE_2, E18_CHRIS_QUOTE_3, E18_CHRIS_QUOTE_4, E18_CHRIS_QUOTE_5, E18_CHRIS_QUOTE_6, E18_CHRIS_QUOTE_7]) expect(text).toContain(q);
     for (const v of E18_VARIANTS) expect(text).toContain(`**${v}:**`);
-    for (const h of ["Table 1a", "Table 1b", "Table 2a", "Table 2b", "Table 3", "Table 4", "Table 6", "Promotion bar", "Short side and 2022", "Spot check", "Sensitivity", "MA score", "HTF score"]) expect(text).toContain(h);
+    for (const h of ["Table 1a", "Table 1b", "Table 2a", "Table 2b", "Table 3", "Table 4", "Table 6", "Table 7a", "Table 7b", "Table 8", "HTF MA score", "Opens score", "Promotion bar", "Short side and 2022", "Spot check", "Sensitivity", "MA score"]) expect(text).toContain(h);
     expect(text).toContain("| no-sector | short |");
     expect(text).toContain(`Count of tries: ${E18_TRIES}.`);
   });
@@ -359,12 +533,24 @@ describe("23aj report", () => {
     expect(row("E18b")[2]).toBe("1");
     expect(row("E18c")[2]).toBe("1");
   });
-  it("sensitivity rows for every try: thresholds, the 1/2 blend and the unweighted MA score", () => {
-    for (const v of E18_VARIANTS) for (const l of ["as specified (2/3 MA + 1/3 HTF, weighted MA, threshold 0.5)", "threshold 0.33", "threshold 0.67", "blend 1/2 MA + 1/2 HTF", "unweighted MA score"]) expect(text).toContain(`| ${v} | ${l}`);
+  it("sensitivity rows for every try: thresholds, the two-part blends, the unweighted MA score, rolling opens and the monthly-flow gate", () => {
+    for (const v of E18_VARIANTS) for (const l of [E18_CFG_LABEL, ...E18_SENS.map((x) => x.label)]) expect(text).toContain(`| ${v} | ${l}`);
   });
   it("table 6 shows BUTN longs by SPY bias and the stock's MA bucket", () => {
     expect(text).toContain("| butn | DOWN | MA >= 0.8 | 1 |");
     expect(text).not.toContain("| butn | DOWN | MA < 0.5 |");
+  });
+  it("table 7 shows BUTN longs by their position against the opens, overall and by SPY bias, calendar then rolling", () => {
+    expect(text).toContain("| butn | above month, below week | all | 1 |");
+    expect(text).toContain("| butn | above month, below week | DOWN | 1 |");
+    expect(text).toContain("| butn | below both opens | all | 1 |");
+    expect(text).not.toContain("| butn | above both opens |");
+  });
+  it("table 8 counts the sessions by the HTF MA history used, by year", () => {
+    expect(text).toContain("| 2022 | 2 | 2 | 0 | 0 | 0 | 0 | 2 | 2 | 0 | 0 | 0 | 0 |");
+    const h = htfMaHistoryByYear({ spy: fbDates, sectors: new Map() }, ["2021-03-01", "2022-02-28", "2022-06-01"]);
+    expect(h[0]).toMatchObject({ year: "2021", spy: { n: 1, moFull: 0, moFb: 1, moNa: 0, wkFb: 0, wkNa: 0 }, sec: { n: 0 } });
+    expect(h[1]).toMatchObject({ year: "2022", spy: { n: 2, moFull: 0, moFb: 0, moNa: 2, wkFb: 1, wkNa: 1 } }); // 2022-06-01 has no bar: n/a
   });
   it("weekly and monthly 20/50 tables carry the n/a (< 50 periods) row", () => {
     expect(text).toContain("n/a (< 50 periods)");

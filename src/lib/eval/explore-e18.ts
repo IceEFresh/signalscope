@@ -5,12 +5,17 @@
  * 1.0, each trade's own matched control. Nothing is simulated differently: the bias is computed at the trigger
  * day's close from bars <= D, and the tries only keep or drop trades.
  *
- * Bias score at D, for SPY and for the stock's sector SPDR (docs/PHASE3-PREP.md "23aj"):
- *   MA score  = the 6 pairwise signs among close, SMA20, SMA50 and SMA200 (daily), each weighted by the longer
- *               period of its pair (20, 50, 200, 50, 200, 200; total 720), / 720; -1 to +1; null < 200 sessions.
- *   HTF score = 2/3 sign(close - month open) + 1/3 sign(close - week open), true Monday-Friday weeks; -1 to +1.
- *   Bias score = 2/3 MA + 1/3 HTF (the tries; the 1/2 + 1/2 blend and the unweighted MA are sensitivity rows);
- *   UP >= +0.5, DOWN <= -0.5, CHOP otherwise.
+ * Bias score at D, for SPY and for the stock's sector SPDR (docs/PHASE3-PREP.md "23aj"), three parts:
+ *   MA score     = the 6 pairwise signs among close, SMA20, SMA50 and SMA200 (daily), each weighted by the longer
+ *                  period of its pair (20, 50, 200, 50, 200, 200; total 720), / 720; -1 to +1; null < 200 sessions.
+ *   HTF MA score = 2/3 monthly + 1/3 weekly, each the same weighted pairwise score on close, SMA10, SMA20 and SMA50 of
+ *                  the completed calendar months / weeks (weights 10, 20, 50, 20, 50, 50; total 200). With fewer than
+ *                  50 completed periods the part falls back to its 10/20 pair (close>10, close>20, 10>20; weights
+ *                  10, 20, 20; total 50); fewer than 20 is null. Never 0.
+ *   Opens score  = 2/3 sign(close - month open) + 1/3 sign(close - week open), calendar opens, true Monday-Friday weeks.
+ *   Bias score = (MA + HTF MA + opens) / 3 (the tries); UP >= +0.5, DOWN <= -0.5, CHOP otherwise. Sensitivity rows
+ *   (not tries): thresholds 0.33 / 0.67, 2/3 MA + 1/3 opens, 1/2 + 1/2, the unweighted MA, rolling opens
+ *   (open[19], open[4]) and the monthly-flow gate.
  *
  * To run it alone on the NAS (from the repo root):
  *   docker compose --profile harvest build harvester && docker compose --profile harvest run --rm -v "$PWD/scripts/output:/app/scripts/output" -v "$PWD/scripts/backtesting-experiments.md:/app/scripts/backtesting-experiments.md" -e NODE_OPTIONS=--max-old-space-size=6144 -e GIT_COMMIT="$(git rev-parse --short HEAD)" harvester npx tsx scripts/simulate-aligned.ts --years 5 --explore e18
@@ -39,20 +44,41 @@ export const MA_WINDOWS = [20, 50, 200] as const;
 export const MA_WEIGHTS = [20, 50, 200, 50, 200, 200] as const;
 export const MA_WEIGHT_TOTAL = 720;
 
-/** How the bias score is made: the MA weight in the blend (2/3 is the tries', 1/2 a sensitivity), weighted or plain MA score, and the UP / DOWN threshold. */
+/** HTF MA stack (weekly and monthly, completed calendar periods): close, SMA10, SMA20, SMA50. Pair order: close>10, close>20, close>50, 10>20, 10>50, 20>50; weight = the longer period of the pair. */
+export const HTF_MA_WEIGHTS = [10, 20, 50, 20, 50, 50] as const;
+export const HTF_MA_TOTAL = 200;
+/** Fallback with fewer than 50 completed periods (20 to 49): the 10/20 pair only, close>10, close>20, 10>20. */
+export const HTF_MA_FB_WEIGHTS = [10, 20, 20] as const;
+export const HTF_MA_FB_TOTAL = 50;
+/** Rolling opens of the sensitivity row: open[19] for the month open and open[4] for the week open. */
+export const ROLL_MONTH = 19;
+export const ROLL_WEEK = 4;
+
+/**
+ * How the bias score is made: the weights of the three parts (daily MA score, HTF MA score, opens score; they sum to 1), weighted or
+ * plain daily MA score, calendar or rolling opens, the monthly-flow gate, and the UP / DOWN threshold. The tries use 1/3 each.
+ */
 export interface BiasCfg {
-  maShare: number;
+  wMa: number;
+  wHtfMa: number;
+  wOpens: number;
   weighted: boolean;
+  rolling: boolean;
+  /** UP also needs close > month open and DOWN close < month open (calendar), for SPY and the sector. A gated-out UP / DOWN reads CHOP. */
+  gate: boolean;
   th: number;
 }
-export const E18_CFG: BiasCfg = { maShare: 2 / 3, weighted: true, th: E18_THRESHOLD };
-/** Sensitivity rows (not tries): thresholds 0.33 and 0.67, the 1/2 + 1/2 blend, the unweighted MA score. */
+export const E18_CFG: BiasCfg = { wMa: 1 / 3, wHtfMa: 1 / 3, wOpens: 1 / 3, weighted: true, rolling: false, gate: false, th: E18_THRESHOLD };
+export const E18_CFG_LABEL = "as specified (1/3 daily MA + 1/3 HTF MA + 1/3 opens, weighted MA, calendar opens, threshold 0.5)";
+/** Sensitivity rows (not tries). */
 export const E18_SENS: ReadonlyArray<{ label: string; cfg: BiasCfg }> = [
   { label: "threshold 0.33", cfg: { ...E18_CFG, th: 0.33 } },
   { label: "threshold 0.67", cfg: { ...E18_CFG, th: 0.67 } },
-  { label: "blend 1/2 MA + 1/2 HTF", cfg: { ...E18_CFG, maShare: 0.5 } },
-  { label: "blend 1/2 MA + 1/2 HTF, threshold 0.33", cfg: { ...E18_CFG, maShare: 0.5, th: 0.33 } },
-  { label: "unweighted MA score (mean of the 6 signs)", cfg: { ...E18_CFG, weighted: false } },
+  { label: "2/3 daily MA + 1/3 opens (no HTF MA)", cfg: { ...E18_CFG, wMa: 2 / 3, wHtfMa: 0, wOpens: 1 / 3 } },
+  { label: "1/2 daily MA + 1/2 opens (no HTF MA)", cfg: { ...E18_CFG, wMa: 0.5, wHtfMa: 0, wOpens: 0.5 } },
+  { label: "unweighted daily MA score (mean of the 6 signs)", cfg: { ...E18_CFG, weighted: false } },
+  { label: "rolling opens (open[19], open[4])", cfg: { ...E18_CFG, rolling: true } },
+  { label: "monthly-flow gate (UP needs close > month open, DOWN needs close < month open)", cfg: { ...E18_CFG, gate: true } },
 ];
 /** MA-score buckets of table 6. */
 export const MA_BUCKETS = ["MA >= 0.8", "MA 0.5 to 0.8", "MA < 0.5", "MA n/a"] as const;
@@ -65,6 +91,9 @@ export const E18_CHRIS_QUOTE_2 =
 export const E18_CHRIS_QUOTE_3 = "At DOWN, our MAs are in bearish alignment so I would be 75% bearish in bias. For EARLY_UP, I'd be 25% long.";
 export const E18_CHRIS_QUOTE_5 =
   "Can we weight the MAs too? More days = more weight. ... Our criteria should be able to capture a strong stock subject to short term weakness. BUTN and mechanical are both meant to capture these opportunities. Both need trending markets tho.";
+export const E18_CHRIS_QUOTE_6 =
+  "An entry below the monthly open but above the weekly likely is not showing enough bullish order flow to lean into. An entry above the monthly but below on the weekly sounds like a good entry on a strong stock.";
+export const E18_CHRIS_QUOTE_7 = "HTF opens can also influence bias. HTF MAs as well.";
 export const E18_CHRIS_QUOTE_4 =
   "the 75/25 mix is more of a mental positioning than a clear set of rules, so let's drop this for now. what we really need to do is set a criteria for our overall market bias... are we in an uptrend, a downtrend or sideways chop? We want to use the STP MA and HTF open criteria to determine the bias of the market and then the sector. We only want to be taking trades that are following the market and ideally the sector. That means we take no shorts in an obvious bull market. That means we don't trade sectors without a clear direction established by the STP criteria. Our HTF criteria should weight the monthly more than the weekly, say 66/33. Our MAs should range from -1 to 1 based on the 20/50/200 and current close on the daily. We should also track performance based on the 20/50 on the weekly and monthly.";
 
@@ -110,7 +139,7 @@ export function maScoreByDate(bars: readonly DailyBar[]): Map<string, number | n
 }
 
 /**
- * The HTF score in thirds (-3 to +3): 2 x sign(close - current calendar month open) + sign(close - current
+ * The opens score in thirds (-3 to +3): 2 x sign(close - current calendar month open) + sign(close - current
  * calendar week open), weeks Monday to Friday. Null when either open may start before the window.
  */
 export function htfThirdsAt(bars: readonly DailyBar[], i: number): number | null {
@@ -121,15 +150,67 @@ export function htfThirdsAt(bars: readonly DailyBar[], i: number): number | null
   return 2 * sign(c - m) + sign(c - w);
 }
 
-/** The HTF score, -1 to +1: 2/3 monthly + 1/3 weekly. */
+/** The rolling-opens version (sensitivity row): open[19] in place of the month open and open[4] in place of the week open; null with fewer than 20 bars. */
+export function rollingThirdsAt(bars: readonly DailyBar[], i: number): number | null {
+  if (i < ROLL_MONTH || i >= bars.length) return null;
+  const m = bars[i - ROLL_MONTH].open;
+  const w = bars[i - ROLL_WEEK].open;
+  if (m == null || w == null) return null;
+  const c = bars[i].close;
+  return 2 * sign(c - m) + sign(c - w);
+}
+
+/** Sign of close minus the current calendar month open (the monthly-flow gate); null when the open may start before the window. */
+export function monthSignAt(bars: readonly DailyBar[], i: number): number | null {
+  const m = periodOpenAt(bars, i, "month");
+  return m == null || i < 0 || i >= bars.length ? null : sign(bars[i].close - m);
+}
+
+/** The opens score, -1 to +1: 2/3 monthly + 1/3 weekly. */
 export const htfScore = (thirds: number | null): number | null => (thirds == null ? null : thirds / 3);
 
+/** Where the close sits against the month and week open (Table 7). */
+export const OPEN_POS = ["above both opens", "above month, below week", "below month, above week", "below both opens", "at an open (equal)", "n/a"] as const;
+export type OpenPos = (typeof OPEN_POS)[number];
+export function openPos(close: number, m: number | null, w: number | null): OpenPos {
+  if (m == null || w == null) return "n/a";
+  const sm = sign(close - m);
+  const sw = sign(close - w);
+  if (sm === 0 || sw === 0) return "at an open (equal)";
+  return sm > 0 ? (sw > 0 ? "above both opens" : "above month, below week") : sw > 0 ? "below month, above week" : "below both opens";
+}
+export interface StockPos {
+  cal: OpenPos;
+  roll: OpenPos;
+}
+/** A stock's own position against the calendar and the rolling opens at every date of its bars (bars <= D). */
+export function opensPosByDate(bars: readonly DailyBar[]): Map<string, StockPos> {
+  const m = new Map<string, StockPos>();
+  bars.forEach((b, i) => {
+    const d = barDateOf(b);
+    if (!d) return;
+    m.set(d, {
+      cal: openPos(b.close, periodOpenAt(bars, i, "month"), periodOpenAt(bars, i, "week")),
+      roll: openPos(b.close, i >= ROLL_MONTH ? (bars[i - ROLL_MONTH].open ?? null) : null, i >= ROLL_WEEK ? (bars[i - ROLL_WEEK].open ?? null) : null),
+    });
+  });
+  return m;
+}
+
 /**
- * The bias score: maShare x MA score + (1 - maShare) x HTF score. `ma` is the MA score and `htfThirds` the
- * HTF score in thirds; null when either is missing. The tries use maShare 2/3.
+ * The bias score: wMa x daily MA score + wHtfMa x HTF MA score + wOpens x opens score. `ma` and `htfMa` are -1 to +1, `opensThirds`
+ * is the opens score in thirds. A part with weight 0 is not needed; a missing part with weight > 0 makes the score null, never 0.
  */
-export const biasScore = (ma: number | null, htfThirds: number | null, maShare: number = E18_CFG.maShare): number | null =>
-  ma == null || htfThirds == null ? null : maShare * ma + (1 - maShare) * (htfThirds / 3);
+export function biasScore(ma: number | null, htfMa: number | null, opensThirds: number | null, cfg: Pick<BiasCfg, "wMa" | "wHtfMa" | "wOpens"> = E18_CFG): number | null {
+  const parts: Array<[number, number | null]> = [[cfg.wMa, ma], [cfg.wHtfMa, htfMa], [cfg.wOpens, opensThirds == null ? null : opensThirds / 3]];
+  let sum = 0;
+  for (const [w, x] of parts) {
+    if (w === 0) continue;
+    if (x == null) return null;
+    sum += w * x;
+  }
+  return sum;
+}
 
 /** UP at or above +th, DOWN at or below -th, CHOP between; null without a score. */
 export function biasOf(score: number | null, th: number = E18_THRESHOLD): Bias | null {
@@ -151,14 +232,48 @@ export function tfSmaState(s: TfSeries, d: number): PairState | null {
   return fast > slow ? "above" : fast < slow ? "below" : "equal";
 }
 
+/** The weighted pairwise score of the HTF MA stack at one completed period: `w` is the weighted sum of signs, `tot` its maximum, `fb` true when the 10/20 fallback was used. */
+export interface HtfMa {
+  w: number;
+  tot: number;
+  fb: boolean;
+}
+/** HTF MA part on the closes of completed periods, ending at index k (the last completed period); null under 20 completed periods. */
+export function htfMaOf(closes: readonly number[], k: number): HtfMa | null {
+  if (k < 0) return null;
+  const c = closes[k];
+  const s10 = sma(closes, 10, k);
+  const s20 = sma(closes, 20, k);
+  const s50 = sma(closes, 50, k);
+  if (s10 == null || s20 == null) return null;
+  if (s50 == null) return { w: sign(c - s10) * HTF_MA_FB_WEIGHTS[0] + sign(c - s20) * HTF_MA_FB_WEIGHTS[1] + sign(s10 - s20) * HTF_MA_FB_WEIGHTS[2], tot: HTF_MA_FB_TOTAL, fb: true };
+  const g = [sign(c - s10), sign(c - s20), sign(c - s50), sign(s10 - s20), sign(s10 - s50), sign(s20 - s50)];
+  return { w: g.reduce((a, x, j) => a + x * HTF_MA_WEIGHTS[j], 0), tot: HTF_MA_TOTAL, fb: false };
+}
+/** The HTF MA part at daily bar d from a weekly or monthly series (completed periods only, before d's own period). */
+export function htfMaAt(s: TfSeries, closes: readonly number[], d: number): HtfMa | null {
+  return htfMaOf(closes, completedAt(s, d) - 1);
+}
+/** -1 to +1. */
+export const htfMaPart = (m: HtfMa | null | undefined): number | null => (m == null ? null : m.w / m.tot);
+/** The HTF MA score: 2/3 monthly + 1/3 weekly; null when either part is null. */
+export const htfMaScore = (mo: HtfMa | null | undefined, wk: HtfMa | null | undefined): number | null => (mo == null || wk == null ? null : (2 / 3) * (mo.w / mo.tot) + (1 / 3) * (wk.w / wk.tot));
+
 /** One series' scores at one date. */
 export interface BiasPoint {
   /** Sum of the 6 signs (-6..+6), the unweighted MA score x 6. */
   maSum: number | null;
   /** Weighted sum of the 6 signs (-720..+720). */
   maW: number | null;
-  /** HTF score in thirds (-3..+3). */
+  /** Opens score in thirds (-3..+3), calendar month and week opens. */
   htf: number | null;
+  /** Opens score in thirds with the rolling opens open[19], open[4] (sensitivity row). */
+  htfRoll: number | null;
+  /** Sign of close - calendar month open (the monthly-flow gate). */
+  mSign: number | null;
+  /** HTF MA stack of the completed calendar weeks / months. */
+  wkMa: HtfMa | null;
+  moMa: HtfMa | null;
   /** Weekly / monthly SMA20 vs SMA50 over completed calendar weeks / months. */
   wk: PairState | null;
   mo: PairState | null;
@@ -172,18 +287,41 @@ export function biasSeries(bars: readonly DailyBar[]): BiasSeries {
   const closes = bars.map((b) => b.close);
   const wk = buildTf(bars, "w", { calendarWeeks: true });
   const mo = buildTf(bars, "m");
+  const wkCloses = wk.bars.map((b) => b.close);
+  const moCloses = mo.bars.map((b) => b.close);
   const points = new Map<string, BiasPoint>();
   bars.forEach((b, i) => {
     const d = barDateOf(b);
     if (!d) return;
-    points.set(d, { maSum: maSumAt(closes, i), maW: maWeightedAt(closes, i), htf: htfThirdsAt(bars, i), wk: tfSmaState(wk, i), mo: tfSmaState(mo, i) });
+    points.set(d, {
+      maSum: maSumAt(closes, i),
+      maW: maWeightedAt(closes, i),
+      htf: htfThirdsAt(bars, i),
+      htfRoll: rollingThirdsAt(bars, i),
+      mSign: monthSignAt(bars, i),
+      wkMa: htfMaAt(wk, wkCloses, i),
+      moMa: htfMaAt(mo, moCloses, i),
+      wk: tfSmaState(wk, i),
+      mo: tfSmaState(mo, i),
+    });
   });
   return { points };
 }
 
-/** A point's bias score under a config (weighted or plain MA score, blend). */
+/** The HTF MA score of a point (2/3 monthly + 1/3 weekly). */
+export const pointHtfMa = (p: BiasPoint | null | undefined): number | null => (p == null ? null : htfMaScore(p.moMa, p.wkMa));
+
+/** A point's bias score under a config (weighted or plain daily MA score, blend, calendar or rolling opens). */
 export const pointScore = (p: BiasPoint | null | undefined, cfg: BiasCfg = E18_CFG): number | null =>
-  p == null ? null : biasScore(cfg.weighted ? maScore(p.maW) : maScorePlain(p.maSum), p.htf, cfg.maShare);
+  p == null ? null : biasScore(cfg.weighted ? maScore(p.maW) : maScorePlain(p.maSum), pointHtfMa(p), cfg.rolling ? p.htfRoll : p.htf, cfg);
+
+/** A point's bias under a config, with the monthly-flow gate when set (a gated-out UP or DOWN reads CHOP). */
+export function pointBias(p: BiasPoint | null | undefined, cfg: BiasCfg = E18_CFG): Bias | null {
+  const b = biasOf(pointScore(p, cfg), cfg.th);
+  if (!cfg.gate || b == null || b === "CHOP") return b;
+  const m = p?.mSign ?? null;
+  return m != null && (b === "UP" ? m > 0 : m < 0) ? b : "CHOP";
+}
 
 export interface E18Context {
   spy: BiasSeries;
@@ -197,6 +335,8 @@ export interface E18Row {
   sectorEtf: string | null;
   /** The stock's own weighted MA score at D (table 6); null / absent: not computable. */
   stockMa?: number | null;
+  /** The stock's own position against the calendar and rolling opens at D (table 7); absent: not computable. */
+  stockPos?: StockPos | null;
 }
 
 /** Everything the tries read, from bars <= D. `null` = not computable (insufficient history, no data), never a default. */
@@ -221,10 +361,10 @@ export function e18Tag(row: E18Row, ctx: E18Context): E18Tag {
   return { spy, sector, room };
 }
 
-export const spyBias = (g: Pick<E18Tag, "spy">, cfg: BiasCfg = E18_CFG): Bias | null => biasOf(pointScore(g.spy, cfg), cfg.th);
+export const spyBias = (g: Pick<E18Tag, "spy">, cfg: BiasCfg = E18_CFG): Bias | null => pointBias(g.spy, cfg);
 /** The sector's bias; "no-sector" when the stock has no sector series, null when it has no score. */
 export const sectorBias = (g: Pick<E18Tag, "sector">, cfg: BiasCfg = E18_CFG): Bias | "no-sector" | null =>
-  g.sector === "no-sector" ? "no-sector" : biasOf(pointScore(g.sector, cfg), cfg.th);
+  g.sector === "no-sector" ? "no-sector" : pointBias(g.sector, cfg);
 
 /** Whether a try keeps a tagged trade (every kept trade is size 1.0). `cfg` differs from the default in sensitivity rows only. */
 export function keeps(v: E18Variant, dir: 1 | -1, g: E18Tag, cfg: BiasCfg = E18_CFG): boolean {
@@ -243,7 +383,7 @@ export function spyYearTable(spy: BiasSeries, sessions: readonly string[], cfg: 
   for (const d of sessions) {
     const y = d.slice(0, 4);
     const row = byYear.get(y) ?? byYear.set(y, { counts: { UP: 0, CHOP: 0, DOWN: 0, "n/a": 0 }, changes: 0 }).get(y)!;
-    const s = biasOf(pointScore(spy.points.get(d), cfg), cfg.th);
+    const s = pointBias(spy.points.get(d), cfg);
     row.counts[s ?? "n/a"]++;
     if (s != null) {
       if (prev != null && prev !== s) row.changes++;
@@ -284,7 +424,7 @@ const pairLabel = (p: PairState | null) => (p == null ? "n/a (< 50 periods)" : p
 export function e18Lines(
   all: readonly E18Row[],
   ctx: E18Context,
-  meta: { date: string; commit: string; from: string; to: string; symbols: number; sessions: readonly string[]; cuts: E1Cuts; universe?: string; spot?: string[] },
+  meta: { date: string; commit: string; from: string; to: string; symbols: number; sessions: readonly string[]; cuts: E1Cuts; universe?: string; spot?: string[]; history?: string },
 ): string[] {
   const base: Tagged[] = all.filter((r) => r.t.arm === "stop" && isHeadline(r.t)).map((row) => ({ row, g: e18Tag(row, ctx) }));
   const { mid, heldFrom } = meta.cuts;
@@ -300,7 +440,7 @@ export function e18Lines(
     `# Exploration E18: top-down bias, market then sector (${meta.date}, ${meta.commit})`,
     "",
     ...(meta.universe ? [meta.universe, ""] : []),
-    `Exploration on the 5-year backfill (docs/WORKFLOW.md 23aj). Triggers ${meta.from} to ${meta.to}, ${meta.symbols} symbols. Every \`p3k3_all\` trade (every STP trigger type, both directions, P3-0k3 v2 size, stop entry, exit B with the event and earnings rules), headline subset ATR14 at D >= $1.50, size 1.0, each trade's own matched control. The ${E18_TRIES} tries were logged before this run. Count of tries: ${E18_TRIES}. The threshold, blend and unweighted-MA rows are sensitivity rows, not tries. Halves split at ${mid}; the newest 30% starts ${heldFrom ?? "–"}.`,
+    `Exploration on the 5-year backfill (docs/WORKFLOW.md 23aj). Triggers ${meta.from} to ${meta.to}, ${meta.symbols} symbols. Every \`p3k3_all\` trade (every STP trigger type, both directions, P3-0k3 v2 size, stop entry, exit B with the event and earnings rules), headline subset ATR14 at D >= $1.50, size 1.0, each trade's own matched control. The ${E18_TRIES} tries were logged before this run. Count of tries: ${E18_TRIES}. The threshold, blend, unweighted-MA, rolling-opens and monthly-flow-gate rows are sensitivity rows, not tries. Halves split at ${mid}; the newest 30% starts ${heldFrom ?? "–"}.`,
     "",
     `Chris, 2026-12-15: "${E18_CHRIS_QUOTE}"`,
     "",
@@ -312,11 +452,17 @@ export function e18Lines(
     "",
     `Chris, 2026-12-21 (09:44 ET addendum): "${E18_CHRIS_QUOTE_5}"`,
     "",
+    `Chris, 2026-12-21 (09:49 ET addendum 2): "${E18_CHRIS_QUOTE_6}"`,
+    "",
+    `Chris, 2026-12-21 (09:58 ET addendum 3): "${E18_CHRIS_QUOTE_7}"`,
+    "",
+    ...(meta.history ? [meta.history, ""] : []),
     "Scores at the trigger day's close from bars <= D, for SPY and for the stock's sector SPDR:",
     "",
     "- **MA score (weighted):** the 6 pairwise signs among the daily close, SMA20, SMA50 and SMA200 (+1 if true, -1 if false, 0 if equal), each weighted by the longer period of its pair: close>20 = 20, close>50 = 50, close>200 = 200, 20>50 = 50, 20>200 = 200, 50>200 = 200 (total 720). Score = sum(weight x sign) / 720, -1 to +1; close > 20 > 50 > 200 is +1. Null with fewer than 200 sessions. The unweighted mean of the 6 signs is a sensitivity row.",
-    "- **HTF score:** 2/3 x sign(close - current calendar month open) + 1/3 x sign(close - current calendar week open), true Monday to Friday weeks. -1 to +1. Null when the week or month open may start before the data.",
-    `- **Bias score** = 2/3 MA score + 1/3 HTF score (the MAs define the trend; the opens are short-term flow that dips on every pullback: the reviewer's choice). **UP** at or above +${E18_THRESHOLD}, **DOWN** at or below -${E18_THRESHOLD}, **CHOP** otherwise (the ${E18_THRESHOLD} threshold is the reviewer's assumption). Sensitivity rows: thresholds 0.33 and 0.67, the 1/2 + 1/2 blend, the unweighted MA score. No score: n/a.`,
+    "- **HTF MA score (addendum 3):** the same weighted pairwise method on the close, SMA10, SMA20 and SMA50 of the completed calendar weeks and months (the close is the last completed period's close; no 200): close>10 = 10, close>20 = 20, close>50 = 50, 10>20 = 20, 10>50 = 50, 20>50 = 50 (total 200). HTF MA score = 2/3 monthly + 1/3 weekly. With 20 to 49 completed periods a part falls back to its 10/20 pair (close>10 = 10, close>20 = 20, 10>20 = 20; total 50); under 20 it is null. Missing history is never 0; Table 8 counts the fallback by year.",
+    "- **Opens score:** 2/3 x sign(close - current calendar month open) + 1/3 x sign(close - current calendar week open), true Monday to Friday weeks. -1 to +1. Null when the week or month open may start before the data.",
+    `- **Bias score** = (daily MA score + HTF MA score + opens score) / 3 (the MAs and the opens: Chris, 09:58 ET). **UP** at or above +${E18_THRESHOLD}, **DOWN** at or below -${E18_THRESHOLD}, **CHOP** otherwise (the ${E18_THRESHOLD} threshold is the reviewer's assumption). Any missing part: no score (n/a). Sensitivity rows (not tries): thresholds 0.33 and 0.67, 2/3 daily MA + 1/3 opens and 1/2 + 1/2 (both without the HTF MA), the unweighted daily MA score, rolling opens (open[19] for the month open, open[4] for the week open, the same 2/3 and 1/3 weights) and the monthly-flow gate (UP also needs close > the calendar month open, DOWN also close < it, for SPY and the sector; a gated-out UP or DOWN reads CHOP).`,
     "",
     ...E18_VARIANTS.map((v) => `- **${v}:** ${DESC[v]}.`),
     "",
@@ -333,9 +479,9 @@ export function e18Lines(
       `| ${name} | ${s.n} | ${f(s.exp)} | ${f(s.control)} | ${f(vs(s))} | ${pct(rs.filter((r) => r > 0).length, rs.length)} | ${pct(rs.filter((r) => r >= 3).length, rs.length)} | ${f(totalR(xs), 1)} | ${cell(xs.filter((x) => x.row.t.scanId < mid))} | ${cell(xs.filter((x) => x.row.t.scanId >= mid))} | ${cell(heldFrom ? xs.filter((x) => x.row.t.scanId >= heldFrom) : [])} |`,
     );
   }
-  out.push("", "## Sensitivity: threshold, blend and MA weighting (rows, not tries)", "", ...head(["try", "variant", "trades", "exp R", "control exp R", "vs control R"]));
+  out.push("", "## Sensitivity: threshold, blend, MA weighting, rolling opens and the monthly-flow gate (rows, not tries)", "", ...head(["try", "variant", "trades", "exp R", "control exp R", "vs control R"]));
   for (const v of E18_VARIANTS)
-    for (const { label, cfg } of [{ label: "as specified (2/3 MA + 1/3 HTF, weighted MA, threshold 0.5)", cfg: E18_CFG }, ...E18_SENS]) {
+    for (const { label, cfg } of [{ label: E18_CFG_LABEL, cfg: E18_CFG }, ...E18_SENS]) {
       const s = slice(scoredOf(setOf(v, cfg)));
       out.push(`| ${v} | ${label} | ${s.n} | ${f(s.exp)} | ${f(s.control)} | ${f(vs(s))} |`);
     }
@@ -420,10 +566,32 @@ export function e18Lines(
         if (d.length) out.push(`| ${label} | ${biasLabel(b)} | ${bucket} | ${stat(d).join(" | ")} |`);
       }
 
+  const pos = (g: E18Row | undefined, k: "cal" | "roll"): OpenPos => g?.stockPos?.[k] ?? "n/a";
+  const table7 = (title: string, k: "cal" | "roll") => {
+    out.push("", title, "", ...head(["setup", "stock position at D", "SPY bias", "trades", "mean net R", "mean control R", "vs control R"]));
+    for (const [label, is] of t6)
+      for (const ps of OPEN_POS) {
+        const d = base.filter((x) => x.row.t.dir === 1 && is(x.row.t.type) && pos(x.row, k) === ps);
+        if (!d.length) continue;
+        out.push(`| ${label} | ${ps} | all | ${stat(d).join(" | ")} |`);
+        for (const b of [...BIASES, null] as const) {
+          const e = d.filter((x) => spyBias(x.g) === b);
+          if (e.length) out.push(`| ${label} | ${ps} | ${biasLabel(b)} | ${stat(e).join(" | ")} |`);
+        }
+      }
+  };
+  out.push("", "Table 7 (Chris, addendum 2): BUTN long and Mechanical I / II long, by the stock's own position at D against its month open and week open (above both, above the month and below the week, below the month and above the week, below both). Mean net R against the control, overall and split by SPY bias (the tries' bias). Calendar opens first, then the rolling opens (open[19], open[4]). Longs only; unfiltered base trades; no open on one side (series start) is n/a.");
+  table7("## Table 7a: BUTN long and Mechanical I / II long by the stock's position against the calendar month and week opens", "cal");
+  table7("## Table 7b: the same with the rolling opens (open[19], open[4])", "roll");
+
+  out.push("", "## Table 8: HTF MA history used, by year (sessions of the run)", "", "Completed calendar months and weeks needed: 50 for the full stack, 20 to 49 for the 10/20 fallback, under 20 is n/a. Sector columns count SPDR-sessions (every sector ETF with bars, every session).", "", ...head(["year", "SPY sessions", "SPY monthly full", "SPY monthly fallback", "SPY monthly n/a", "SPY weekly fallback", "SPY weekly n/a", "sector SPDR-sessions", "sector monthly full", "sector monthly fallback", "sector monthly n/a", "sector weekly fallback", "sector weekly n/a"]));
+  for (const r of htfMaHistoryByYear(ctx, meta.sessions))
+    out.push(`| ${r.year} | ${r.spy.n} | ${r.spy.moFull} | ${r.spy.moFb} | ${r.spy.moNa} | ${r.spy.wkFb} | ${r.spy.wkNa} | ${r.sec.n} | ${r.sec.moFull} | ${r.sec.moFb} | ${r.sec.moNa} | ${r.sec.wkFb} | ${r.sec.wkNa} |`);
+
   const cnt = (name: string, pick: (g: E18Tag) => boolean) => `| ${name} | ${base.filter((x) => pick(x.g)).length} |`;
   out.push("", "## Trades a try can't place (counted, never dropped silently)", "", ...head(["reason", "base trades"]));
   out.push(
-    cnt("SPY bias n/a (fewer than 200 sessions, or a week or month open before the data): no trade in every try", (g) => spyBias(g) == null),
+    cnt("SPY bias n/a (fewer than 200 sessions, under 20 completed weeks or months, or a week or month open before the data): no trade in every try", (g) => spyBias(g) == null),
     cnt("SPY CHOP: no trade in every try", (g) => spyBias(g) === "CHOP"),
     cnt("no-sector (no profile sector or no cached sector ETF bars): no trade in E18b and E18c", (g) => g.sector === "no-sector"),
     cnt("sector bias n/a (no bar on D, or no score): no trade in E18b and E18c", (g) => g.sector !== "no-sector" && sectorBias(g) == null),
@@ -435,10 +603,39 @@ export function e18Lines(
   return out;
 }
 
+interface HistCounts {
+  n: number;
+  moFull: number;
+  moFb: number;
+  moNa: number;
+  wkFb: number;
+  wkNa: number;
+}
+const newHist = (): HistCounts => ({ n: 0, moFull: 0, moFb: 0, moNa: 0, wkFb: 0, wkNa: 0 });
+/** Sessions per year by the HTF MA history the SPY and the sector SPDRs used (full stack, 10/20 fallback, n/a). A session with no bar counts as n/a. */
+export function htfMaHistoryByYear(ctx: E18Context, sessions: readonly string[]): Array<{ year: string; spy: HistCounts; sec: HistCounts }> {
+  const byYear = new Map<string, { spy: HistCounts; sec: HistCounts }>();
+  const add = (c: HistCounts, p: BiasPoint | null | undefined) => {
+    c.n++;
+    if (p?.moMa == null) c.moNa++;
+    else if (p.moMa.fb) c.moFb++;
+    else c.moFull++;
+    if (p?.wkMa == null) c.wkNa++;
+    else if (p.wkMa.fb) c.wkFb++;
+  };
+  for (const d of sessions) {
+    const y = d.slice(0, 4);
+    const row = byYear.get(y) ?? byYear.set(y, { spy: newHist(), sec: newHist() }).get(y)!;
+    add(row.spy, ctx.spy.points.get(d));
+    for (const s of ctx.sectors.values()) add(row.sec, s.points.get(d));
+  }
+  return [...byYear].sort(([a], [b]) => a.localeCompare(b)).map(([year, r]) => ({ year, ...r }));
+}
+
 const scoreText = (name: string, p: BiasPoint | null | undefined) =>
   p == null
     ? `${name}: no bar on that date`
-    : `${name}: MA score ${f(maScore(p.maW), 3)} (unweighted ${f(maScorePlain(p.maSum), 3)}), HTF score ${f(htfScore(p.htf), 3)}, bias score ${f(pointScore(p), 3)}, bias ${biasLabel(biasOf(pointScore(p)))}`;
+    : `${name}: MA score ${f(maScore(p.maW), 3)} (unweighted ${f(maScorePlain(p.maSum), 3)}), HTF MA score ${f(pointHtfMa(p), 3)} (monthly ${f(htfMaPart(p.moMa), 3)}${p.moMa?.fb ? " fallback" : ""}, weekly ${f(htfMaPart(p.wkMa), 3)}${p.wkMa?.fb ? " fallback" : ""}), opens score ${f(htfScore(p.htf), 3)}, bias score ${f(pointScore(p), 3)}, bias ${biasLabel(pointBias(p))}`;
 
 /**
  * Spot-check lines: SPY's and the sector SPDR's scores and bias on one date, then every trade of `symbol` that
@@ -460,6 +657,6 @@ export function e18Spot(all: readonly E18Row[], ctx: E18Context, q: { symbol: st
 
 /** The pre-run experiment-log row for one try. */
 export function e18ExperimentRow(v: E18Variant, meta: { number: number; date: string; commit: string; reportPath: string }): string {
-  const desc = `EXPLORATION E18 (23aj), 5-year backfill, a market then sector bias filter on p3k3_all (every STP trigger, both directions, headline ATR14 >= $1.50, size 1.0, exit B, matched controls), logged before the run: ${v}: ${DESC[v]}. Bias at D from SPY / sector SPDR bars up to D: score = 2/3 MA score + 1/3 HTF score, MA score = 6 pairwise signs among close, SMA20, SMA50, SMA200 weighted by the longer period of each pair (/ 720), HTF score = 2/3 month open + 1/3 week open; UP >= +0.5, DOWN <= -0.5, else CHOP; thresholds 0.33 / 0.67, the 1/2 + 1/2 blend and the unweighted MA score are sensitivity rows, not tries. Chris 2026-12-21 and addendum 09:44 ET (supersedes the 2026-12-15 size ladder; row 35 never ran), quoted in docs/DECISIONS.md. Judged against the PHASE3-PREREG promotion bar. Tries: ${E18_TRIES}. Result: ${meta.reportPath}.`;
+  const desc = `EXPLORATION E18 (23aj), 5-year backfill, a market then sector bias filter on p3k3_all (every STP trigger, both directions, headline ATR14 >= $1.50, size 1.0, exit B, matched controls), logged before the run: ${v}: ${DESC[v]}. Bias at D from SPY / sector SPDR bars up to D: score = (daily MA score + HTF MA score + opens score) / 3, daily MA score = 6 pairwise signs among close, SMA20, SMA50, SMA200 weighted by the longer period of each pair (/ 720), HTF MA score = 2/3 monthly + 1/3 weekly of the same weighted pairwise score on close, SMA10, SMA20, SMA50 of the completed calendar periods (/ 200; 10/20 pair fallback under 50 periods), opens score = 2/3 month open + 1/3 week open; UP >= +0.5, DOWN <= -0.5, else CHOP; thresholds 0.33 / 0.67, 2/3 MA + 1/3 opens, 1/2 + 1/2, the unweighted MA score, rolling opens and the monthly-flow gate are sensitivity rows, not tries. Chris 2026-12-21 with addenda 09:44, 09:49 and 09:58 ET (supersedes the 2026-12-15 size ladder; row 35 never ran), quoted in docs/DECISIONS.md. Judged against the PHASE3-PREREG promotion bar. Tries: ${E18_TRIES}. Result: ${meta.reportPath}.`;
   return `| ${meta.number} | ${meta.date} | ${meta.commit} | n/a | n/a | n/a | n/a | Exploration ${v} | pending | n/a | n/a | n/a | n/a | ${desc.replace(/\|/g, "/")} |`;
 }
