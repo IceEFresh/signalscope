@@ -76,6 +76,7 @@ export type Population = "all" | "funnel" | "top5" | "top3" | "top5_noair" | "p3
   | "fwd_butn_long" | "fwd_all" | "fwd_stop05" | "fwd_butn_e15b"
   | "e16_base" | "e16_E16c" | "e16_E16d"
   | "e17_base" | "e17_mech"
+  | "e19_current" | "e19_E19a" | "e19_E19b" | "e19_E19c"
   | "e1_exitB" | "e1_BE1" | "e1_BE2" | "e1_BE3" | "e1_BE1R" | "e1_BE2R" | "e1_BE3R"
   | `e2_${"primary" | "E2a" | "E2b" | "E2c"}_${"p3k4" | "move"}`
   | "e4_p3k3_all"
