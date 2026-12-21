@@ -28,13 +28,14 @@ import { macroCalendar } from "@/lib/harvester/macro-calendar";
 import { commitId } from "@/lib/eval/commit";
 import { atrSeries, scanSymbol, spyRegimeByDate } from "@/lib/eval/stp-sim";
 import { LEVEL_SWING_K } from "@/lib/eval/funnel";
-import { simulateFunnelSymbol, type FunnelContext, type FunnelTrade, type SymbolInput } from "@/lib/eval/funnel-sim";
+import { simulateFunnelSymbol, type Candidate, type FunnelContext, type FunnelTrade, type SymbolInput } from "@/lib/eval/funnel-sim";
 import { p3kCandidates } from "@/lib/eval/aligned-sim";
 import { p3k3Trigger } from "@/lib/eval/aligned-v2-sim";
 import { alignedTradesCsv } from "@/lib/eval/aligned-report";
 import { BREADTH_ETF } from "@/lib/eval/breadth";
 import { dispersionRegime, type Regime } from "@/lib/eval/explore-e15";
 import { SECTOR_ETFS } from "@/lib/harvester/universe/sector-rotation";
+import { buildOptionsFlow, fwdOptTag, optFlowSince, prismaOptionsFlowReader, type OptionsFlowData } from "@/lib/eval/forward-options";
 import { earningsCoverageNote, earningsFileCoverageEnd, f3SymbolTrades, FORWARD_FROM, forwardLines, fwdE9Tag, fwdSimOptions, maturedThrough, stop05Candidates, type FwdPopulation } from "@/lib/eval/forward-sim";
 
 const BARS_DIR = "scripts/output/backfill-bars";
@@ -80,6 +81,18 @@ export async function runForward(argv: readonly string[]): Promise<void> {
     }
     regime = dispersionRegime(spy, etfs);
   }
+  // 23ah: the stored OPTIONS_FLOW signals and scans, forward looks only. Fail-soft: a run without a database
+  // reachable still writes its report, with a note and no tags (never zeros).
+  let optData: OptionsFlowData | null = null;
+  let optFlowNote: string | undefined;
+  if (mode === "forward") {
+    try {
+      optData = buildOptionsFlow(await prismaOptionsFlowReader(optFlowSince(allSessions, from), now));
+    } catch (e) {
+      optFlowNote = `Options-flow tags not computed: the signal store could not be read (${e instanceof Error ? e.message.split("\n")[0] : String(e)}). Set DATABASE_URL for the harvester container to tag trades.`;
+      console.warn(`[forward] ${optFlowNote}`);
+    }
+  }
   const trades: FunnelTrade[] = [];
   let used = 0;
   // Earnings coverage of the forward look (EDGAR dates arrive only once filed)
@@ -119,9 +132,12 @@ export async function runForward(argv: readonly string[]): Promise<void> {
       mode === "forward" ? [["fwd_butn_long", cands], ["fwd_all", cands], ["fwd_stop05", wide]] : [["fwd_all", cands], ["fwd_stop05", wide]];
     // 23ad: the descriptive E9 tags, on forward looks only (the frozen backfill run is unchanged)
     const e9tag = mode === "forward" ? fwdE9Tag(input) : undefined;
-    for (const [p, cs] of runs) trades.push(...simulateFunnelSymbol(input, cs, p, "stop", ctx, { ...fwdSimOptions(p), tag: e9tag }).trades);
+    // 23ah: the options-flow tags ride beside them (only when the signal store was read)
+    const optTag = optData ? fwdOptTag(input, optData, allSessions) : undefined;
+    const tag = e9tag && optTag ? (c: Candidate) => ({ ...e9tag(c), ...optTag(c) }) : e9tag;
+    for (const [p, cs] of runs) trades.push(...simulateFunnelSymbol(input, cs, p, "stop", ctx, { ...fwdSimOptions(p), tag }).trades);
     if (regime) {
-      const r = f3SymbolTrades(input, cands, ctx, regime);
+      const r = f3SymbolTrades(input, cands, ctx, regime, optTag);
       trades.push(...r.trades);
       f3.nullRegime += r.nullRegime;
       f3.outRegime += r.outRegime;
@@ -134,7 +150,7 @@ export async function runForward(argv: readonly string[]): Promise<void> {
   const through = mode === "forward" ? maturedThrough(allSessions, asOf) : null;
   const ec = mode === "forward" ? earningsCoverageNote(earn, asOf) : null;
   if (ec?.warn) console.warn(`[forward] ${ec.line}`);
-  writeFileSync(`${base}.md`, forwardLines(trades, { mode, date, commit, asOf, from, symbols: used, sessions: sessionList.length, maturedThrough: through, earningsLine: ec?.line, f3: regime ? f3 : undefined }).join("\n"));
+  writeFileSync(`${base}.md`, forwardLines(trades, { mode, date, commit, asOf, from, symbols: used, sessions: sessionList.length, maturedThrough: through, earningsLine: ec?.line, f3: regime ? f3 : undefined, optFlowNote }).join("\n"));
   writeFileSync(`${base}-trades.csv`, alignedTradesCsv(trades));
   console.log(`[${mode === "forward" ? "forward" : "stop05-backfill"}] ${used} symbols, ${sessionList.length} sessions ${sessionList[0] ?? "-"}..${asOf}, ${trades.length} trades. Report: ${base}.md`);
 }
