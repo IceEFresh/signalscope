@@ -1,14 +1,14 @@
 import { describe, it, expect } from "vitest";
 import type { DailyBar } from "@/lib/harvester/universe/bar-metrics";
 import { barDateOf } from "@/lib/harvester/universe/backfill";
-import { monthlyAndRolling20Green, opensV2, p3k3Size } from "@/lib/eval/aligned-v2";
-import { p3k3Candidates, p3k3SimOptions, type P3k3Candidate } from "@/lib/eval/aligned-v2-sim";
+import { monthlyAndRolling20Green, p3k3Size } from "@/lib/eval/aligned-v2";
+import { P3K3_GATE_STEPS, p3k3Candidates, p3k3SimOptions, type P3k3Candidate } from "@/lib/eval/aligned-v2-sim";
 import { simulateFunnelSymbol, type FunnelContext, type FunnelTrade, type SymbolInput } from "@/lib/eval/funnel-sim";
 import { computeStpRolling } from "@/lib/harvester/universe/stp-rolling";
 import { zigzag } from "@/lib/harvester/universe/swings";
 import { optimalEntry } from "@/lib/eval/aligned";
 import {
-  E19_ALL, E19_POP, E19_TRIES, E19_VARIANTS, e19Diff, e19ExperimentRow, e19Gate, e19Lines, e19Rest, e19Sets, e19Size, e19SizeGreen, e19SymbolTrades, sizedR,
+  E19_ALL, E19_POP, E19_TRIES, E19_VARIANTS, e19Diff, e19ExperimentRow, e19Gate, e19HeadlineCount, e19Lines, e19Reference, e19Sanity, e19Sets, e19Size, e19SizeGreen, e19SymbolTrades, newE19GateCounts, sizedR,
 } from "@/lib/eval/explore-e19";
 import { BASE_RISK_DOLLARS, atrSeries, type Setup } from "@/lib/eval/stp-sim";
 
@@ -53,11 +53,8 @@ const at = (o: Partial<Record<"month" | "week" | "r20" | "r5", number>>) => scen
 describe("23ak E19 gates (long)", () => {
   const g = (s: ReturnType<typeof scenario>, k: (typeof E19_ALL)[number]) => e19Gate(s.bars, s.i, 1, k);
 
-  it("current: the weekly OR the rolling-5 open, as opensV2", () => {
-    expect(g(at({ week: HI }), "current")).toBe(true);
-    expect(g(at({ r5: HI }), "current")).toBe(true);
-    expect(g(at({ month: HI, r20: HI }), "current")).toBe(false);
-    expect(g(at({}), "current")).toBe(false);
+  it("current (23ak2): no gate beyond the trigger's own trend, as p3k3_all", () => {
+    for (const o of [{ week: HI }, { r5: HI }, { month: HI, r20: HI }, {}]) expect(g(at(o), "current")).toBe(true);
   });
 
   it("E19a: the calendar month OR the rolling-20 open", () => {
@@ -80,7 +77,7 @@ describe("23ak E19 gates (long)", () => {
   });
 
   it("equality is not green, one tick above is", () => {
-    for (const k of E19_ALL) {
+    for (const k of E19_VARIANTS) {
       const eq = scenario({ month: 100, week: 100, r20: 100, r5: 100, close: 100 });
       expect(g(eq, k)).toBe(false);
       const up = scenario({ month: 99.99, week: 99.99, r20: 99.99, r5: 99.99, close: 100 });
@@ -93,15 +90,13 @@ describe("23ak E19 gates (short, mirrored)", () => {
   const g = (s: ReturnType<typeof scenario>, k: (typeof E19_ALL)[number]) => e19Gate(s.bars, s.i, -1, k);
   const sh = (o: Partial<Record<"month" | "week" | "r20" | "r5", number>>) => scenario({ month: HI, week: HI, r20: HI, r5: HI, close: 100, ...o });
   it("needs the close below the open", () => {
-    expect(g(sh({ week: LO }), "current")).toBe(true);
-    expect(g(sh({ r5: LO }), "current")).toBe(true);
     expect(g(sh({ month: LO }), "E19a")).toBe(true);
     expect(g(sh({ r20: LO }), "E19a")).toBe(true);
     expect(g(sh({ r20: LO }), "E19b")).toBe(false);
     expect(g(sh({ month: LO }), "E19b")).toBe(true);
     expect(g(sh({ month: LO }), "E19c")).toBe(false);
     expect(g(sh({ month: LO, week: LO }), "E19c")).toBe(true);
-    expect(g(sh({}), "current")).toBe(false);
+    expect(g(sh({}), "current")).toBe(true);
   });
 });
 
@@ -144,10 +139,10 @@ describe("23ak E19 first day of a period and missing opens", () => {
 
 describe("23ak E19 current is the existing rule; bars after D change nothing", () => {
   const bars = trend(400, (i, b) => (i % 7 === 3 ? { open: b.close + 0.5 } : i % 11 === 0 ? { open: b.close - 3 } : {}));
-  it("current gate and size input equal opensV2 and monthlyAndRolling20Green on every bar and direction", () => {
+  it("current passes every bar; its size input equals monthlyAndRolling20Green on every bar and direction", () => {
     for (let i = 0; i < bars.length; i++) {
       for (const dir of [1, -1] as const) {
-        expect(e19Gate(bars, i, dir, "current")).toBe(opensV2(bars, i, dir));
+        expect(e19Gate(bars, i, dir, "current")).toBe(true);
         expect(e19SizeGreen(bars, i, dir, "current")).toBe(monthlyAndRolling20Green(bars, i, dir));
         expect(e19SizeGreen(bars, i, dir, "E19c")).toBe(monthlyAndRolling20Green(bars, i, dir));
       }
@@ -206,14 +201,6 @@ describe("23ak E19 size input", () => {
 });
 
 describe("23ak E19 membership, diff and report", () => {
-  const ok = { ma: true, earnings: true, rr: true, optimal: true, screens: true, room: true };
-  const c = (type: string, v2: Partial<typeof ok> = {}) => ({ setup: { type }, v2: { ...ok, opens: false, ...v2 } }) as unknown as P3k3Candidate;
-  it("takes the opens gate out and keeps every other p3k3 gate, for inside / butn / brutn only", () => {
-    for (const t of ["inside", "butn", "brutn"]) expect(e19Rest(c(t))).toBe(true);
-    for (const t of ["mech1", "mech2"]) expect(e19Rest(c(t))).toBe(false);
-    for (const k of Object.keys(ok) as Array<keyof typeof ok>) expect(e19Rest(c("inside", { [k]: false }))).toBe(false);
-  });
-
   const trade = (i: number, key: (typeof E19_ALL)[number], extra: Partial<FunnelTrade> = {}) =>
     ({
       arm: "stop", population: E19_POP[key], symbol: `S${i}`, scanId: `202${1 + (i % 4)}-03-01`, netR: 1, controlNetR: 0, stopAtr: 1.8, path: { atrEntry: 2 }, type: "inside", dir: 1,
@@ -307,20 +294,20 @@ describe("23ak E19 symbol run", () => {
     expect(new Set(all.map((t) => t.type))).toEqual(new Set(["inside", "butn"]));
   });
 
-  it("E19-current reproduces the p3k3 run on the same triggers, trade for trade, sizes and controls included", () => {
+  it("E19-current reproduces the p3k3_all run on the same triggers, trade for trade, sizes and controls included", () => {
     const c3 = p3k3Candidates(input, layers, ctx);
-    const ref = simulateFunnelSymbol(input, c3, "p3k3", "stop", ctx, p3k3SimOptions("p3k3")).trades;
+    const ref = simulateFunnelSymbol(input, c3, "p3k3_all", "stop", ctx, p3k3SimOptions("p3k3_all")).trades;
     expect(ref.length).toBeGreaterThan(0);
     expect(of("current").map(key)).toEqual(ref.map(key));
+    expect(e19Reference({ input, layers, ctx }).map(key)).toEqual(ref.map(key));
   });
 
-  it("every trade passes the non-opens gates and carries a p3k3 size; a variant's trades obey its own gate", () => {
+  it("every trade carries a p3k3 size; a variant's trades obey its own gate", () => {
     const c3 = p3k3Candidates(input, layers, ctx);
     const byDate = new Map(c3.map((c) => [`${c.date}|${c.setup.type}`, c]));
     for (const k of E19_ALL) {
       for (const t of of(k)) {
         const c = byDate.get(`${t.scanId}|${t.type}`)!;
-        expect(e19Rest(c)).toBe(true);
         expect(e19Gate(bars, c.setup.i, c.dir, k)).toBe(true);
         expect(t.sizeCombined).toBe(e19Size(c, e19SizeGreen(bars, c.setup.i, c.dir, k)));
       }
@@ -365,5 +352,72 @@ describe("23ak E19 against the rolling trigger's own trend", () => {
     expect(e19Gate(green, 57, 1, "E19b")).toBe(true);
     expect(e19Gate(red, 57, 1, "E19b")).toBe(false);
     expect(e19Gate(red, 57, 1, "E19c")).toBe(false);
+  });
+});
+
+describe("23ak2 regression: E19-current is the p3k3_all population, not the gated p3k3 one", () => {
+  // the saw-toothed uptrend of the symbol run, with an inside long, a BUTN long and a BRUTN short injected (the short is
+  // against the trend, so it fails the v2 MA gate), plus a calendar Mechanical I long that holds the ticker's position
+  const bars = (() => {
+    let t = Date.UTC(2025, 0, 6, 14, 30) / 1000;
+    return Array.from({ length: 420 }, (_, k): DailyBar => {
+      const c = 100 + k + (k % 7 === 0 ? -3 : 0) + (k % 23 === 0 ? -9 : 0);
+      while ([0, 6].includes(new Date(t * 1000).getUTCDay())) t += 86_400;
+      // bar 291 trades through the BRUTN's entry without gapping it, so the short fills
+      const b = k === 291 ? { open: 391.5, high: 392.5, low: 387, close: 388, volume: 3e6, time: t } : { open: c - 1, high: c + 1.5, low: c - 2, close: c, volume: 3e6, time: t };
+      t += 86_400;
+      return b;
+    });
+  })();
+  const atr = atrSeries(bars);
+  const setup = (i: number, dir: 1 | -1, type: string, variant: "rolling" | "calendar"): Setup => {
+    const f = 0.11 * atr[i]!;
+    return { variant, htf: dir, maState: dir, symbol: "S", date: date(bars[i]), i, dir, type, firedRules: [], entry: dir === 1 ? bars[i].high + f : bars[i].low - f, stop: dir === 1 ? bars[i].low - f : bars[i].high + f, fudge: f };
+  };
+  const rolling = [setup(262, 1, "inside", "rolling"), setup(290, -1, "brutn", "rolling"), setup(330, 1, "butn", "rolling")];
+  const calendar = [setup(250, 1, "mech1", "calendar")];
+  const input = { symbol: "S", bars, scanned: { setups: calendar, rollingSetups: rolling, info: [] }, pivots: zigzag(bars, 2), pyramid: { market: [null, null, null], sector: null, industry: null } } as unknown as SymbolInput;
+  const ctx: FunnelContext = { sessions: bars.map(date), events: [] };
+  const layers = { industry: null, sector: null, market: [null, null, null] };
+  const c3 = p3k3Candidates(input, layers, ctx);
+  const ref = simulateFunnelSymbol(input, c3, "p3k3_all", "stop", ctx, p3k3SimOptions("p3k3_all")).trades;
+  const four = ref.filter((t) => t.type !== "mech1");
+  const all = e19SymbolTrades({ input, layers, ctx });
+  const cur = all.filter((t) => t.population === E19_POP.current);
+  const path = (t: FunnelTrade) => `${t.symbol}|${t.scanId}|${t.dir}|${t.type}|${t.fill}|${t.exitDate}|${t.exit}|${t.netR}|${t.sizeCombined}|${t.controlNetR}`;
+
+  it("the p3k3_all run has an inside long, a BUTN long and a BRUTN short", () => {
+    expect(four.map((t) => `${t.type}${t.dir}`)).toEqual(["inside1", "brutn-1", "butn1"]);
+  });
+
+  it("the gated p3k3 population (the 23ak bug) loses some of them", () => {
+    const gated = simulateFunnelSymbol(input, c3, "p3k3", "stop", ctx, p3k3SimOptions("p3k3")).trades;
+    expect(gated.length).toBeLessThan(four.length);
+  });
+
+  it("E19-current returns exactly those trades: same entries, exits and R as the p3k3_all path", () => {
+    expect(cur.map(path)).toEqual(four.map(path));
+    expect(cur.every((t) => t.type !== "mech1")).toBe(true);
+  });
+
+  it("the sanity check passes on it, and fails loudly beyond 0.5% or on an empty reference", () => {
+    const n = e19HeadlineCount(cur);
+    expect(e19Sanity(n, e19HeadlineCount(e19Reference({ input, layers, ctx })))).toMatch(/OK$/);
+    expect(e19Sanity(1000, 1005)).toMatch(/OK$/);
+    expect(() => e19Sanity(1000, 1006)).toThrow(/0\.5%/);
+    expect(() => e19Sanity(2, 11917)).toThrow(/No report written/);
+    expect(() => e19Sanity(0, 0)).toThrow();
+  });
+
+  it("counts the four-type candidates left after each p3k3 gate", () => {
+    const g = newE19GateCounts();
+    e19SymbolTrades({ input, layers, ctx }, g);
+    expect([...g.keys()]).toEqual(["STP triggers", ...P3K3_GATE_STEPS.map(([s]) => s)]);
+    expect(g.get("STP triggers")).toBe(3);
+    const v = [...g.values()];
+    for (let k = 1; k < v.length; k++) expect(v[k]).toBeLessThanOrEqual(v[k - 1]);
+    const md = e19Lines(all, { date: "d", commit: "c", from: "a", to: "b", symbols: 1, cuts: { mid: "2026-01-01", heldFrom: null }, gates: g, sanity: "[explore e19] sanity: x: OK" }).join("\n");
+    expect(md).toContain("| STP triggers | 3 |");
+    expect(md).toContain("Check: sanity: x: OK");
   });
 });
