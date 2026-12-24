@@ -2111,6 +2111,17 @@ Spec: WORKFLOW 23ag. `src/lib/eval/portfolio-sim.ts` (`runPortfolio`, `pfTrades`
 - **Controls:** the matched control gets its own release date (`controlBeDate`) from the same recorder, so the control set runs in both modes too.
 - **Position cap, sizing, P&L:** unchanged. The release only changes which trades are taken; a taken trade is sized at 1% of realized equity at entry and books R × that risk, as before, so the open-risk figure under the release is a cap on stops at risk, not a cap on P&L.
 - **Skip diagnostics:** "same-day candidate entries" counts every candidate in the set with that fill date (taken or skipped). A cluster day has 3 or more. The share of skips on cluster days is shown next to the share of all candidates on cluster days so it can be read against the base rate.
+## 23ak2: E19 population fix (2026-12-24)
+
+The NAS run of 2026-12-24 at a0f0f9a gave E19-current 2 headline trades (E19b and E19c 1), against 11,917 inside, BUTN-long and BRUTN-short trades in E18's `p3k3_all` base on the same cache. Root cause: 23ak ran E19 on the gated `p3k3` population (the MA, screen, earnings, R/R ≥ 3, optimal-entry and room-to-3R gates), which is empty on the 5-year backfill (PHASE3-PREREG "5-year run result": `p3k3` had 0 trades). E19-current reproduced that population correctly (its fixture test passed trade for trade); the fixture's injected setups passed every gate, so nothing showed the population was the wrong one. The mech1 / mech2 candidates were also dropped before the simulation, so they no longer held the ticker's one position as they do in `p3k3_all`.
+
+As fixed (`explore-e19.ts`, `simulate-aligned.ts`; no shared module changed):
+- **Population:** `p3k3_all`, every STP trigger as it fires. The Mechanicals are members of every run with their p3k3 size, hold the ticker's position, and are dropped from the output.
+- **E19-current:** no opens gate beyond the trigger's own rolling-opens trend, the size input unchanged (monthly AND rolling-20). It is the `p3k3_all` run of the four types, trade for trade (tested). E19a / b / c apply their gate to the four types only; their size inputs are as 23ak.
+- **Dropped with the gated population:** the earnings ≤ 5 exclusion and the old p3k3 opens gate (`opensV2`, weekly OR rolling-5). Neither is in `p3k3_all`. QUESTIONS FOR CHRIS in the PR.
+- **Sanity check:** the run also simulates the plain `p3k3_all` population per symbol (`e19Reference`) and stops before writing a report when E19-current's headline count of the four types differs from it by more than 0.5%, or the reference is empty (`e19Sanity`). The OK line is printed in the report.
+- **Gate table (descriptive):** the four-type candidates left after each cumulative p3k3 gate (P3K3_GATE_STEPS), before the base screen and the headline cut, so the report shows which gate empties `p3k3`.
+
 ## 23ak: E19 as built (2026-12-21)
 
 `src/lib/eval/explore-e19.ts`, `--explore e19`. `aligned-v2.ts`, `aligned-v2-sim.ts`, `stp-sim.ts`, `stp-rolling.ts` and `stp-live.ts` are unchanged (four population names added to `funnel-sim.ts`). Readings where the spec was open:

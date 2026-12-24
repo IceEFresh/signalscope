@@ -494,6 +494,12 @@ Chris is the decision-maker. Questions either session can't answer go to him.
    - **Tests (fixtures):** one definition, live equals the E18 history series, the completed-session rule, short history gives null, idempotent upsert, a failing symbol or post doesn't stop the harvest.
    - **Not in this item:** any use of the bias in scores, sizing or stages; the Pine indicator; a `harvest-health` warning.
 
+23ak2. **Fix E19's population** (Chris approved 2026-12-24; Opus tier, escalated after a correctness defect in 23ak). Branch `plan/23ak2-e19-fix`. The 2026-12-24 NAS run gave E19-current 2 trades against E18's `p3k3_all` base of 11,917 inside, BUTN-long and BRUTN-short trades. Log only: no default rule, score, stage, label, live code or Pine change.
+   - **Fix:** E19 runs on `p3k3_all`; E19-current is that run of the four types trade for trade, the Mechanicals hold their positions and aren't reported. Root cause and as-built readings in PHASE3-PREP "23ak2".
+   - **Regression test (fixtures):** an inside long, a BUTN long and a BRUTN short in `p3k3_all`, which the gated `p3k3` loses; E19-current returns exactly those trades with the same entries, exits and R.
+   - **Run-time check:** the run stops before writing a report when E19-current's headline count of the four types differs from an independent `p3k3_all` run's by more than 0.5%.
+   - **NAS:** the step stays `--explore e19`.
+
 ### NAS batch (23f to 23r)
 
 Chris (2026-12-01) runs the NAS once, after 23o, 23p, 23q and 23r merge, with `run-next.sh` and `run-after.sh` started together (`run-after.sh` waits for `run-next.sh`). So:

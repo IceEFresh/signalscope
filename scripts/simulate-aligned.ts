@@ -57,7 +57,7 @@ import { E13_RUNS, E13_VARIANTS, annotatePostStop, e13ExperimentRow, e13Lines, e
 import { E14_RUNS, E14_VARIANTS, e14ExperimentRow, e14Lines, e14StopRule, type E14Variant } from "@/lib/eval/explore-e14";
 import { PORTFOLIO_RULES, pfControls, pfTrades, portfolioLines } from "@/lib/eval/portfolio-sim";
 import { BreadthCounter, E15_VARIANTS, dispersionRegime, e15ExperimentRow, e15Lines, e15Split, volatilityRegime, type E15Regimes, type Regime } from "@/lib/eval/explore-e15";
-import { E19_TRIES, E19_VARIANTS, e19ExperimentRow, e19Lines, e19Sets, e19SymbolTrades } from "@/lib/eval/explore-e19";
+import { E19_TRIES, E19_VARIANTS, e19ExperimentRow, e19HeadlineCount, e19Lines, e19Reference, e19Sanity, e19Sets, e19SymbolTrades, newE19GateCounts } from "@/lib/eval/explore-e19";
 import { E17_TRIES, E17_VARIANTS, e17BaseTrades, e17ExperimentRow, e17Lines, e17Sets, e17SymbolTrades } from "@/lib/eval/explore-e17";
 import { E20_TRIES, E20_VARIANTS, e20ExperimentRow, e20Lines, e20Sets } from "@/lib/eval/explore-e20";
 import { E16_TRIES, E16_VARIANTS, e16ExperimentRow, e16Lines, e16Sets, e16SymbolTrades, newE16Counts } from "@/lib/eval/explore-e16";
@@ -378,7 +378,7 @@ async function main() {
   }
 
   // 23ak: the three E19 tries are logged before the run
-  const e19 = explore === "e19" ? { trades: [] as FunnelTrade[], date: now.toISOString().slice(0, 10), commit: commitId() } : null;
+  const e19 = explore === "e19" ? { trades: [] as FunnelTrade[], gates: newE19GateCounts(), refHeadline: 0, date: now.toISOString().slice(0, 10), commit: commitId() } : null;
   if (e19) {
     const md = readFileSync(LOG_PATH, "utf8");
     const n0 = lastExperimentNumber(md) + 1;
@@ -766,8 +766,9 @@ async function main() {
       continue;
     }
     if (e19) {
-      // 23ak: the p3k3 inside / U-turn candidates under the current gate and the three E19 gates; nothing else runs
-      e19.trades.push(...e19SymbolTrades({ input, layers, ctx }));
+      // 23ak / 23ak2: the p3k3_all inside / U-turn trades under current and the three E19 gates, plus the plain p3k3_all run as the sanity reference; nothing else runs
+      e19.trades.push(...e19SymbolTrades({ input, layers, ctx }, e19.gates));
+      e19.refHeadline += e19HeadlineCount(e19Reference({ input, layers, ctx }));
       if ((n + 1) % 200 === 0) console.log(`[explore e19] ${n + 1}/${symbols.length} symbols, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
       continue;
     }
@@ -1215,11 +1216,14 @@ async function main() {
     return;
   }
   if (e19) {
+    // 23ak2: stop before writing a report when E19-current doesn't reproduce the p3k3_all run of the four types
+    const sanity = e19Sanity(e19HeadlineCount(e19Sets(e19.trades).current), e19.refHeadline);
+    console.log(sanity);
     // E19-current's cuts: halves of the session list, newest 30% of its headline trades
     const cuts = { mid: sessionList[Math.floor(sessionList.length / 2)] ?? "", heldFrom: heldOutFrom(e19Sets(e19.trades).current.map((t) => t.scanId)) };
     const reportPath = `scripts/output/explore-e19-${e19.date}${runTag}.md`;
     mkdirSync("scripts/output", { recursive: true });
-    writeFileSync(reportPath, e19Lines(e19.trades, { universe: uLine, date: e19.date, commit: e19.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts }).join("\n"));
+    writeFileSync(reportPath, e19Lines(e19.trades, { universe: uLine, date: e19.date, commit: e19.commit, from: sessionList[0] ?? "", to: sessionList.at(-1) ?? "", symbols: used, cuts, gates: e19.gates, sanity }).join("\n"));
     writeFileSync(`scripts/output/explore-e19-${e19.date}${runTag}-trades.csv`, alignedTradesCsv(e19.trades));
     const sets = e19Sets(e19.trades);
     console.log(`[explore e19] ${used} symbols, ${(["current", ...E19_VARIANTS] as const).map((v) => `${v} ${sets[v].length}`).join(", ")} trades. Report: ${reportPath}`);

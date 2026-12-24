@@ -2,6 +2,12 @@
 
 Chris's decisions, newest first: the date, his words where given, and what changed. Every session reads this file (see WORKFLOW "Decisions live in the repo"). Earlier decisions (Phases 1 to 3, up to 2026-11-30) live in PLAN.md, PHASE3-PREREG.md and PHASE3-PREP.md.
 
+## 2026-12-24
+
+### E19 population fix (23ak2)
+- **23ak2 approved** by Chris (2026-12-24, scheduled run message; no quote available). The 2026-12-24 NAS run of E19 at a0f0f9a was empty (E19-current 2 trades). Root cause: 23ak used the gated `p3k3` population, empty on the 5-year backfill since the first 5-year run. E19 now runs on `p3k3_all`, and the run stops if E19-current's headline count of the four types differs from `p3k3_all`'s by more than 0.5%. Spec: WORKFLOW 23ak2; as built: PHASE3-PREP "23ak2".
+- **Builder reading, Chris can overrule:** E19-current applies no opens gate beyond the trigger's own rolling-opens trend, and the earnings ≤ 5 exclusion is gone with the gated population, because the run message requires E19-current to match the `p3k3_all` count within 0.5%. The Mechanicals stay in the simulation so they hold positions as in `p3k3_all`.
+
 ## 2026-12-21
 
 ### Live market and sector bias log (23an)
@@ -227,3 +233,4 @@ Chris's decisions, newest first: the date, his words where given, and what chang
 | 2026-12-21 | 23al Exploration E20, E15b and E17e combined (plan/23al-explore-e20), new item, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (reuse of two explorations' flags, report plumbing). `explore-e17.ts` gains `e17BaseTrades` with `e17SymbolTrades` unchanged in output (tested). Readings for the reviewer are in PHASE3-PREP "23al". |
 | 2026-12-21 | 23an Live market and sector bias log (plan/23an-live-bias-log), new, manual fire | sonnet (claude-sonnet-5-5) | New. Table row: Sonnet (shared pure module, additive table, fail-soft harvest hook). `explore-e18.ts` re-exports the moved functions; its tests are unchanged and pass. Readings for the reviewer are in DECISIONS 2026-12-21 "23an". |
 | 2026-12-21 | PR #200 (23an) fixes for the Opus reviewer's REQUEST_CHANGES (monthly HTF MA from a 1mo chart) | sonnet (claude-sonnet-5-5) | REQUEST_CHANGES on #200 at 88f5058, 4 points, all done: monthly part from a 1mo / 10y chart per bias symbol (12 requests per harvest), flag only on fetch failure or under 50 months with a `[bias]` warning, two tests, rest unchanged. |
+| 2026-12-24 | 23ak2 fix E19 population (plan/23ak2-e19-fix), correctness fix escalated from Sonnet's 23ak, manual fire | opus (claude-opus-5-5) | New. Root cause: E19 ran on the gated `p3k3` population (empty on the backfill), not `p3k3_all`. No shared module changed; regression test and a 0.5% run-time check added. |
